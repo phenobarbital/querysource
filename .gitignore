@@ -306,3 +306,5 @@ env/**/.env
 /plugins/loaders/
 # Editor swap files
 *.swp
+# Personal Antigravity MCP configuration (absolute paths of this machine)
+.agents/plugins/parrot/mcp_config.json
