@@ -100,6 +100,29 @@ async def test_qs_resolves_principal_from_session(monkeypatch: pytest.MonkeyPatc
 
 
 @pytest.mark.asyncio
+async def test_qs_resolves_session_not_cached_by_the_pbac_gate(monkeypatch: pytest.MonkeyPatch):
+    """With PBAC off nothing caches the session on the request: QS must read it itself."""
+    _Provider.calls = []
+    session = {"user": {"user_id": "7", "username": "jdoe", "programs": ["restricted"]}}
+    cache: dict = {}
+    request = MagicMock(spec=web.Request)
+    request.app = {}
+    request.get.side_effect = cache.get
+    request.__setitem__.side_effect = cache.__setitem__
+
+    async def get_session(_request, new=False):
+        return session
+
+    monkeypatch.setattr("querysource.auth.request_gate.get_session", get_session)
+    qs = await _build_qs(monkeypatch, request)
+
+    await qs.build_provider()
+
+    assert _Provider.calls[0]["principal"].user_id == "7"
+    assert _Provider.calls[0]["userinfo"] == session["user"]
+
+
+@pytest.mark.asyncio
 async def test_qs_reraises_user_filter_denied(monkeypatch: pytest.MonkeyPatch):
     """A provider's per-user denial keeps its 403 exception type and code."""
 

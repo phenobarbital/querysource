@@ -18,6 +18,7 @@ from ..exceptions import (
     ParserError,
     QueryException,
     SlugNotFound,
+    UserFilterDenied,
 )
 
 # Output
@@ -334,6 +335,14 @@ class QueryService(AbstractHandler):
             ):
                 try:
                     await query.build_provider()
+                except UserFilterDenied as err:
+                    # FEAT-184: generic 403, never naming the rule that failed.
+                    raise self.Error(
+                        message=str(err),
+                        exception=err,
+                        code=403,
+                        detail={"code": "access_denied"},
+                    ) from err
                 except SlugNotFound as err:
                     raise self.Error(
                         message=f"Slug Not Found: {slug}",
@@ -470,6 +479,13 @@ class QueryService(AbstractHandler):
             ):
                 try:
                     await query.build_provider()
+                except UserFilterDenied as err:
+                    # FEAT-184: generic 403, never naming the rule that failed.
+                    response_obj = {
+                        'status': 'error',
+                        'message': err.message
+                    }
+                    return self.error(response=response_obj, status=403)
                 except SlugNotFound as err:
                     response_obj = {
                         'status': 'empty',
@@ -615,6 +631,13 @@ class QueryService(AbstractHandler):
             ):
                 try:
                     await query.build_provider()
+                except UserFilterDenied as err:
+                    # FEAT-184: generic 403, never naming the rule that failed.
+                    response_obj = {
+                        'status': 'error',
+                        'message': err.message
+                    }
+                    return self.error(response=response_obj, status=403)
                 except SlugNotFound as err:
                     response_obj = {
                         'status': 'empty',
@@ -775,6 +798,14 @@ class QueryService(AbstractHandler):
                     content_type='text/plain'
                 )
 
+        except UserFilterDenied as err:
+            # FEAT-184: generic 403, never naming the rule that failed.
+            raise self.Error(
+                message=str(err),
+                exception=err,
+                code=403,
+                detail={"code": "access_denied"},
+            ) from err
         except SlugNotFound as err:
             return self.NotFound(message=f"{err!s}", exception=err)
         except TenantError as err:

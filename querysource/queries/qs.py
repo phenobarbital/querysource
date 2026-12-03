@@ -271,6 +271,20 @@ class QS(BaseQuery):
             )
             # Use detached runtime model for provider construction
             objquery = loaded_def.runtime
+            # FEAT-184: the session is only cached on the request when the PBAC
+            # gate ran. Per-user filtering must not depend on that flag.
+            if (
+                getattr(objquery, "user_filtering", False)
+                and self._request is not None
+                and _user_principal is None
+                and _pbac_session is None
+            ):
+                from ..auth.request_gate import get_request_session
+                from ..semantic.governance import principal_from_session
+
+                _session = await get_request_session(self._request, logger=self._logger)
+                _user_principal = principal_from_session(_session)
+                _user_info = session_userinfo(_session)
             ### getting the connection and the provider from Slug:
             try:
                 self._conn, self._provider = await self.connection.get_provider(

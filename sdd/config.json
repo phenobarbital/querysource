@@ -7,5 +7,6 @@
   "jira_host": null,
   "reviewer": "none",
   "test_command": null,
-  "projects": null
+  "projects": null,
+  "techwiki": null
 }

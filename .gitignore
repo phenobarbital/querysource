@@ -295,3 +295,16 @@ env/**/.env
 # parrot runtime output (OUTPUT_DIR at the project root: generated charts, files)
 /outputs/
 # <<< parrot sdd (managed) <<<
+
+# Local artifacts (data dumps, reports, run logs)
+/artifacts/
+# Personal Codex configuration (absolute paths of this machine)
+.codex/config.toml
+.codex/rules/
+# Runtime-generated placeholder modules
+/agents/
+/plugins/loaders/
+# Editor swap files
+*.swp
+# Personal Antigravity MCP configuration (absolute paths of this machine)
+.agents/plugins/parrot/mcp_config.json

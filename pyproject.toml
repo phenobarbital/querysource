@@ -335,3 +335,6 @@ override-dependencies = ["aiobotocore[boto3]>=2.25,<2.26", "aioboto3>=15", "pand
 
 [tool.uv.sources]
 # navigator-auth = { path = "../../navigator/navigator-auth", editable = true }
+
+[tool.parrot.sdd]
+sandbox = "required"
