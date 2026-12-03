@@ -58,7 +58,7 @@ class TenantQueryDefinition(BaseModel):
     h_filtering: bool = Field(
         required=False,
         default=False,
-        comment="DEPRECATED alias of user_filtering; column dropped in 5.3.0. Never consulted.",
+        comment="DEPRECATED alias of user_filtering; column dropped in 5.4.0. Never consulted.",
     )
     user_filtering: bool = Field(
         required=False,
