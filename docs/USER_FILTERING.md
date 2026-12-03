@@ -9,7 +9,7 @@ on rules defined in `user_filter_options`. This happens **inside the parser**,
 before any database connection is opened, and cannot be spoofed by the caller.
 
 The feature replaces the legacy `h_filtering` column (deprecated, removed in
-5.3.0). Unlike the old column, `user_filtering` is actually enforced.
+5.4.0). Unlike the old column, `user_filtering` is actually enforced.
 
 ## Enabling a slug
 
@@ -155,14 +155,24 @@ psql -c "ALTER TABLE epson.queries ADD COLUMN IF NOT EXISTS user_filtering boole
 psql -c "ALTER TABLE epson.queries ADD COLUMN IF NOT EXISTS user_filter_options jsonb NOT NULL DEFAULT '{}'::jsonb;"
 ```
 
-The migration is **ADD-only**; `h_filtering` is kept until 5.3.0 because the
+The migration is **ADD-only**; `h_filtering` is kept until 5.4.0 because the
 models reject unknown columns. Un-migrated stores read `user_filtering=False`.
+
+### Upgrade order (5.3.0)
+
+This is a breaking schema change. Upgrade **every** instance that shares a query
+store to 5.3.0 and run the migration in the same maintenance window:
+
+- 5.3.0 on an un-migrated store: creating or upserting definitions fails,
+  because the write includes the new columns.
+- 5.2.x on a migrated store: its definition models reject unknown columns, so
+  do not keep older instances running once the store is migrated.
 
 ## Deprecation of `h_filtering`
 
 `h_filtering` is a deprecated alias of `user_filtering`. It is still accepted
 in API writes, never consulted at runtime, and reported in describe responses
-as an alias. The column will be dropped in 5.3.0.
+as an alias. The column will be dropped in 5.4.0.
 
 ## Limitations
 

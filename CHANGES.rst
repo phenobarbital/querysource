@@ -1,6 +1,20 @@
 Unreleased
 ==========
 
+5.3.0 (2026-12-03)
+==================
+
+**BREAKING: query stores need a schema migration**
+--------------------------------------------------
+
+- Run ``docs/sql/user_filtering.sql`` on ``public.queries`` and repeat its two
+  ``ALTER TABLE`` statements for every tenant ``<schema>.queries``.
+- Upgrade **every** instance that shares a store to 5.3.0 and migrate in the
+  same maintenance window, without definition writes in between.
+- 5.3.0 on an un-migrated store: creating or upserting definitions fails.
+- 5.2.x on a migrated store: its models reject unknown columns; do not keep
+  older instances running after the migration.
+
 Per-user automatic filtering (FEAT-184)
 ---------------------------------------
 
@@ -8,7 +22,10 @@ Per-user automatic filtering (FEAT-184)
   ``docs/sql/user_filtering.sql`` on every query store (ADD-only).
 - Enforced in the parser; denials answer **403**; invalid options answer 500.
 - ``h_filtering`` is deprecated: still accepted, never consulted, reported in
-  describe as an alias of ``user_filtering``. Removed in 5.3.0.
+  describe as an alias of ``user_filtering``. Removed in 5.4.0.
+
+5.2.6 and earlier
+=================
 
 PBAC coverage for the management API, the direct driver route and describe (FEAT-182)
 -------------------------------------------------------------------------------------

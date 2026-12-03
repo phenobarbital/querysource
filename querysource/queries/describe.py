@@ -272,7 +272,7 @@ def describe_slug(
         "ordering": base.get("ordering") or [],
         "grouping": base.get("grouping") or [],
         "user_filtering": bool(base.get("user_filtering") or False),
-        # Deprecated alias (FEAT-184): same value as user_filtering, removed in 5.3.0.
+        # Deprecated alias (FEAT-184): same value as user_filtering, removed in 5.4.0.
         "h_filtering": bool(base.get("user_filtering") or False),
         "qry_options": base.get("qry_options") or {},
         "refresh_param": "refresh",

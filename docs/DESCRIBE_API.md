@@ -133,7 +133,7 @@ Retrieves detailed metadata for a specific query slug.
 
 - `user_filtering` (bool): Whether per-user automatic filtering is enabled for this slug.
 - `h_filtering` (bool): **Deprecated alias** of `user_filtering`. Still returned for
-  backward compatibility; removed in 5.3.0.
+  backward compatibility; removed in 5.4.0.
 - `user_filter_options` (object): The rule document that configures filtering. This field
   is **admin-only** — it appears in the response only when the caller is a superuser or
   belongs to `QS_DESCRIBE_ADMIN_GROUPS`. Otherwise it is listed in `redacted`.

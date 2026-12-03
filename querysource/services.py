@@ -111,7 +111,7 @@ class QuerySource(metaclass=Singleton):
         if kwargs.get('loop') is not None:
             warnings.warn(
                 "QuerySource(loop=...) is deprecated since 4.2.0 and will be "
-                "removed in 5.3.0; the loop is captured automatically from "
+                "removed in 5.4.0; the loop is captured automatically from "
                 "the running event loop.",
                 DeprecationWarning,
                 stacklevel=2,
