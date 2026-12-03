@@ -1,6 +1,55 @@
 Unreleased
 ==========
 
+Per-user automatic filtering (FEAT-184)
+---------------------------------------
+
+- New definition columns ``user_filtering`` and ``user_filter_options``. Run
+  ``docs/sql/user_filtering.sql`` on every query store (ADD-only).
+- Enforced in the parser; denials answer **403**; invalid options answer 500.
+- ``h_filtering`` is deprecated: still accepted, never consulted, reported in
+  describe as an alias of ``user_filtering``. Removed in 5.3.0.
+
+PBAC coverage for the management API, the direct driver route and describe (FEAT-182)
+-------------------------------------------------------------------------------------
+
+- **Behaviour change for hosts running ``QS_PBAC_ENABLED=true``.** Management
+  and direct-driver calls now need explicit grants. Hosts whose policy set has
+  a ``*:*`` allow floor (e.g. navigator-api's ``baseline.yaml``) keep working
+  unchanged; narrower setups MUST grant the new actions before upgrading, or
+  these calls start returning 404. With PBAC off nothing changes.
+- New actions: ``slug:view`` (``GET /api/v1/management/queries*`` and
+  ``/api/v1/management/query-stores``; the list and ``:meta`` are evaluated on
+  ``slug:*``, all-or-nothing), ``slug:manage`` (``POST/PUT/PATCH/DELETE`` on
+  ``/api/v1/management/queries*`` and ``POST …/{slug}/move``) and
+  ``driver:query`` (the direct route ``/api/v2/queries/{driver}/{source}/{attribute}``,
+  evaluated on ``driver:<driver>``). ``policies/defaults.yaml``
+  ``admin_full_access`` grants all three.
+- Fixed: the direct driver route returned 404 for everyone, admins included,
+  once PBAC was on (it evaluated ``slug:execute`` on an empty slug name).
+- Fixed: ``POST /api/v2/test/queries`` ran free SQL with no PBAC check. It now
+  requires ``raw_query:execute`` and ``driver:use`` on the requested driver,
+  like ``POST /api/v1/queries/run``.
+- New ``QS_DESCRIBE_EXECUTE_FALLBACK`` (default ``true``): set to ``false`` to
+  stop describe list/detail/columns accepting ``slug:execute`` as a fallback.
+- New ``QS_PBAC_STRICT_BOOT`` (default ``false``): abort startup when
+  ``QS_PBAC_ENABLED`` is on but the PBAC bootstrap fails, instead of running
+  with enforcement off.
+
+Timezone transforms hosted in QuerySource (FEAT-174)
+----------------------------------------------------
+
+- New ``drop_timezone`` transform: drops timezone information keeping each
+  value's own local wall-clock; mixed UTC offsets and date-only values with an
+  offset (``2025-09-15-07:00`` → local midnight) are handled.
+- ``change_timezone``: new keyword-only ``column``, ``tz_column`` (per-row
+  target timezone) and ``default_timezone``; naive input without ``from_tz`` is
+  now localized as UTC instead of being left unconverted; nonexistent DST times
+  are shifted forward instead of failing the whole column.
+- New ``convert_timezone`` transform: Flowtask-compatible alias of
+  ``change_timezone``.
+- New public helpers ``parse_datetime_series`` and ``to_wall_clock``.
+
 pandas 3 compatibility for datetime and fill transforms
 -------------------------------------------------------
 

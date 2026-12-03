@@ -22,6 +22,7 @@ from datamodel.typedefs import AttrDict
 
 from ..connections import QueryConnection
 from ..exceptions import (
+    ConfigError,
     DataNotFound,
     EmptySentence,
     ParserError,
@@ -29,9 +30,11 @@ from ..exceptions import (
     QueryError,
     QueryException,
     RawQueryPlaceholderError,
+    UserFilterDenied,
 )
 from ..ownership_logging import ownership_fields
 from ..providers import BaseProvider
+from ..semantic.exceptions import SemanticError
 from ..tenant_errors import TenantError
 from ..utils.cache_serialization import deserialize_cache_payload, is_parquet_payload
 from ..utils.functions import check_empty
@@ -212,6 +215,16 @@ class QS(BaseQuery):
             except Exception:
                 _pbac_session = None
 
+        # FEAT-184: caller identity for per-user filtering, resolved once.
+        from ..auth.user_filter import session_userinfo
+
+        _user_principal = self._principal
+        if _user_principal is None and _pbac_session is not None:
+            from ..semantic.governance import principal_from_session
+
+            _user_principal = principal_from_session(_pbac_session)
+        _user_info = session_userinfo(_pbac_session)
+
         if self._principal is not None and self._type != 'slug':
             from ..auth._resource_types import ResourceType
             from ..auth.enforcement import enforce_principal
@@ -307,13 +320,17 @@ class QS(BaseQuery):
                     "definition": objquery,
                     "conditions": conditions,
                     "request": self._request,
-                    "loop": self._loop
+                    "loop": self._loop,
+                    "principal": _user_principal,
+                    "userinfo": _user_info,
                 }
                 self._qs = self._provider(**args)
                 await self._qs.prepare_connection()
                 return self
-            except RawQueryPlaceholderError:
-                # Operational error in the query itself: surface it as-is.
+            except (RawQueryPlaceholderError, SemanticError, QueryAccessDenied, UserFilterDenied, ConfigError):
+                # Operational, semantic, access and configuration errors surface
+                # with their own code — re-wrapping a ConfigError would splice its
+                # message (and the provider repr) into the caller's response.
                 raise
             except Exception as err:
                 self._logger.exception(
