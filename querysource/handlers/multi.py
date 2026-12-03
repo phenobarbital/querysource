@@ -16,6 +16,7 @@ from ..exceptions import (
     ParserError,
     QueryException,
     SlugNotFound,
+    UserFilterDenied,
 )
 from ..outputs import DataOutput
 from ..queries import MultiQS
@@ -611,6 +612,15 @@ class QueryHandler(AbstractHandler):
             header_detail = " ".join(str(oe).splitlines())
             err.headers['X-Output-Errors'] = f"{step}: {header_detail}"
             raise err from oe
+        except UserFilterDenied as err:
+            # FEAT-184: also placed BEFORE the broader (QueryException,
+            # DriverError) branch, which would collapse it into a 402.
+            raise self.Error(
+                message=str(err),
+                exception=err,
+                code=403,
+                detail={"code": "access_denied"},
+            ) from err
         except TenantError as err:
             # Placed BEFORE the broader (QueryException, DriverError) branch
             # since TenantError IS a QueryException subclass — without this,

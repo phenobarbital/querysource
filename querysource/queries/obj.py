@@ -9,6 +9,7 @@ from ..exceptions import (
     EmptySentence,
     QueryAccessDenied,
     QueryException,
+    UserFilterDenied,
 )
 from ..providers import BaseProvider  # renamed to Providers.
 from ..semantic.exceptions import SemanticError
@@ -158,7 +159,7 @@ class QueryObject(BaseQuery):
                 self._qs = provider(**args)
                 await self._qs.prepare_connection()
                 return self
-            except (SemanticError, QueryAccessDenied):
+            except (SemanticError, QueryAccessDenied, UserFilterDenied):
                 # Semantic and access errors keep their own status code.
                 raise
             except Exception as err:

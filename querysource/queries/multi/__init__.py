@@ -18,6 +18,7 @@ from ...exceptions import (
     QueryAccessDenied,
     QueryException,
     SlugNotFound,
+    UserFilterDenied,
 )
 from ...interfaces.source_hooks import (
     HOOK_KEYS,
@@ -860,6 +861,13 @@ class MultiQS(BaseQuery):
                             raise TenantError(
                                 str(t.exc),
                                 error_code=t.exc.error_code,
+                            ) from t.exc
+                        if isinstance(t.exc, UserFilterDenied):
+                            # Same reason as TenantError above: keep the type
+                            # so the handler answers 403.
+                            raise UserFilterDenied(
+                                reason_code=t.exc.reason_code,
+                                slug=t.exc.slug,
                             ) from t.exc
                         if isinstance(t.exc, (QueryException, DriverError)):
                             raise self.Error(
