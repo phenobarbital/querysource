@@ -30,6 +30,7 @@ from ..conf import (
     asyncpg_url,
 )
 from ..datasources.drivers import SUPPORTED, BaseDriver
+from ..db_roles import DBRole, role_dsn
 from ..exceptions import ConfigError, QueryError, QueryException, SlugNotFound
 from ..providers import BaseProvider
 
@@ -106,8 +107,14 @@ class Connection:
     def set_connection(self, conn):
         self._connection = conn
 
-    def get_connection(self, driver: str = 'pg', evt: asyncio.AbstractEventLoop = None) -> Callable:
-        """Useful for internal connections of QS.
+    def get_connection(
+        self,
+        driver: str = 'pg',
+        evt: asyncio.AbstractEventLoop = None,
+        *,
+        dsn: Optional[str] = None,
+    ) -> Callable:
+        """Useful for internal connections of QS; `dsn` replaces asyncpg_url when given.
         """
         if evt:
             loop = evt
@@ -120,7 +127,7 @@ class Connection:
                 ) from ex
         return AsyncDB(
             driver,
-            dsn=asyncpg_url,
+            dsn=dsn or asyncpg_url,
             loop=loop,
             timeout=int(POSTGRES_TIMEOUT),
             **self.pgargs
@@ -336,10 +343,10 @@ class Connection:
         except KeyError:
             pass
         # getting from database directly:
-        db = self.get_connection(driver='pg')
+        db = self.get_connection(driver='pg', dsn=role_dsn(DBRole.DATASOURCES, fallback=asyncpg_url))
         async with await db.connection() as conn:
-            sql = f"SELECT * FROM public.datasources WHERE name = '{name}'"
-            row, error = await conn.queryrow(sql)
+            sql = "SELECT * FROM public.datasources WHERE name = $1"
+            row, error = await conn.queryrow(sql, name)
             if error:
                 self.logger.warning(f'DS Error: {error}')
                 return False
