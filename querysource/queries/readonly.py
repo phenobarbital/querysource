@@ -30,7 +30,11 @@ UNCHECKED_DRIVERS: frozenset[str] = (NON_SQL_DRIVERS - _CQL_DRIVERS) | {
 _WRITE_NODES = (exp.DDL, exp.DML, exp.Drop, exp.Alter, exp.TruncateTable, exp.Into, exp.Command)
 _MYSQL_EXECUTABLE_COMMENT = re.compile(r"/\*M?!")
 _CQL_ALLOW_FILTERING = re.compile(r"\s+ALLOW\s+FILTERING\s*;?\s*$", re.IGNORECASE)
-_ANALYZE = re.compile(r"\bANALYZE\b", re.IGNORECASE)
+# PostgreSQL also accepts the ANALYSE spelling.
+_ANALYZE = re.compile(r"\bANALY[SZ]E\b", re.IGNORECASE)
+# A "/*" inside a block comment: only the dialects below are known to nest comments.
+_NESTED_COMMENT = re.compile(r"/\*(?:(?!\*/).)*?/\*", re.DOTALL)
+_NESTING_DIALECTS: frozenset[str] = frozenset({"postgres", "tsql"})
 _EXPLAIN_PREFIX = re.compile(
     r"\s*(?:\((?P<options>[^()]*)\)|VERBOSE\b|QUERY\s+PLAN\b)?(?P<rest>.*)",
     re.IGNORECASE | re.DOTALL,
@@ -58,6 +62,9 @@ def ensure_read_only(query: str | dict | None, driver: str) -> None:
     dialect = READONLY_DIALECTS.get(driver)
     if dialect == "mysql" and _MYSQL_EXECUTABLE_COMMENT.search(query):
         raise QueryNotAllowed("QS: executable comments are not allowed")
+    # sqlglot can read a nested comment as one comment where the database would not.
+    if dialect not in _NESTING_DIALECTS and _NESTED_COMMENT.search(query):
+        raise QueryNotAllowed("QS: nested comments are not allowed")
     text = _CQL_ALLOW_FILTERING.sub("", query) if driver in _CQL_DRIVERS else query
     for statement in _parse(text, dialect):
         _check_statement(statement, dialect)

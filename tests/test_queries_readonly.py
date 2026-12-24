@@ -122,3 +122,26 @@ def test_parser_message_is_clean() -> None:
         ensure_read_only(query, "pg")
     assert "\\x1b" not in caught.value.message
     assert query not in caught.value.message
+
+
+@pytest.mark.parametrize("query", ["EXPLAIN (ANALYSE) SELECT 1", "EXPLAIN (ANALYSE, BUFFERS) SELECT 1"])
+def test_rejects_british_analyse(query: str) -> None:
+    """PostgreSQL's ANALYSE spelling runs the statement, so it is rejected too."""
+    with pytest.raises(QueryNotAllowed):
+        ensure_read_only(query, "pg")
+
+
+_NESTED = "SELECT 1 /* /* */ ; DROP TABLE t; -- */"
+
+
+@pytest.mark.parametrize("driver", ["jdbc", "odbc", "sa", "snowflake", "mysql", "sqlite"])
+def test_rejects_nested_comments(driver: str) -> None:
+    """A database that does not nest comments would run the DROP."""
+    with pytest.raises(QueryNotAllowed):
+        ensure_read_only(_NESTED, driver)
+
+
+@pytest.mark.parametrize("driver", ["pg", "sqlserver"])
+def test_allows_nested_comments_where_they_nest(driver: str) -> None:
+    """PostgreSQL and T-SQL read the whole tail as one comment."""
+    assert ensure_read_only(_NESTED, driver) is None
