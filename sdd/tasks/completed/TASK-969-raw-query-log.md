@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-186 — Read-only guard for queries/run and debug log for raw queries
 **Spec**: `sdd/specs/log-queries-run.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: none
@@ -280,10 +280,10 @@ def test_log_raw_query_without_parameters(caplog):
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+**Completed by**: sdd-coder native seat sonnet, reviewed by sdd-worker
+**Date**: 2026-12-24
+**Notes**: Seat: sonnet · Backend: native · Model: sonnet · Attempts: 1 · Duration: 443s · Tokens: n/a.
+No review corrections. Merge-tier validation: 21 passed. The coder could not commit from its sandbox
+(read-only sub-worktree git metadata); `coder_merge` committed the delivery.
 
-**Completed by**:
-**Date**:
-**Notes**:
-
-**Deviations from spec**: none | describe if any
+**Deviations from spec**: none

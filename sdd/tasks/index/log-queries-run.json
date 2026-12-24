@@ -44,7 +44,7 @@
       "feature_id": "FEAT-186",
       "feature": "log-queries-run",
       "spec": "sdd/specs/log-queries-run.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [],
@@ -52,8 +52,9 @@
       "parallelism_notes": "Independent: adds log_raw_query in a new module and calls it from service.py and sources/query.py, which no other task touches",
       "assigned_to": null,
       "started_at": "2026-12-24T02:36:17+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-969-raw-query-log.md"
+      "completed_at": "2026-12-24T02:55:08+00:00",
+      "file": "sdd/tasks/completed/TASK-969-raw-query-log.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-970",
