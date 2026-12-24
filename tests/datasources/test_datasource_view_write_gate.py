@@ -1,9 +1,9 @@
 """HTTP-level tests for the DatasourceView write group gate."""
 
-from pathlib import Path
 import logging
 import sys
 import types
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest

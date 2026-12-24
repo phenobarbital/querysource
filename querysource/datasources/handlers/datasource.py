@@ -1,33 +1,27 @@
 import inspect
 import logging
 import re
-from functools import partial
 import uuid
+from functools import partial
 from importlib import import_module
+
 from aiohttp import web
-from datamodel.exceptions import ValidationError
 from asyncdb import AsyncDB
-from asyncdb.exceptions import (
-    ProviderError,
-    DriverError,
-    NoDataFound,
-    StatementError
-)
+from asyncdb.exceptions import DriverError, NoDataFound, ProviderError, StatementError
+from datamodel.exceptions import ValidationError
 from navigator.views import BaseView
+from navigator_auth.decorators import user_session
 from navigator_session import get_session
-from navigator_auth.decorators import (
-    is_authenticated,
-    user_session
-)
-from ...conf import default_dsn
-from ...utils.functions import anonymize
-from ...utils.parseqs import ParseDict
-from ...exceptions import ParserError
-from ..models import DataSource
-from ..drivers import SUPPORTED
-from ...interfaces.connections import DATASOURCES
+
 from ...auth import ResourceType
 from ...auth.group_gate import allow_groups
+from ...conf import default_dsn
+from ...exceptions import ParserError
+from ...interfaces.connections import DATASOURCES
+from ...utils.functions import anonymize
+from ...utils.parseqs import ParseDict
+from ..drivers import SUPPORTED
+from ..models import DataSource
 
 # Groups allowed to create, update or delete datasources (FEAT-185).
 DATASOURCE_WRITE_GROUPS: tuple[str, ...] = ("superuser", "admin", "dba")
