@@ -18,7 +18,7 @@ except Exception:
     fake_logging.logging = logging
     sys.modules["navconfig.logging"] = fake_logging
 
-from navigator_session import AUTH_SESSION_OBJECT
+from navigator_session import AUTH_SESSION_OBJECT, SessionData
 
 from querysource.auth.group_gate import allow_groups
 
@@ -158,6 +158,20 @@ async def test_log_is_single_line(call, caplog):
     method.assert_not_awaited()
     assert len(caplog.records) == 1
     assert "\n" not in caplog.records[0].message
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("userinfo", [{"groups": ["dba"]}, {"superuser": True}])
+async def test_real_session_data(call, userinfo):
+    """The real session type is a MutableMapping, not a dict; its userinfo must still be read."""
+    invoke, method = call
+    session = SessionData(data={AUTH_SESSION_OBJECT: userinfo})
+    assert not isinstance(session, dict)
+
+    result = await invoke(session, ("superuser", "dba"))
+
+    assert result == {"ok": True}
+    method.assert_awaited_once()
 
 
 def test_requires_a_group():

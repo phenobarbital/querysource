@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from functools import wraps
 from typing import Any
 
@@ -48,7 +48,7 @@ def _group_names(raw: Any) -> frozenset[str]:
 
 def _resolve_identity(session: Any) -> tuple[bool, dict, frozenset[str], str]:
     """Return ``(has_identity, userinfo, groups, username)`` for a session that may be None."""
-    userinfo = session.get(AUTH_SESSION_OBJECT, {}) if isinstance(session, dict) else {}
+    userinfo = session.get(AUTH_SESSION_OBJECT, {}) if isinstance(session, Mapping) else {}
     if not isinstance(userinfo, dict):
         userinfo = {}
 
