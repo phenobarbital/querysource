@@ -1,7 +1,10 @@
 """Unit tests for querysource.interfaces.protected_tables (FEAT-185, TASK-963)."""
+import importlib
 import logging
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from aiohttp import web
 
 from querysource.interfaces.protected_tables import (
     ProtectedTableError,
@@ -78,3 +81,116 @@ def test_table_rejects(schema, table, caplog):
 @pytest.mark.parametrize("schema,table", [("troc", "datasources"), ("public", "stores")])
 def test_table_allows(schema, table):
     ensure_table_writable(schema, table, source="t")
+
+
+SQL = "INSERT INTO public.datasources(name) VALUES ('x')"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "path",
+    [
+        "querysource.providers.sql:sqlProvider",
+        "querysource.providers.db:dbProvider",
+        "querysource.providers.default:defaultProvider",
+    ],
+)
+async def test_query_paths_reject_providers(path):
+    """Provider query paths reject a protected-table write before connecting."""
+    module_name, class_name = path.split(":")
+    provider_class = getattr(importlib.import_module(module_name), class_name)
+    provider = provider_class.__new__(provider_class)
+    provider._query = SQL
+    provider._connection = MagicMock()
+    provider._logger = MagicMock()
+
+    with pytest.raises(ProtectedTableError) as exc:
+        await provider.query()
+
+    assert exc.value.code == 403
+    provider._connection.connection.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_query_paths_reject_executor():
+    """Executor rejects a protected-table write before resolving a connection."""
+    from querysource.queries.executor import Executor
+
+    executor = Executor.__new__(Executor)
+    executor._query = MagicMock(query=SQL)
+
+    with pytest.raises(ProtectedTableError) as exc:
+        await executor.query()
+
+    assert exc.value.code == 403
+    executor._query.datasource.assert_not_called()
+    executor._query.driver.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_query_paths_reject_query_object():
+    """Raw QueryObject execution rejects a protected-table write before connecting."""
+    from querysource.queries.obj import QueryObject
+
+    query = QueryObject.__new__(QueryObject)
+    query._type = "query"
+    query._qs = MagicMock()
+    query._qs.query = SQL
+    query.output_format = MagicMock()
+
+    with pytest.raises(ProtectedTableError) as exc:
+        await query.query()
+
+    assert exc.value.code == 403
+    query._qs.connection.connection.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_test_slug_rejects():
+    """Testing a slug rejects a protected write without running EXPLAIN ANALYZE."""
+    from querysource.handlers.service import QueryService
+
+    service = QueryService.__new__(QueryService)
+    service.logger = MagicMock()
+    service.query_parameters = MagicMock(return_value={})
+    service.match_parameters = MagicMock(return_value={"slug": "protected"})
+    service.json_data = AsyncMock(return_value={})
+    service.format = MagicMock(return_value="json")
+    service.Error = lambda **kwargs: web.HTTPForbidden(text=kwargs["message"])
+    query = MagicMock()
+    query.dry_run = AsyncMock(return_value=(SQL, None))
+    query.close = AsyncMock()
+    service.get_source = AsyncMock(return_value=query)
+    request = MagicMock(spec=web.Request)
+    request.get = MagicMock(return_value=None)
+
+    with pytest.raises(web.HTTPForbidden) as exc:
+        await service.test_slug(request)
+
+    assert exc.value.status == 403
+    query.provider.connection.assert_not_called()
+    query.close.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_query_path_allows_protected_table_read():
+    """A read of the protected table still reaches the provider connection."""
+    from querysource.providers.sql import sqlProvider
+
+    provider = sqlProvider.__new__(sqlProvider)
+    provider._query = "SELECT * FROM public.datasources"
+    provider._logger = MagicMock()
+    provider._result = None
+    connection = MagicMock()
+    connection.query = AsyncMock(return_value=([{"name": "x"}], None))
+    context = MagicMock()
+    context.__aenter__ = AsyncMock(return_value=connection)
+    context.__aexit__ = AsyncMock(return_value=False)
+    provider._connection = MagicMock()
+    provider._connection.connection = AsyncMock(return_value=context)
+
+    result, error = await provider.query()
+
+    assert result == [{"name": "x"}]
+    assert error is None
+    provider._connection.connection.assert_awaited_once()

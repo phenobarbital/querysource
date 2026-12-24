@@ -14,6 +14,7 @@ from datamodel.typedefs import SafeDict
 from asyncdb.exceptions import ProviderError, DriverError, NoDataFound
 from ..models import QueryModel
 from ..exceptions import QueryException, ParserError
+from ..interfaces.protected_tables import ensure_sql_writable
 from ..parsers.sql import SQLParser
 from ..qs_parsers import HAS_RUST
 if HAS_RUST:
@@ -118,6 +119,7 @@ class defaultProvider(BaseProvider):
         """Run a query on the Data Provider.
         """
         error = None
+        ensure_sql_writable(self._query, source=self.__class__.__name__)
         try:
             async with await self._connection.connection() as conn:
                 result, error = await conn.query(self._query)

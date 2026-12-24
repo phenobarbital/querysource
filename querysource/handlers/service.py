@@ -23,6 +23,7 @@ from ..exceptions import (
 
 # Output
 from ..outputs import DataOutput
+from ..interfaces.protected_tables import ProtectedTableError, ensure_sql_writable
 from ..tenant_errors import TenantError
 from ..tenants import QueryIdentity
 from ..types import graph_ouputs, mime_supported
@@ -767,6 +768,8 @@ class QueryService(AbstractHandler):
             result, error = await query.dry_run()
             if error:
                 works = False
+            # EXPLAIN ANALYZE executes the statement, so a write would really happen.
+            ensure_sql_writable(result, source="test_slug")
             # making dry-run to test if query works:
             try:
                 explain, error = await query.provider.connection().query(f"EXPLAIN ANALYZE {result}")
@@ -798,6 +801,8 @@ class QueryService(AbstractHandler):
                     content_type='text/plain'
                 )
 
+        except ProtectedTableError as err:
+            raise self.Error(message=str(err), exception=err, code=403) from err
         except UserFilterDenied as err:
             # FEAT-184: generic 403, never naming the rule that failed.
             raise self.Error(
