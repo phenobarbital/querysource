@@ -46,6 +46,19 @@ database_url = f'postgresql://{PG_USER}:{PG_PWD}@{PG_HOST}:{PG_PORT}/{PG_DATABAS
 async_database_url = f'postgresql+asyncpg://{PG_USER}:{PG_PWD}@{PG_HOST}:{PG_PORT}/{PG_DATABASE}'
 SQLALCHEMY_DATABASE_URI = database_url
 
+# Optional PostgreSQL user per function (FEAT-187, querysource/db_roles.py).
+# Unset: executor and MultiQuery reads use PG_*, everything else uses DB*.
+QS_DATASOURCES_USER = config.get('QS_DATASOURCES_USER')
+QS_DATASOURCES_PWD = config.get('QS_DATASOURCES_PWD')
+QS_MANAGEMENT_USER = config.get('QS_MANAGEMENT_USER')
+QS_MANAGEMENT_PWD = config.get('QS_MANAGEMENT_PWD')
+QS_EXECUTOR_USER = config.get('QS_EXECUTOR_USER')
+QS_EXECUTOR_PWD = config.get('QS_EXECUTOR_PWD')
+QS_MULTIQUERY_USER = config.get('QS_MULTIQUERY_USER')
+QS_MULTIQUERY_PWD = config.get('QS_MULTIQUERY_PWD')
+QS_MULTIQUERY_WRITE_USER = config.get('QS_MULTIQUERY_WRITE_USER')
+QS_MULTIQUERY_WRITE_PWD = config.get('QS_MULTIQUERY_WRITE_PWD')
+
 POSTGRES_TIMEOUT = config.get('POSTGRES_TIMEOUT', fallback=3600000)
 POSTGRES_MIN_CONNECTIONS = config.getint('POSTGRES_MIN_CONNECTIONS', fallback=2)
 POSTGRES_MAX_CONNECTIONS = config.getint('POSTGRES_MAX_CONNECTIONS', fallback=200)

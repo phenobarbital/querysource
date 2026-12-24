@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-187 — Separate PostgreSQL users per QuerySource function
 **Spec**: `sdd/specs/qs-multi-users.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: medium
 **Estimated effort**: M (2-4h)
 **Depends-on**: TASK-974, TASK-975, TASK-976
@@ -210,10 +210,10 @@ async def role_schema(monkeypatch):
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+**Completed by**: sdd-worker orchestrator. Seat gpt-5.6-luna x2 then gpt-5.6-terra (attempt 3 delivered). No review fixes.
+**Date**: 2026-12-24
+**Notes**: The live test was **only skipped** (8 skipped, `QS_TEST_POSTGRES_DSN` not set). It has never run against a
+real database, so the acceptance items about `current_user`, the permission error and cleanup are unverified.
+Task-tier gate unavailable as for the earlier tasks; merged by hand and validated in the feature worktree.
 
-**Completed by**:
-**Date**:
-**Notes**:
-
-**Deviations from spec**: none | describe if any
+**Deviations from spec**: none

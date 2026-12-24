@@ -3,7 +3,7 @@ TableDeleteDestination.
 
 MultiQuery Output step ``TableDelete``: delete the rows of ``schema.table``
 whose primary-key tuple appears in the pipeline DataFrame (PostgreSQL only).
-Uses the full-access ``DB*`` DSN and runs in a single transaction.
+Uses the MultiQuery write user (``DB*`` by default) and runs in a single transaction.
 """
 import re
 import uuid
@@ -12,7 +12,7 @@ from typing import Union
 import pandas as pd
 from asyncdb import AsyncDB
 
-from querysource.conf import default_dsn
+from querysource.db_roles import DBRole, role_dsn
 from querysource.exceptions import DataNotFound, OutputError
 from querysource.interfaces.protected_tables import ProtectedTableError, ensure_table_writable
 from querysource.outputs.destinations.abstract import AbstractDestination
@@ -159,7 +159,7 @@ class TableDeleteDestination(AbstractDestination):
             tuple(self._to_native(v) for v in row)
             for row in keys.itertuples(index=False, name=None)
         ]
-        db = AsyncDB("pg", dsn=default_dsn)
+        db = AsyncDB("pg", dsn=role_dsn(DBRole.MULTI_WRITE))
         try:
             async with await db.connection() as conn:
                 raw = conn.engine()

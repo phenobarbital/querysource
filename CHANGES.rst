@@ -1,6 +1,15 @@
 Unreleased
 ==========
 
+Separate PostgreSQL users per function (FEAT-187)
+-------------------------------------------------
+
+- New optional variables ``QS_DATASOURCES_*``, ``QS_MANAGEMENT_*``, ``QS_EXECUTOR_*``,
+  ``QS_MULTIQUERY_*`` and ``QS_MULTIQUERY_WRITE_*`` (``_USER`` and ``_PWD``). With none
+  set, nothing changes. See ``docs/DATABASE_USERS.md``.
+- Setting only one value of a pair stops startup.
+- Fixed: the datasource lookup sends the name as a bound parameter.
+
 **BREAKING: queries/run only accepts read statements (FEAT-186)**
 -----------------------------------------------------------------
 
