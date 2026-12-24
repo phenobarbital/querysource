@@ -195,9 +195,9 @@ class Executor(BaseQuery):
                                     while await cursor.fetch_next():
                                         result.append(await cursor.next())
                             except RqlRuntimeError as e:
-                                raise ValueError(f"Error running query: {e}")
+                                raise ValueError(f"Error running query: {e}") from e
                             except Exception as e:
-                                raise ValueError(f"Error parsing query: {e}")
+                                raise ValueError(f"Error parsing query: {e}") from e
                         elif driver in ('mongo', 'documentdb'):
                             database = self._query.query.pop('database', None)
                             if database:
