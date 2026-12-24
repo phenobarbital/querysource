@@ -189,9 +189,9 @@ def test_allows_tsql_reads(query: str) -> None:
     ],
 )
 def test_review_bypasses(query: str, driver: str) -> None:
-    """Configured driver names get their dialect; escaped EXPLAIN options are refused."""
-    if driver == "mssql":
-        assert ensure_read_only(query, driver) is None  # one bracketed column name in T-SQL
-        return
+    """Configured driver names get their dialect; escaped EXPLAIN options are refused.
+
+    On T-SQL "[']" is a complete bracketed name, so the DROP after it would run.
+    """
     with pytest.raises(QueryNotAllowed):
         ensure_read_only(query, driver)
