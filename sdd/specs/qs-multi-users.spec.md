@@ -12,7 +12,7 @@ docs:
 **Feature ID**: FEAT-187
 **Date**: 2026-12-24
 **Author**: Jesus Lara
-**Status**: draft
+**Status**: approved
 **Target version**: 5.4.0
 
 ---
