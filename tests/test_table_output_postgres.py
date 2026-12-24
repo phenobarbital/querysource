@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 import pytest
 
+from querysource.exceptions import OutputError
 from querysource.outputs.tables.TableOutput.postgres import PgOutput
 from querysource.outputs.tables.TableOutput.table import TableOutput
 
@@ -119,3 +120,36 @@ async def test_table_output_only_requests_primary_key_for_new_tables(
         ["id"],
         create_primary_key=create_primary_key,
     )
+
+
+@pytest.mark.parametrize("flavor", ["postgresql", "postgres", "sqlalchemy"])
+@pytest.mark.parametrize(
+    "target",
+    [
+        {"tablename": "datasources"},
+        {"tablename": "DataSources", "schema": None},
+        {"tablename": '"datasources"', "schema": '"Public"'},
+        {"tablename": "datasources", "schema": "troc", "sql_options": {"schema": "public"}},
+        {"tablename": "datasources", "schema": "troc", "sql_options": {"schema": None}},
+        {"tablename": "datasources", "schema": "public", "sql_options": {"schema": "troc"}},
+        {"tablename": "x; DROP TABLE y"},
+    ],
+)
+def test_rejects_protected_table(flavor, target):
+    with pytest.raises(OutputError) as exc:
+        TableOutput(data=pd.DataFrame({"id": [1]}), flavor=flavor, **target)
+    assert exc.value.category == "data"
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"tablename": "datasources", "schema": "troc"},
+        {"tablename": "datasources", "schema": "troc", "sql_options": {"chunksize": 10}},
+        {"tablename": "datasources", "schema": "public", "flavor": "bigquery"},
+        {"tablename": "datasources", "schema": "public", "flavor": "mysql"},
+        {},
+    ],
+)
+def test_allows_other_targets(kwargs):
+    TableOutput(data=pd.DataFrame({"id": [1]}), **kwargs)

@@ -124,3 +124,19 @@ async def test_delete_error_wrapped(keys_df, fake_raw, patched_db):
     assert exc.value.__cause__ is boom
     exit_args = fake_raw.transaction.return_value.__aexit__.await_args.args
     assert exit_args[0] is RuntimeError
+
+
+@pytest.mark.parametrize("target", [
+    {"table": "datasources"},
+    {"table": "DataSources"},
+    {"schema": "Public", "table": "DATASOURCES"},
+    {"schema": '"public"', "table": '"datasources"'},
+])
+def test_init_rejects_protected_table(keys_df, target):
+    with pytest.raises(OutputError, match="protected table") as exc:
+        TableDeleteDestination(data=keys_df, pk=["name"], **target)
+    assert exc.value.category == "data"
+
+
+def test_init_allows_same_name_in_other_schema(keys_df):
+    TableDeleteDestination(data=keys_df, schema="troc", table="datasources", pk=["name"])

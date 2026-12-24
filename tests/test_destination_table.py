@@ -3,12 +3,13 @@ Unit tests for TableDestination.
 
 Database engine calls are mocked — no real database connections required.
 """
-import pytest
-import pandas as pd
-from unittest.mock import AsyncMock, patch, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
-from querysource.outputs.destinations.table import TableDestination, DRIVER_MAP
+import pandas as pd
+import pytest
+
 from querysource.exceptions import OutputError
+from querysource.outputs.destinations.table import DRIVER_MAP, TableDestination
 
 
 @pytest.fixture
@@ -223,3 +224,24 @@ class TestTableDestinationParentProtocol:
         assert to_sql_calls[0]["name"] == "stores"
         assert to_sql_calls[0]["method"] is mock_engine.db_upsert
         assert to_sql_calls[0]["schema"] == "troc"
+
+
+@pytest.mark.parametrize("target", [
+    {"table": "datasources"},
+    {"schema": None, "table": "DataSources"},
+    {"schema": '"public"', "table": '"datasources"'},
+    {"schema": "public", "table": "x; DROP TABLE y"},
+])
+def test_rejects_protected_table(sample_df, target):
+    with pytest.raises(OutputError) as exc:
+        TableDestination(data=sample_df, driver="pg", **target)
+    assert exc.value.category == "data"
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"driver": "pg", "schema": "troc", "table": "datasources"},
+    {"driver": "mysql", "schema": "public", "table": "datasources"},
+    {"driver": "bigquery", "schema": "public", "table": "datasources"},
+])
+def test_allows_other_targets(sample_df, kwargs):
+    TableDestination(data=sample_df, **kwargs)
