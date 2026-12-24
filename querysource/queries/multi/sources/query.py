@@ -7,6 +7,7 @@ from aiohttp import web
 from querysource.tenants import LoadedDefinition, QueryStore
 
 from ....interfaces.source_hooks import SourceHooks
+from ...query_log import log_raw_query
 from .base import ThreadSource
 from .executors import LocalExecutor, RemoteConfig, RemoteExecutor
 
@@ -94,6 +95,15 @@ class ThreadQuery(ThreadSource):
             :class:`~querysource.exceptions.QueryException`: On provider
                 build or query execution failure (local or remote).
         """
+        if "query" in self._query and "slug" not in self._query:
+            log_raw_query(
+                self.logger,
+                f"multiquery:{self._name}",
+                self._query["query"],
+                driver=self._query.get("driver"),
+                datasource=self._query.get("datasource"),
+                parameters={k: v for k, v in self._query.items() if k not in ("query", "driver", "datasource")},
+            )
         execute_kwargs = {
             "store": self._store,
             "definition": self._definition,
