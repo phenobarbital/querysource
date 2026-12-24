@@ -4,8 +4,9 @@ defaults:
   effect: deny
 
 # Gestión de queries (/api/v1/management/queries*): cerrada por defecto y abierta
-# sólo a qs-team. El deny (10) tapa la baseline (1); el allow (30) tapa el deny.
-# admin/superuser pasan siempre por defaults.yaml (100). slug:execute no se toca.
+# sólo a superuser (por ahora). El deny (10) tapa la baseline (1); el allow (30) tapa el deny.
+# admin/superuser ya pasan por defaults.yaml (100); para abrir la gestión a otro
+# grupo, añádelo a management_groups_allow. slug:execute no se toca.
 policies:
   - name: deny_management_by_default
     effect: deny
@@ -20,9 +21,9 @@ policies:
         - "*"
     priority: 10
 
-  - name: qs_team_management
+  - name: management_groups_allow
     effect: allow
-    description: "qs-team may view and manage all query definitions."
+    description: "Groups that may view and manage all query definitions."
     resources:
       - "slug:*"
     actions:
@@ -30,7 +31,7 @@ policies:
       - "slug:manage"
     subjects:
       groups:
-        - qs-team
+        - superuser
     priority: 30
 
 # ─── Example (uncomment and customise) ──────────────────────────────────────

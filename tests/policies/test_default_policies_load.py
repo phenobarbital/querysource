@@ -95,7 +95,7 @@ def test_scaffold_files_have_empty_policies():
 
 
 def test_slugs_management_closed_by_default():
-    """slugs.yaml denies slug:view/slug:manage to everyone and re-allows only qs-team."""
+    """slugs.yaml denies slug:view/slug:manage to everyone and re-allows only superuser."""
     import yaml
     p = POLICY_DIR / "slugs.yaml"
     if not p.exists():
@@ -104,14 +104,14 @@ def test_slugs_management_closed_by_default():
         data = yaml.safe_load(f)
     policies = {pol["name"]: pol for pol in data["policies"]}
     deny = policies["deny_management_by_default"]
-    allow = policies["qs_team_management"]
+    allow = policies["management_groups_allow"]
     for pol in (deny, allow):
         assert pol["resources"] == ["slug:*"]
         assert set(pol["actions"]) == {"slug:view", "slug:manage"}
     assert deny["effect"] == "deny"
     assert deny["subjects"]["groups"] == ["*"]
     assert allow["effect"] == "allow"
-    assert allow["subjects"]["groups"] == ["qs-team"]
+    assert allow["subjects"]["groups"] == ["superuser"]
     # baseline (1) < deny < allow < admin_full_access (100)
     assert 1 < deny["priority"] < allow["priority"] < 100
 
