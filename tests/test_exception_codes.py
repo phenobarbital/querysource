@@ -19,6 +19,7 @@ from querysource.tenant_errors import TenantError
     (exc.ParserError, 400),
     (exc.EmptySentence, 400),
     (exc.DataNotFound, 404),
+    (exc.QueryNotAllowed, 403),
 ])
 def test_default_code_is_a_valid_http_status(cls: type, expected: int) -> None:
     assert cls("boom").code == expected

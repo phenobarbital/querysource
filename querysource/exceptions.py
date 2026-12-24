@@ -110,6 +110,12 @@ class ParserError(QueryException):
     default_code = 400
 
 
+class QueryNotAllowed(QueryException):
+    """The statement is not permitted on this endpoint (HTTP 403)."""
+
+    default_code = 403
+
+
 class RawQueryPlaceholderError(ParserError):
     """A raw query still carries ``{placeholder}`` replacements it can never fill.
 
