@@ -5,7 +5,7 @@
   "type": "feature",
   "base_branch": "dev",
   "created_at": "2026-12-24T00:44:27+00:00",
-  "completed_at": null,
+  "completed_at": "2026-12-24T03:10:07+00:00",
   "parallel_semantics": "exclusive",
   "validation_contract": "required",
   "test_contract": {
@@ -191,7 +191,7 @@
       "feature_id": "FEAT-185",
       "feature": "fix-permissions-datasource",
       "spec": "sdd/specs/fix-permissions-datasource.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [
@@ -201,8 +201,9 @@
       "parallelism_notes": "Modifies querysource/datasources/handlers/datasource.py after TASK-964 (same file) and runs the write-gate tests created by TASK-964",
       "assigned_to": null,
       "started_at": "2026-12-24T02:30:44+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-968-datasource-response-redaction.md"
+      "completed_at": "2026-12-24T03:10:07+00:00",
+      "file": "sdd/tasks/completed/TASK-968-datasource-response-redaction.md",
+      "verification": "verified"
     }
   ]
 }
