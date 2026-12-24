@@ -107,13 +107,13 @@ class ReflectionHelper:
                 definition = Table(
                     table_name,
                     metadata,
-                    schema=schema,
                     *(
                         Column(name, postgresql.JSONB())
                         if name in jsonb_columns
                         else Column(name)
                         for name in table_columns.union(set(pk_columns))
-                    )
+                    ),
+                    schema=schema,
                 )
                 result = {
                     "table": definition,
@@ -355,7 +355,7 @@ class PgOutput(AbstractOutput):
 
     def _prepare_row_dict(self, keys: List[str], values: tuple) -> Dict[str, Any]:
         """Build a row dictionary applying jsonb conversions when required."""
-        row_dict = dict(zip(keys, values))
+        row_dict = dict(zip(keys, values, strict=False))
         if self._jsonb_columns:
             for column in self._jsonb_columns.intersection(row_dict.keys()):
                 row_dict[column] = self._convert_jsonb_value(row_dict[column])
