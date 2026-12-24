@@ -3,6 +3,7 @@ import asyncio
 from aiohttp import web
 from asyncdb.exceptions import ConnectionTimeout, NoDataFound, StatementError
 
+from ..db_roles import DBRole
 from ..exceptions import (
     DataNotFound,
     DriverError,
@@ -22,6 +23,8 @@ class QueryObject(BaseQuery):
 
     Query multiple data-origins for QuerySource.
     """
+    db_role = DBRole.MULTI_READ
+
     def __init__(
             self,
             name: str,

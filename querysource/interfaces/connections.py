@@ -6,7 +6,7 @@ import random
 from collections.abc import Callable
 from datetime import datetime, timezone
 from importlib import import_module
-from typing import TYPE_CHECKING, Any, Optional, Union
+from typing import TYPE_CHECKING, Any, ClassVar, Optional, Union
 
 from asyncdb import AsyncDB
 from asyncdb.exceptions import DriverError, NoDataFound, ProviderError
@@ -30,7 +30,7 @@ from ..conf import (
     asyncpg_url,
 )
 from ..datasources.drivers import SUPPORTED, BaseDriver
-from ..db_roles import DBRole, role_dsn
+from ..db_roles import DBRole, role_credentials, role_dsn
 from ..exceptions import ConfigError, QueryError, QueryException, SlugNotFound
 from ..providers import BaseProvider
 
@@ -49,6 +49,9 @@ class Connection:
     """
     Interface for managing database and services connections.
     """
+    # Role whose PostgreSQL user the default connections use (FEAT-187); None keeps PG_*.
+    db_role: ClassVar[Optional[DBRole]] = None
+
     pgargs: dict = {
         "min_size": 2,
         "max_inactive_timeout": DB_POOL_MAX_INACTIVE,
@@ -81,7 +84,8 @@ class Connection:
                 self._loop: Optional[asyncio.AbstractEventLoop] = asyncio.get_running_loop()
             except RuntimeError:
                 self._loop = None
-        self._dsn: str = kwargs.get('dsn', asyncpg_url)
+        default_dsn = asyncpg_url if self.db_role is None else role_dsn(self.db_role)
+        self._dsn: str = kwargs.get('dsn', default_dsn)
         self._default_driver: str = kwargs.get('driver', 'pg')
         self.logger = logging.getLogger(name='QS.Connection')
         if POSTGRES_SSL is True:
@@ -257,6 +261,15 @@ class Connection:
         driver_type = default.driver_type
         if driver_type == 'asyncdb':
             try:
+                # FEAT-187: asyncdb ignores params when it has a DSN, so the role must set the DSN.
+                if driver == 'pg' and self.db_role is not None:
+                    credentials = role_credentials(self.db_role)
+                    if credentials is not None:
+                        return driver_type, AsyncDB(
+                            default.driver,
+                            dsn=credentials.dsn,
+                            params=credentials.params()
+                        )
                 # FEAT-091: use per-user credentials when resolver is available.
                 if session is not None and app is not None and hasattr(default, 'params_for'):
                     conn_params = default.params_for(session, app)
@@ -302,7 +315,11 @@ class Connection:
         elif provider == 'semantic':
             # FEAT-175: the semantic provider resolves its own datasource.
             _provider = self.load_provider('semantic')
-            return [None, _provider]
+            conn = None
+            if self.db_role is not None:
+                # Used only when the model names no datasource.
+                conn = self.default_connection(driver=self._default_driver, dsn=self._dsn)
+            return [conn, _provider]
         elif provider in EXTERNAL_PROVIDERS:
             _provider = self.load_provider(provider)
             ## TODO: return a QS Provider for REST/External operations

@@ -150,3 +150,105 @@ def test_startup_log_has_no_secret(monkeypatch):
     assert secret not in logged
     assert "p%40ss%2Fword" not in logged
     assert all(role.value in logged for role in DBRole)
+
+
+@pytest.mark.asyncio
+async def test_executor_role(monkeypatch):
+    """Executor operations use the configured executor DSN and retain the fallback otherwise."""
+    from types import SimpleNamespace
+
+    from querysource.queries.executor import Executor
+
+    module = importlib.import_module("querysource.interfaces.connections")
+    executor_module = importlib.import_module("querysource.queries.executor")
+    conn = MagicMock()
+    conn.__aenter__ = AsyncMock(return_value=conn)
+    conn.__aexit__ = AsyncMock(return_value=False)
+    conn.is_connected.return_value = True
+    db = MagicMock(connection=AsyncMock(return_value=conn), query=AsyncMock(return_value=([], None)))
+    monkeypatch.setattr(module, "AsyncDB", MagicMock(return_value=db))
+
+    configured = configure(monkeypatch, DBRole.EXECUTOR)
+    introspector = SimpleNamespace(supported=True, tables=AsyncMock(return_value=[]), columns=AsyncMock(return_value=[]))
+    monkeypatch.setattr(executor_module, "get_introspector", MagicMock(return_value=introspector))
+    for operation in ("query", "dry_run", "introspect"):
+        executor = Executor()
+        executor.start({"query": "SELECT 1", "driver": "pg"})
+        await getattr(executor, operation)()
+        assert module.AsyncDB.call_args.kwargs["dsn"] == configured.dsn
+
+    monkeypatch.setitem(db_roles._CREDENTIALS, DBRole.EXECUTOR, None)
+    executor = Executor()
+    executor.start({"query": "SELECT 1", "driver": "pg"})
+    await executor.default_driver("pg")
+    assert module.AsyncDB.call_args.kwargs["dsn"] == db_roles.conf.asyncpg_url
+
+
+@pytest.mark.asyncio
+async def test_multi_read_role_and_semantic_connection(monkeypatch):
+    """MultiQuery reads and semantic providers share the configured read connection."""
+    from types import SimpleNamespace
+
+    from querysource.providers.semantic import semanticProvider
+    from querysource.queries.obj import QueryObject
+
+    module = importlib.import_module("querysource.interfaces.connections")
+    db, _ = fake_db()
+    monkeypatch.setattr(module, "AsyncDB", MagicMock(return_value=db))
+    configured = configure(monkeypatch, DBRole.MULTI_READ)
+
+    query = QueryObject("multi", {"query": "SELECT 1"})
+    await query.default_driver("pg")
+    assert module.AsyncDB.call_args.kwargs["dsn"] == configured.dsn
+
+    db_connection, provider = await query.get_provider(SimpleNamespace(provider="db"))
+    assert provider is not None
+    assert db_connection is not None
+    assert module.AsyncDB.call_args.kwargs["dsn"] == configured.dsn
+
+    semantic_connection, provider = await query.get_provider(SimpleNamespace(provider="semantic"))
+    assert provider is not None
+    assert semantic_connection is not None
+    assert module.AsyncDB.call_args.kwargs["dsn"] == configured.dsn
+
+    semantic = semanticProvider.__new__(semanticProvider)
+    semantic._loop = query._loop
+    semantic.resource = SimpleNamespace(connection=None)
+    semantic._connection = semantic_connection
+    semantic._datasource_name = None
+    semantic._driver = None
+    await semantic._resolve_datasource()
+    assert semantic._connection is semantic_connection
+
+
+@pytest.mark.asyncio
+async def test_role_scope(monkeypatch):
+    """Admin, named datasource, explicit DSN, and QS semantic connections keep their scope."""
+    from types import SimpleNamespace
+
+    from querysource.interfaces.connections import DATASOURCES, Connection
+    from querysource.queries.qs import QS
+
+    configure(monkeypatch, DBRole.EXECUTOR)
+    configured = configure(monkeypatch, DBRole.MULTI_READ)
+    connection = Connection()
+    assert connection.db_role is None
+    assert connection.default_dsn == db_roles.conf.asyncpg_url
+    assert Connection(dsn="postgres://x").default_dsn == "postgres://x"
+
+    admin_module = importlib.import_module("querysource.interfaces.connections")
+    admin_db, _ = fake_db()
+    monkeypatch.setattr(admin_module, "AsyncDB", MagicMock(return_value=admin_db))
+    await connection.default_driver("pg_admin")
+    assert admin_module.AsyncDB.call_args.kwargs["dsn"] != configured.dsn
+
+    datasource = SimpleNamespace(driver_type="asyncdb", driver="pg", dsn="postgres://named", params=dict)
+    monkeypatch.setitem(DATASOURCES, "named", datasource)
+    named_connection, _ = await connection.datasource("named")
+    assert named_connection is datasource
+    assert admin_module.AsyncDB.call_args.kwargs["dsn"] == "postgres://named"
+
+    qs = QS()
+    semantic_connection, _ = await qs.get_provider(SimpleNamespace(provider="semantic"))
+    assert qs.db_role is None
+    assert semantic_connection is None
