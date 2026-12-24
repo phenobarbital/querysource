@@ -7,12 +7,12 @@ docs:
   policy: none
 ---
 
-# Feature Specification: Read-only guard and debug log for queries/run
+# Feature Specification: Read-only guard for queries/run and debug log for raw queries
 
 **Feature ID**: FEAT-186
 **Date**: 2026-12-24
 **Author**: Jesus Lara
-**Status**: draft
+**Status**: approved
 **Target version**: 5.4.0
 
 ---
@@ -27,17 +27,23 @@ docs:
 2. **No statement check.** Any caller who passes PBAC (or any caller, when PBAC is off) can run `DROP`, `ALTER` or
    any other write with the datasource's credentials.
 
+The other two raw SQL entry points have a logging gap too. `POST /api/v2/test/queries` logs the query before the PBAC
+check and includes the condition values. Inline queries in `/api/v3/queries` only log `:: Initialize Query ::`, without
+the query.
+
 ### Goals
-- Log at DEBUG every query that `queries/run` executes.
-- Use sqlglot to accept only read statements on SQL drivers, and reject everything else before a connection is opened.
+- Log at DEBUG, in one format, every raw query sent through `queries/run`, `/api/v2/test/queries` and inline `/api/v3/queries`.
+- On `queries/run`, use sqlglot to accept only read statements on SQL drivers, and reject everything else before a connection is opened.
 - Reject SQL that sqlglot cannot parse.
 
 ### Non-Goals (explicitly out of scope)
-- `POST /api/v2/test/queries`, inline queries in `/api/v3/queries`, and saved slugs. They can still run a `DROP` (§8).
+- The read-only guard on `POST /api/v2/test/queries` and inline `/api/v3/queries`. They only get the log and can still
+  run a `DROP`.
+- Saved slugs, for both the guard and the log.
 - `POST /api/v1/queries/test`. It only opens a connection and never runs the query, so it can answer 200 for a query
   that `queries/run` rejects.
 - Non-SQL drivers (mongo, redis, influx, rethink and others). They are logged but not checked, because sqlglot does not
-  parse their languages (§8).
+  parse their languages. No separate control is needed for now (§8).
 - Side effects inside functions called from a `SELECT` (§7).
 - A setting or role that bypasses the guard.
 
@@ -79,9 +85,18 @@ An allowed statement is still rejected if its tree contains a write: `exp.DDL`, 
 **Which driver decides the dialect.** `Query.driver` defaults to `pg` even when the payload names a datasource, so the
 guard uses `source.driver` for datasources and `self._query.driver` otherwise.
 
-**Logging.** One DEBUG line per executed query, on the executor's `QS.Executor` logger: driver, datasource, parameter
-**names** and the query with `%r`. Parameter values are left out because they can hold personal data, and `%r` keeps the
-entry on one line. A rejection writes one WARNING with driver, datasource and reason, without the query text.
+**Logging.** A shared helper, `log_raw_query`, writes one DEBUG line per query: entry point, driver, datasource,
+parameter **names** and the query with `%r`. Parameter values are left out because they can hold personal data, and `%r`
+keeps the entry on one line. It is called from three places, always after PBAC and just before execution:
+
+| Entry point | Call site | Label |
+|---|---|---|
+| `/api/v1/queries/run` | `Executor.query`, after the guard | `queries/run` |
+| `/api/v2/test/queries` | `QueryService.run_query`, after both PBAC checks; replaces the current line 93 | `test/queries` |
+| `/api/v3/queries`, inline children | `ThreadQuery.fetch`, before the executor runs; covers local and remote execution | `multiquery:<name>` |
+
+`ThreadQuery` also runs the inline children of saved multi-query definitions, so those are logged as well. On
+`queries/run`, a rejection writes one WARNING with driver, datasource and reason, without the query text.
 
 ### Component Diagram
 ```
@@ -99,6 +114,8 @@ POST /api/v1/queries/run
 | Existing Component | Integration Type | Notes |
 |---|---|---|
 | `Executor.query` | modifies | only caller is `QueryExecutor.query` |
+| `QueryService.run_query` | modifies | log only |
+| `ThreadQuery.fetch` | modifies | log only, for children with `query` and no `slug` |
 | `QueryExecutor.query` | unchanged | already maps `QueryException.code` to the HTTP status |
 | `querysource.semantic.dialects` | reuses | `DRIVER_DIALECTS`, `NON_SQL_DRIVERS` |
 
@@ -109,7 +126,7 @@ destinations that are meant to write. The request also names sqlglot.
 None.
 
 ### New Public Interfaces
-See the Module 1 skeleton.
+See the Module 1 and Module 4 skeletons.
 
 ---
 
@@ -122,6 +139,7 @@ See the Module 1 skeleton.
 | M1: Read-only guard | yes | §2 tables, §3 skeleton, §4 corpus | |
 | M2: Executor integration | yes | call order, log format and levels | |
 | M3: Dependency and docs | yes | §6 edit sites | |
+| M4: Raw query log | yes | §2 call-site table, §3 skeleton | |
 
 ### Module 1: Read-only guard
 - **Path**: `querysource/queries/readonly.py` (new), `querysource/exceptions.py` (modify)
@@ -171,9 +189,10 @@ See the Module 1 skeleton.
 ### Module 2: Executor integration
 - **Path**: `querysource/queries/executor.py` (modify)
 - **Responsibility**: Call the guard and write the log lines.
-- **Depends on**: Module 1 (`ensure_read_only`)
+- **Depends on**: Module 1 (`ensure_read_only`), Module 4 (`log_raw_query`)
 - **Interface Skeleton**:
   ```python
+  from .query_log import log_raw_query
   from .readonly import ensure_read_only
 
   class Executor(BaseQuery):       # verified: querysource/queries/executor.py:8
@@ -189,7 +208,7 @@ See the Module 1 skeleton.
     influx, rethink and mongo branches depend on it.
   - Stay outside the `try` at line 138, whose handler turns every `QueryException` into a 400.
   - Log before the mongo branch, which pops keys from the query dict.
-  - Format: `"queries/run driver=%s datasource=%s parameters=%s query=%r"`, with lazy arguments and sorted names.
+  - Call `log_raw_query(self._logger, "queries/run", …)` with `self._query.parameters`.
 
 ### Module 3: Dependency and documentation
 - **Path**: `pyproject.toml`, `uv.lock`, `CHANGES.rst`, `docs/QUERYSOURCE_DIALECT.md` (modify)
@@ -197,6 +216,42 @@ See the Module 1 skeleton.
 - **Depends on**: none
 - **Contract**: add `"sqlglot>=30.1"` to `[project] dependencies` with `uv add --no-sync`; keep it in the `semantic` extra.
   `CHANGES.rst` lists the allowed statements, the 403 and 400 responses, and the unchecked drivers.
+
+### Module 4: Raw query log
+- **Path**: `querysource/queries/query_log.py` (new), `querysource/handlers/service.py`,
+  `querysource/queries/multi/sources/query.py` (modify)
+- **Responsibility**: One log format for raw queries, plus the `test/queries` and multi-query call sites.
+- **Depends on**: none
+- **Interface Skeleton**:
+  ```python
+  # querysource/queries/query_log.py — imports only the standard library, to avoid import cycles
+  def log_raw_query(
+      logger: logging.Logger,
+      origin: str,
+      query: Any,
+      *,
+      driver: str | None = None,
+      datasource: str | None = None,
+      parameters: Mapping[str, Any] | None = None,
+  ) -> None:
+      """Write one DEBUG line; never logs parameter values and never changes its arguments.
+
+      Format: "%s driver=%s datasource=%s parameters=%s query=%r", lazy arguments, sorted names.
+      """
+
+  # querysource/handlers/service.py
+  class QueryService(AbstractHandler):
+      async def run_query(self, request): ...    # verified: service.py:53; log line moves from 93 to just before 107
+
+  # querysource/queries/multi/sources/query.py
+  class ThreadQuery(ThreadSource):               # verified: query.py:17
+      async def fetch(self): ...                 # verified: query.py:81
+  ```
+- **Rules**:
+  - `run_query`: remove the f-string at line 93 and pass the keys of `conditions` as `parameters`.
+  - `ThreadQuery.fetch`: log only when `self._query` has `query` and no `slug`. Parameters are the remaining keys,
+    without `query`, `driver` and `datasource`. Use `self.logger`.
+  - Log before `self._executor.execute`: `QueryObject` consumes keys from the dict.
 
 ---
 
@@ -213,6 +268,8 @@ See the Module 1 skeleton.
 | `test_cql` | M1 | `SELECT … ALLOW FILTERING` passes; `DROP KEYSPACE k` → 403 |
 | `test_unchecked_drivers` | M1 | mongo dict and rethink string return without parsing |
 | `test_parser_message_is_clean` | M1 | no escape codes in the message |
+| `test_log_raw_query_format` | M4 | one DEBUG record, single line, sorted names, no values; nothing emitted above DEBUG |
+| `test_thread_query_logs_inline` | M4 | an inline child logs once with `multiquery:<name>`, with local and remote executors; a slug child logs nothing |
 | `test_query_not_allowed_code` | M1 | default code 403, added to `tests/test_exception_codes.py` |
 
 Accepted corpus: `SELECT 1`; `SELECT 1; -- end`; `SELECT 1; SELECT 2`; CTE; `UNION`; `SHOW x`; `EXPLAIN` plain,
@@ -233,6 +290,8 @@ SQLite `ATTACH` and `PRAGMA`.
 | `test_run_rejects_drop` | HTTP POST with `DROP TABLE t` → 403; the fake `db.connection` is never called |
 | `test_run_rejects_unparseable` | HTTP POST with broken SQL → 400; no connection |
 | `test_run_select_logs_debug` | `SELECT` → 200; one DEBUG record with the query and parameter names, no parameter values |
+| `test_test_queries_logs_after_pbac` | `/api/v2/test/queries`: a permitted caller produces one DEBUG record without condition values; a denied caller produces none |
+| `test_test_queries_not_guarded` | `/api/v2/test/queries` with `DROP TABLE t` still reaches `get_source` |
 | `test_rejection_logs_warning` | one WARNING without the query text, and no DEBUG execution record |
 | `test_datasource_driver_selects_dialect` | a `sqlserver` datasource with no `driver` in the payload accepts `SELECT TOP 5 * FROM [a].[b]` |
 
@@ -240,6 +299,9 @@ SQLite `ATTACH` and `PRAGMA`.
 
 tests:
 - tests/test_queries_readonly.py
+- tests/test_query_log.py
+- tests/test_threadquery_executor.py
+- tests/handlers/test_queryservice_driver_rawquery_pbac.py
 - tests/handlers/test_queryexecutor_readonly.py
 - tests/handlers/test_queryexecutor_pbac_smoke.py
 - tests/integration/test_pbac_enforcement.py
@@ -259,8 +321,10 @@ Patch `Executor.default_driver` to return `('asyncdb', fake_db)` and `Executor.d
 - [ ] Every other statement outside the §2 allowed table also returns 403.
 - [ ] SQL that sqlglot cannot parse returns 400 and opens no connection.
 - [ ] Multi-statement text is rejected if any statement is not a read.
-- [ ] Each executed query produces one DEBUG line with driver, datasource, parameter names and query, and no parameter values.
-- [ ] Each rejected query produces one WARNING without the query text.
+- [ ] Each raw query run through `queries/run`, `/api/v2/test/queries` or an inline `/api/v3/queries` child produces one `log_raw_query` DEBUG line with entry point, driver, datasource, parameter names and query, and no parameter values.
+- [ ] A request denied by PBAC does not log its query.
+- [ ] `/api/v2/test/queries` and `/api/v3/queries` accept the same statements as before.
+- [ ] Each query rejected by `queries/run` produces one WARNING without the query text.
 - [ ] The dialect comes from the datasource's driver when the payload names a datasource.
 - [ ] The text sent to the database is identical to the text received.
 - [ ] `import querysource.queries.executor` works in an install without the `semantic` extra.
@@ -313,6 +377,8 @@ Route: `querysource/services.py:211` maps `POST /api/v1/queries/run` to `QueryEx
 |---|---|---|---|
 | `ensure_read_only` | `Executor.query` | function call | `querysource/queries/executor.py:133-138` |
 | `QueryNotAllowed` | `QueryExecutor.query` | `except (QueryError, QueryException)` | `querysource/handlers/executor.py:196` |
+| `log_raw_query` | `QueryService.run_query` | function call, `self.logger` | `querysource/handlers/service.py:93-107` |
+| `log_raw_query` | `ThreadQuery.fetch` | function call, `self.logger` | `querysource/queries/multi/sources/query.py:97`; logger at `sources/base.py:47` |
 
 ### Does NOT Exist (Anti-Hallucination)
 - An `"ansi"` dialect in sqlglot: `dialect_for_driver` returns that name, but `sqlglot.parse(read="ansi")` raises
@@ -326,7 +392,7 @@ Route: `querysource/services.py:211` maps `POST /api/v1/queries/run` to `QueryEx
 
 ### Edit Sites (Blueprint Anchors)
 
-Verified against: `19a43594`
+Verified against: `034f6e3d`
 
 | File | Action | Verbatim anchor line | Verified at | Occurrences |
 |---|---|---|---|---|
@@ -335,6 +401,11 @@ Verified against: `19a43594`
 | `querysource/queries/executor.py` | MODIFY | `from .base import BaseQuery` | `executor.py:5` | 1 |
 | `querysource/queries/executor.py` | MODIFY | `        driver = 'default'` + next 2 lines (`if datasource := …`, `_, db = await self.datasource(datasource)`) | `executor.py:121-123` | 1 |
 | `querysource/queries/executor.py` | MODIFY | `        if db is None:` (insert after its `raise`) | `executor.py:133` | 1 |
+| `querysource/queries/query_log.py` | CREATE | — | — | — |
+| `querysource/handlers/service.py` | MODIFY | `        self.logger.debug(f'Test Query: {query}, format: {queryformat}, conditions: {conditions}')` | `service.py:93` | 1 |
+| `querysource/handlers/service.py` | MODIFY | `        if query := await self.get_source(` + next 3 lines (through `slug=None,` and `query=query,`) | `service.py:107` | 4 for the first line; only this one is indented 8 spaces |
+| `querysource/queries/multi/sources/query.py` | MODIFY | `from .base import ThreadSource` | `query.py:10` | 1 |
+| `querysource/queries/multi/sources/query.py` | MODIFY | `        execute_kwargs = {` | `query.py:97` | 1 |
 | `pyproject.toml` | MODIFY | `    "pydantic>=2,<3",` | `pyproject.toml:118` | 1 |
 | `uv.lock` | MODIFY | regenerated by `uv` | — | — |
 | `CHANGES.rst` | MODIFY | `Unreleased` | `CHANGES.rst:1` | 1 |
@@ -342,6 +413,8 @@ Verified against: `19a43594`
 | `tests/test_exception_codes.py` | MODIFY | `    (exc.DataNotFound, 404),` | parametrized list | 1 |
 | `tests/test_queries_readonly.py` | CREATE | — | — | — |
 | `tests/handlers/test_queryexecutor_readonly.py` | CREATE | — | — | — |
+| `tests/test_query_log.py` | CREATE | — | — | — |
+| `tests/handlers/test_queryservice_driver_rawquery_pbac.py` | MODIFY | append new tests at the end | — | — |
 
 ---
 
@@ -374,7 +447,7 @@ Verified against: `19a43594`
 ## Worktree Strategy
 
 - **Isolation**: one feature worktree for the spec.
-- **Module dependency graph**: M2 → M1 (imports `ensure_read_only`). M3 has no code dependency and can run alongside M1.
+- **Module dependency graph**: M2 → M1 (imports `ensure_read_only`) and M2 → M4 (imports `log_raw_query`). M1, M3 and M4 are independent of each other.
 - **Shared files**: none between modules.
 - **Exclusive resources**: M3 regenerates `uv.lock`, so its task is `parallel: false`. No Cython or Rust rebuild.
 - **Cross-feature dependencies**: none. FEAT-185 also edits `CHANGES.rst` under `Unreleased`; expect a trivial conflict.
@@ -392,8 +465,8 @@ Decision audit not configured in this repository.
 - [x] Which statements are blocked? — *Resolved by Jesus Lara, 2026-12-24*: read-only; everything outside the allowed list is rejected.
 - [x] What happens when sqlglot cannot parse the query? — *Resolved by Jesus Lara, 2026-12-24*: reject with 400.
 - [x] Which endpoints are covered? — *Resolved by Jesus Lara, 2026-12-24*: only `queries/run`.
-- [ ] Should a follow-up cover `/api/v2/test/queries` and inline `/api/v3/queries`, which can still run a `DROP`? — *Owner: Jesus Lara (not blocking)*
-- [ ] Do non-SQL drivers need their own check? RethinkDB is the most exposed: its query is run with Python `eval` (`executor.py:159`). — *Owner: Jesus Lara (not blocking)*
+- [x] What should `/api/v2/test/queries` and inline `/api/v3/queries` get? — *Resolved by Jesus Lara, 2026-12-24*: the query log. The read-only guard stays limited to `queries/run`.
+- [x] Do non-SQL drivers need their own check? — *Resolved by Jesus Lara, 2026-12-24*: not for now. RethinkDB remains exposed: its query is run with Python `eval` (`executor.py:159`).
 
 ---
 
@@ -417,3 +490,4 @@ Status: skipped (no accepted exploration document for this feature)
 | Version | Date | Author | Change |
 |---|---|---|---|
 | 0.1 | 2026-12-24 | Jesus Lara | Initial draft |
+| 0.2 | 2026-12-24 | Jesus Lara | Log extended to test/queries and inline multi-queries; open questions closed; approved |
