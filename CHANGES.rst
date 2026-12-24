@@ -1,6 +1,18 @@
 Unreleased
 ==========
 
+**BREAKING: queries/run only accepts read statements (FEAT-186)**
+-----------------------------------------------------------------
+
+- ``POST /api/v1/queries/run`` accepts ``SELECT``, ``WITH``, ``UNION``, ``SHOW``,
+  ``DESCRIBE`` and ``EXPLAIN`` without ``ANALYZE``. Any other statement answers **403**.
+- SQL that sqlglot cannot parse answers **400**.
+- Non-SQL drivers are not checked.
+- ``/api/v2/test/queries`` and ``/api/v3/queries`` keep accepting writes.
+- Raw queries on the three endpoints are logged at DEBUG with parameter names, never values,
+  but inline literals do appear.
+- ``sqlglot`` is now a core dependency.
+
 Datasource writes are restricted and credentials are hidden (FEAT-185)
 ----------------------------------------------------------------------
 

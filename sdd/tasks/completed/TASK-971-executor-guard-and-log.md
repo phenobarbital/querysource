@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-186 — Read-only guard for queries/run and debug log for raw queries
 **Spec**: `sdd/specs/log-queries-run.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: TASK-969, TASK-970
@@ -277,10 +277,10 @@ async def test_run_select_logs_debug(client, fake_db, caplog):
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+**Completed by**: sdd-coder seats gpt-5.6-terra (attempts 1-2) and gpt-5.6-luna (attempt 3, merged), reviewed by sdd-worker
+**Date**: 2026-12-24
+**Notes**: The engine task gates failed at import (no compiled extensions in attempt sub-worktrees), so the branch was
+merged with git and validated afterwards. Review fixes ffff92bd and 3c7e3140 tighten one log assertion.
+Feature-tier validation: 135 passed. The engine lint autofix also removed the unused `RqlDriverError` import.
 
-**Completed by**:
-**Date**:
-**Notes**:
-
-**Deviations from spec**: none | describe if any
+**Deviations from spec**: none

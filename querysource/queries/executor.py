@@ -6,6 +6,8 @@ from ..datasources.introspection import get_introspector
 from ..exceptions import QueryError, QueryException
 from ..interfaces.protected_tables import ensure_sql_writable
 from .base import BaseQuery
+from .query_log import log_raw_query
+from .readonly import ensure_read_only
 
 
 class Executor(BaseQuery):
@@ -113,6 +115,31 @@ class Executor(BaseQuery):
         finally:
             self._query = None
 
+    def _guard_query(self, driver: str) -> None:
+        """Reject anything but reads, then log the query that is about to run.
+
+        Args:
+            driver: Driver of the resolved connection.
+
+        Raises:
+            QueryException: The guard rejected the query (403 or 400).
+        """
+        try:
+            ensure_read_only(self._query.query, driver)
+        except QueryException as ex:
+            self._logger.warning(
+                "queries/run rejected driver=%s datasource=%s reason=%s", driver, self._query.datasource, ex
+            )
+            raise
+        log_raw_query(
+            self._logger,
+            "queries/run",
+            self._query.query,
+            driver=driver,
+            datasource=self._query.datasource,
+            parameters=self._query.parameters,
+        )
+
     async def query(self):
         """query.
         Description: get a Query Object a making a query to Backend.
@@ -123,8 +150,9 @@ class Executor(BaseQuery):
         started = self.start_timing(self._query.retrieved)
         ensure_sql_writable(self._query.query, source="Executor")
         driver = 'default'
+        source = None
         if datasource := self._query.datasource:
-            _, db = await self.datasource(datasource)
+            source, db = await self.datasource(datasource)
             drv_type = 'asyncdb'
         elif driver := self._query.driver:
             ## using a default driver:
@@ -139,6 +167,7 @@ class Executor(BaseQuery):
                 message=f'QS: Invalid Query Type {self._query!s}',
                 code=410  # bad request
             )
+        self._guard_query(source.driver if source is not None else driver)
         try:
             error = None
             if drv_type == 'asyncdb':
@@ -168,9 +197,9 @@ class Executor(BaseQuery):
                                     while await cursor.fetch_next():
                                         result.append(await cursor.next())
                             except RqlRuntimeError as e:
-                                raise ValueError(f"Error running query: {e}")
+                                raise ValueError(f"Error running query: {e}") from e
                             except Exception as e:
-                                raise ValueError(f"Error parsing query: {e}")
+                                raise ValueError(f"Error parsing query: {e}") from e
                         elif driver in ('mongo', 'documentdb'):
                             database = self._query.query.pop('database', None)
                             if database:
