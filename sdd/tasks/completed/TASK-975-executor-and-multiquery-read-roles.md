@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-187 — Separate PostgreSQL users per QuerySource function
 **Spec**: `sdd/specs/qs-multi-users.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: TASK-973, TASK-974
@@ -269,10 +269,10 @@ Reuse `configure`, `unset_roles` and `fake_db` from TASK-974. Patch `querysource
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+**Completed by**: sdd-worker orchestrator. Seat gpt-5.6-terra x2 then gpt-5.6-luna (attempt 3 delivered). Review fix
+36b6d159 (a test constructed `QS()` with no arguments).
+**Date**: 2026-12-24
+**Notes**: Task-tier gate unavailable as for TASK-974/976; merged by hand and validated in the feature worktree.
+Only remaining failure: `test_startup_order_before_scheduler` (read-only `templates/.compiled`).
 
-**Completed by**:
-**Date**:
-**Notes**:
-
-**Deviations from spec**: none | describe if any
+**Deviations from spec**: none

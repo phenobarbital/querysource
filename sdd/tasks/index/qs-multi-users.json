@@ -87,7 +87,7 @@
       "feature_id": "FEAT-187",
       "feature": "qs-multi-users",
       "spec": "sdd/specs/qs-multi-users.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [
@@ -98,8 +98,9 @@
       "parallelism_notes": "needs role_credentials and DBRole from TASK-973 (querysource/db_roles.py); TASK-974 edits querysource/interfaces/connections.py and creates tests/interfaces/test_db_role_wiring.py, which this task also modifies",
       "assigned_to": null,
       "started_at": "2026-12-24T02:39:49+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-975-executor-and-multiquery-read-roles.md"
+      "completed_at": "2026-12-24T03:16:31+00:00",
+      "file": "sdd/tasks/completed/TASK-975-executor-and-multiquery-read-roles.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-976",
