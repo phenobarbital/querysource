@@ -223,3 +223,24 @@ class TestTableDestinationParentProtocol:
         assert to_sql_calls[0]["name"] == "stores"
         assert to_sql_calls[0]["method"] is mock_engine.db_upsert
         assert to_sql_calls[0]["schema"] == "troc"
+
+
+@pytest.mark.parametrize("target", [
+    {"table": "datasources"},
+    {"schema": None, "table": "DataSources"},
+    {"schema": '"public"', "table": '"datasources"'},
+    {"schema": "public", "table": "x; DROP TABLE y"},
+])
+def test_rejects_protected_table(sample_df, target):
+    with pytest.raises(OutputError) as exc:
+        TableDestination(data=sample_df, driver="pg", **target)
+    assert exc.value.category == "data"
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"driver": "pg", "schema": "troc", "table": "datasources"},
+    {"driver": "mysql", "schema": "public", "table": "datasources"},
+    {"driver": "bigquery", "schema": "public", "table": "datasources"},
+])
+def test_allows_other_targets(sample_df, kwargs):
+    TableDestination(data=sample_df, **kwargs)

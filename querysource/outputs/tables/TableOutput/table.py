@@ -7,6 +7,7 @@ from ....exceptions import (
     DriverError,
     OutputError
 )
+from ....interfaces.protected_tables import ProtectedTableError, ensure_table_writable
 from .postgres import PgOutput
 from .mysql import MysqlOutput
 from .sa import SaOutput
@@ -33,6 +34,17 @@ class TableOutput:
         )
         for k, v in kwargs.items():
             setattr(self, k, v)
+        if self.flavor in ("postgresql", "postgres", "sqlalchemy"):
+            sql_options = getattr(self, "sql_options", None)
+            schemas = [getattr(self, "schema", None)]
+            if isinstance(sql_options, dict) and "schema" in sql_options:
+                # It wins at write time, and None there means the default schema.
+                schemas.append(sql_options["schema"])
+            try:
+                for schema in schemas:
+                    ensure_table_writable(schema, getattr(self, "tablename", ""), source="TableOutput")
+            except ProtectedTableError as err:
+                raise OutputError(str(err), category="data") from err
 
     def foreign_keys(self):
         return self._fk
