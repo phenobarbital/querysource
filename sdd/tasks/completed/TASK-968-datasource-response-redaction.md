@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-185 — Protect public.datasources and its credentials
 **Spec**: `sdd/specs/fix-permissions-datasource.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: TASK-964
@@ -324,10 +324,8 @@ def test_dsn_variants_masked(dsn):
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+**Completed by**: sdd-worker (orchestrator), execution 59267ca2-adac-4487-9498-43d21ea85b65
+**Date**: 2026-12-24
+**Notes**: Seat: gpt-5.6-terra · Backend: codex · Model: gpt-5.6-terra · Attempts: 1 · Duration: 417.3s · Tokens: n/a. No review corrections. Merge-tier validation green. The DSN mask extends to the last '@' of the whole string (over-masks rather than leaks).
 
-**Completed by**:
-**Date**:
-**Notes**:
-
-**Deviations from spec**: none | describe if any
+**Deviations from spec**: none

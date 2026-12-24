@@ -5,6 +5,7 @@ import pytest
 
 from querysource import db_roles
 from querysource.db_roles import DBRole
+from querysource.exceptions import OutputError
 from querysource.outputs.tables.TableOutput import postgres
 from querysource.outputs.tables.TableOutput.postgres import PgOutput
 from querysource.outputs.tables.TableOutput.table import TableOutput
@@ -141,3 +142,54 @@ def test_pg_output_role(monkeypatch, use_async, configured):
         credentials.async_sqlalchemy_url if use_async else credentials.sqlalchemy_url
     ) if configured else (postgres.async_default_dsn if use_async else postgres.sqlalchemy_url)
     assert output._dsn == expected
+
+
+@pytest.mark.parametrize("flavor", ["postgresql", "postgres", "sqlalchemy"])
+@pytest.mark.parametrize(
+    "target",
+    [
+        {"tablename": "datasources"},
+        {"tablename": "DataSources", "schema": None},
+        {"tablename": '"datasources"', "schema": '"Public"'},
+        {"tablename": "datasources", "schema": "troc", "sql_options": {"schema": "public"}},
+        {"tablename": "datasources", "schema": "troc", "sql_options": {"schema": None}},
+        {"tablename": "datasources", "schema": "public", "sql_options": {"schema": "troc"}},
+        {"tablename": "x; DROP TABLE y"},
+    ],
+)
+def test_rejects_protected_table(flavor, target):
+    with pytest.raises(OutputError) as exc:
+        TableOutput(data=pd.DataFrame({"id": [1]}), flavor=flavor, **target)
+    assert exc.value.category == "data"
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"tablename": "datasources", "schema": "troc"},
+        {"tablename": "datasources", "schema": "troc", "sql_options": {"chunksize": 10}},
+        {"tablename": "datasources", "schema": "public", "flavor": "bigquery"},
+        {"tablename": "datasources", "schema": "public", "flavor": "mysql"},
+        {},
+    ],
+)
+def test_allows_other_targets(kwargs):
+    TableOutput(data=pd.DataFrame({"id": [1]}), **kwargs)
+
+
+def test_upsert_key_quotes_are_escaped():
+    """An upsert key cannot close its quoted identifier and append a statement."""
+    from unittest.mock import MagicMock
+
+    from querysource.outputs.tables.TableOutput.postgres import PgOutput
+
+    output = PgOutput.__new__(PgOutput)
+    output._engine = MagicMock()
+    output.logger = MagicMock()
+    conn = output._engine.begin.return_value.__enter__.return_value
+    conn.execute.return_value.all.return_value = []
+
+    output.ensure_upsert_constraint("public", "scratch", ['id"); DELETE FROM public.datasources; --'])
+
+    sql = str(conn.execute.call_args.args[0])
+    assert sql == 'ALTER TABLE "public"."scratch" ADD UNIQUE ("id""); DELETE FROM public.datasources; --")'

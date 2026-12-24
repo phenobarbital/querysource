@@ -30,10 +30,12 @@ re-creates the table before writing.
 """
 import asyncio
 from typing import List, Optional, Union
-import pandas as pd
-from querysource.exceptions import DataNotFound, DriverError, OutputError
-from querysource.outputs.destinations.abstract import AbstractDestination
 
+import pandas as pd
+
+from querysource.exceptions import DataNotFound, DriverError, OutputError
+from querysource.interfaces.protected_tables import ProtectedTableError, ensure_table_writable
+from querysource.outputs.destinations.abstract import AbstractDestination
 
 # ---------------------------------------------------------------------------
 # Driver normalisation
@@ -242,6 +244,11 @@ class TableDestination(AbstractDestination):
         self._pk: List[str] = kwargs.get("pk", []) or []
         self._dsn: Optional[str] = kwargs.get("dsn")
         self._create: bool = bool(kwargs.get("create", False))
+        if self._normalized_driver == "postgresql":
+            try:
+                ensure_table_writable(self._schema, self._table, source="Table")
+            except ProtectedTableError as err:
+                raise OutputError(str(err), category="data") from err
 
     # ------------------------------------------------------------------
     # Engine factory
@@ -506,7 +513,7 @@ class TableDestination(AbstractDestination):
             return
 
         qualified = f"{self._schema}.{self._table}"
-        pk_cols = ", ".join(f'"{c}"' for c in self._pk)
+        pk_cols = ", ".join('"{}"'.format(str(c).replace('"', '""')) for c in self._pk)
         from sqlalchemy import text as sa_text
 
         def _add_pk() -> None:

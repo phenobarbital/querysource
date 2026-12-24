@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-185 — Protect public.datasources and its credentials
 **Spec**: `sdd/specs/fix-permissions-datasource.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: TASK-963
@@ -250,10 +250,8 @@ async def test_variables_bound_lookup(service):
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+**Completed by**: sdd-worker (orchestrator), execution 59267ca2-adac-4487-9498-43d21ea85b65
+**Date**: 2026-12-24
+**Notes**: Implemented by the orchestrator (attempt 2) from the blueprint. The native sonnet attempt delivered nothing: the sandbox hook refused its writes to the pool sub-worktree. Commit 4435b787; merge-tier validation green. post() still returns no response when the single-variable UPDATE path raises (pre-existing).
 
-**Completed by**:
-**Date**:
-**Notes**:
-
-**Deviations from spec**: none | describe if any
+**Deviations from spec**: none

@@ -75,10 +75,9 @@ def test_defaults_admin_policy_has_correct_priority():
 
 
 def test_scaffold_files_have_empty_policies():
-    """Scaffold files (slugs, datasources, drivers, raw_queries, superusers) have empty active list."""
+    """Scaffold files (datasources, drivers, raw_queries, superusers) have empty active list."""
     import yaml
     scaffold_files = [
-        "slugs.yaml",
         "datasources.yaml",
         "drivers.yaml",
         "raw_queries.yaml",
@@ -93,6 +92,28 @@ def test_scaffold_files_have_empty_policies():
         assert data.get("policies") == [], (
             f"{fname} should have an empty policies list, got: {data.get('policies')}"
         )
+
+
+def test_slugs_management_closed_by_default():
+    """slugs.yaml denies slug:view/slug:manage to everyone and re-allows only superuser."""
+    import yaml
+    p = POLICY_DIR / "slugs.yaml"
+    if not p.exists():
+        pytest.skip("policies/slugs.yaml not present")
+    with open(p) as f:
+        data = yaml.safe_load(f)
+    policies = {pol["name"]: pol for pol in data["policies"]}
+    deny = policies["deny_management_by_default"]
+    allow = policies["management_groups_allow"]
+    for pol in (deny, allow):
+        assert pol["resources"] == ["slug:*"]
+        assert set(pol["actions"]) == {"slug:view", "slug:manage"}
+    assert deny["effect"] == "deny"
+    assert deny["subjects"]["groups"] == ["*"]
+    assert allow["effect"] == "allow"
+    assert allow["subjects"]["groups"] == ["superuser"]
+    # baseline (1) < deny < allow < admin_full_access (100)
+    assert 1 < deny["priority"] < allow["priority"] < 100
 
 
 @pytest.mark.skipif(not _navauth_available(), reason="navigator-auth not available or incompatible")
@@ -142,3 +163,18 @@ def test_defaults_admin_policy_grants_management_actions():
     assert pol is not None
     actions = set(pol.get("actions", []))
     assert {"slug:view", "slug:manage", "driver:query"} <= actions
+
+
+def test_dba_policy():
+    """FEAT-185: dba may read and list datasources, and nothing else."""
+    import yaml
+
+    with open(POLICY_DIR / "defaults.yaml") as f:
+        data = yaml.safe_load(f)
+    pol = next(p for p in data["policies"] if p["name"] == "dba_datasource_management")
+    assert pol["effect"] == "allow"
+    assert pol["resources"] == ["datasource:*"]
+    assert set(pol["actions"]) == {"datasource:read", "datasource:list"}
+    assert pol["subjects"] == {"groups": ["dba"]}
+    assert pol["priority"] == 50
+    assert not pol.get("enforcing")

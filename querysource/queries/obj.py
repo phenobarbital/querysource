@@ -12,6 +12,7 @@ from ..exceptions import (
     QueryException,
     UserFilterDenied,
 )
+from ..interfaces.protected_tables import ensure_sql_writable
 from ..providers import BaseProvider  # renamed to Providers.
 from ..semantic.exceptions import SemanticError
 from .base import BaseQuery
@@ -242,6 +243,7 @@ class QueryObject(BaseQuery):
                 finally:
                     await self._qs.close()
         elif self._type == 'query':
+            ensure_sql_writable(self._qs.query, source="QueryObject")
             async with await self._qs.connection.connection() as conn:
                 try:
                     self._logger.debug(

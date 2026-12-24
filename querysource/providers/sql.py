@@ -13,6 +13,7 @@ from asyncdb.exceptions import DriverError, NoDataFound, ProviderError
 from datamodel.typedefs import SafeDict
 
 from ..exceptions import DataNotFound, ParserError, QueryException, UserFilterDenied
+from ..interfaces.protected_tables import ensure_sql_writable
 from ..models import QueryModel
 from ..parsers.sql import SQLParser
 from ..qs_parsers import HAS_RUST
@@ -247,6 +248,7 @@ class sqlProvider(BaseProvider):
         """Run a query on the Data Provider.
         """
         error = None
+        ensure_sql_writable(self._query, source=self.__class__.__name__)
         try:
             async with await self._connection.connection() as conn:
                 result, error = await conn.query(self._query)

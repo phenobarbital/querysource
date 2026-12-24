@@ -59,6 +59,15 @@ def test_guard_statements_blocked() -> None:
     assert exc.value.category == "data"
 
 
+@needs_rust
+def test_guard_statements_protected() -> None:
+    """FEAT-185: scripts that write to public.datasources never reach the database."""
+    with pytest.raises(GuardedSQLError) as exc:
+        guard_statements(["DELETE FROM t", "INSERT INTO public.datasources (name) VALUES ('x')"])
+    assert exc.value.category == "data"
+    assert "script 2" in str(exc.value)
+
+
 def test_guard_statements_no_rust_fails_closed(monkeypatch) -> None:
     monkeypatch.setattr(guarded_sql, "HAS_RUST", False)
     with pytest.raises(GuardedSQLError) as exc:

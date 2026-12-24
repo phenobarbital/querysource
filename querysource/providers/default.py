@@ -3,19 +3,20 @@ Basic PostgreSQL Provider (based on asyncpg).
 
 Default QS database.
 """
-from typing import (
-    Any,
-    Union
-)
-from collections.abc import Callable
 from collections import defaultdict
+from collections.abc import Callable
+from typing import Any, Union
+
 from aiohttp import web
+from asyncdb.exceptions import DriverError, NoDataFound, ProviderError
 from datamodel.typedefs import SafeDict
-from asyncdb.exceptions import ProviderError, DriverError, NoDataFound
+
+from ..exceptions import ParserError, QueryException
+from ..interfaces.protected_tables import ensure_sql_writable
 from ..models import QueryModel
-from ..exceptions import QueryException, ParserError
 from ..parsers.sql import SQLParser
 from ..qs_parsers import HAS_RUST
+
 if HAS_RUST:
     from ..qs_parsers import _qs_parsers as _rs
 from .abstract import RAW_DEFINITION_REASON, BaseProvider
@@ -36,7 +37,7 @@ class defaultProvider(BaseProvider):
         request: web.Request = None,
         **kwargs
     ):
-        super(defaultProvider, self).__init__(
+        super().__init__(
             slug=slug,
             query=query,
             qstype=qstype,
@@ -55,7 +56,7 @@ class defaultProvider(BaseProvider):
     async def prepare_connection(self) -> Callable:
         """Signal run before connection is made.
         """
-        await super(defaultProvider, self).prepare_connection()
+        await super().prepare_connection()
         if not self._connection:
             raise QueryException(
                 "Connection Object Missing for this Provider."
@@ -118,6 +119,7 @@ class defaultProvider(BaseProvider):
         """Run a query on the Data Provider.
         """
         error = None
+        ensure_sql_writable(self._query, source=self.__class__.__name__)
         try:
             async with await self._connection.connection() as conn:
                 result, error = await conn.query(self._query)
