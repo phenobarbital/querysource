@@ -1,92 +1,15 @@
-"""Unit tests for datasource credential redaction and fail-closed PBAC gate (FEAT-103 TASK-709).
+"""Unit tests for datasource response-redaction helpers and PBAC read gate."""
 
-Tests:
-- _redact_datasource(): all credential secret keys are replaced by '(hidden)';
-  DSN user:password pair is masked; non-secret credential keys pass through;
-  original record is not mutated.
-- _check_datasource_read(): fast no-op when security is absent;
-  raises HTTPNotFound (fail-closed) when security is present but session
-  cannot be retrieved; raises HTTPNotFound when evaluator is missing.
-
-NOTE ON IMPORT STRATEGY:
-The querysource.datasources.handlers.datasource module imports compiled Cython
-extensions (querysource.utils.functions, etc.) that are not present in the
-worktree.  We import ONLY the pure-Python functions from the module by loading
-it after temporarily removing the worktree path from sys.path so the installed
-compiled package takes priority.
-
-If the module cannot be imported even via this mechanism, the tests fall back
-to re-implementing the same pure-Python logic inline (safe for CI where the
-full install is present and for local test runs after a build).
-"""
-import re
-import sys
-import os
-import pytest
-from aiohttp import web
 from unittest.mock import AsyncMock, MagicMock
 
-# ---------------------------------------------------------------------------
-# Import _redact_datasource and _check_datasource_read defensively
-# ---------------------------------------------------------------------------
+import pytest
+from aiohttp import web
 
-_WT_ROOT = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "..")
+from querysource.datasources.handlers.datasource import (
+    _SECRET_KEYS,
+    _check_datasource_read,
+    _redact_datasource,
 )
-
-# Temporarily remove worktree root from sys.path so compiled installed package
-# takes priority for transitive imports (anonymize, etc.).
-_removed = _WT_ROOT in sys.path
-if _removed:
-    sys.path.remove(_WT_ROOT)
-
-try:
-    from querysource.datasources.handlers.datasource import (  # noqa: E402
-        _redact_datasource,
-        _check_datasource_read,
-        _SECRET_KEYS,
-    )
-    _IMPORT_OK = True
-except Exception:
-    _IMPORT_OK = False
-    # Pure-Python fallback implementations mirroring the production code.
-    _SECRET_KEYS = frozenset({
-        "password", "pwd", "secret", "token", "api_key", "apikey", "key",
-    })
-    _DSN_USERINFO_RE = re.compile(r"(://)([^:@/]+):([^@]+)(@)", re.ASCII)
-
-    def _redact_datasource(record: dict) -> dict:
-        out = dict(record)
-        creds = out.get("credentials")
-        if isinstance(creds, dict):
-            out["credentials"] = {
-                k: "(hidden)" if k in _SECRET_KEYS else v
-                for k, v in creds.items()
-            }
-        dsn = out.get("dsn")
-        if isinstance(dsn, str) and dsn:
-            out["dsn"] = _DSN_USERINFO_RE.sub(r"\g<1>\g<2>:****\g<4>", dsn)
-        return out
-
-    async def _check_datasource_read(request, logger=None):
-        guardian = request.app.get("security")
-        if guardian is None:
-            return
-        session = None
-        try:
-            session = await request.app["session"].get_session(request)
-        except Exception:
-            pass
-        if session is None:
-            raise web.HTTPNotFound()
-        evaluator = request.app.get("policy_evaluator")
-        if evaluator is None:
-            raise web.HTTPNotFound()
-
-finally:
-    if _removed:
-        sys.path.insert(0, _WT_ROOT)
-
 
 # ---------------------------------------------------------------------------
 # _redact_datasource — credential redaction
@@ -183,6 +106,31 @@ def test_does_not_mutate_original():
     # Original record's credentials dict must be unchanged
     assert rec["credentials"]["password"] == "s3cret"
     assert creds["password"] == "s3cret"
+
+
+def test_redaction_gaps():
+    """FEAT-185: key case, nesting, params, embedded URLs and awkward DSNs."""
+    rec = _make_record(
+        credentials={"Password": "MARK", "nested": {"token": "MARK", "items": [{"SECRET_KEY": "MARK"}]}},
+        params={"password": "MARK", "url": "http://u:MARK@h:80/", "host": "h"},
+        dsn="postgres://u:MA@RK/x@db.host/db",
+    )
+    out = _redact_datasource(rec)
+    assert "MARK" not in str(out)
+    assert out["dsn"] == "postgres://u:****@db.host/db"
+    assert out["params"]["host"] == "h"
+    assert rec["credentials"]["nested"]["token"] == "MARK"
+
+
+@pytest.mark.parametrize("dsn", [
+    "postgres://:MARK@h/db",
+    "host=h password=MARK user=u",
+    "Driver={x};PWD={MARK 1};UID=u",
+    "postgres://h/db?password=MARK&x=1",
+])
+def test_dsn_variants_masked(dsn):
+    """Mask passwords in the DSN formats accepted by datasource drivers."""
+    assert "MARK" not in _redact_datasource(_make_record(dsn=dsn))["dsn"]
 
 
 def test_redacts_combined_record():
@@ -282,3 +230,12 @@ async def test_pbac_enabled_with_session_and_evaluator_passes():
     )
     # Should not raise
     await _check_datasource_read(request)
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["access_token_secret", "key_cert", "key_cert_data", "basic_auth", "aws_secret_access_key", "consumer_secret", "sas_token"],
+)
+def test_redacts_driver_secret_keys(key):
+    record = _make_record(params={key: ["user", "s3cret-marker"]})
+    assert "s3cret-marker" not in str(_redact_datasource(record))

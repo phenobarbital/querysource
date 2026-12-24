@@ -3,6 +3,7 @@ from datetime import datetime
 from asyncdb import AsyncDB
 from navigator.views import BaseView
 from ..conf import REDIS_URL, default_dsn
+from ..interfaces.protected_tables import ensure_sql_writable
 from ..utils.functions import format_date
 
 
@@ -23,26 +24,30 @@ class VariablesService(BaseView):
     async def get_variables(self, program: str = None, module: str = None, variable:str=None):
         sql = "SELECT pid, variable_name, raw_value, variable_name, program_id, attributes FROM troc.process_variables"
         result = None
+        args: list = []
         try:
             if program:
-                sql = f"{sql} WHERE program_slug = '{program}'"
+                args.append(program)
+                sql = f"{sql} WHERE program_slug = ${len(args)}"
             if module:
-                sql = f"{sql} AND module_id = '{module}'"
+                args.append(str(module))
+                sql = f"{sql} AND module_id::text = ${len(args)}"
             if variable:
-                sql = f"{sql} AND variable_name = '{variable.upper()}'"
+                args.append(variable.upper())
+                sql = f"{sql} AND variable_name = ${len(args)}"
             db = self.get_db()
             async with await db.connection() as conn:
-                result, _ = await conn.query(sql)
+                result, _ = await conn.query(sql, *args)
             return result
         except Exception:
             return None
 
     async def get_program_id(self, program):
-        sql = f"SELECT program_id FROM troc.troc_programs WHERE program_slug = '{program!s}'"
+        sql = "SELECT program_id FROM troc.troc_programs WHERE program_slug = $1"
         try:
             db = self.get_db()
             async with await db.connection() as conn:
-                result, _ = await conn.queryrow(sql)
+                result, _ = await conn.queryrow(sql, str(program))
                 return result["program_id"]
         except Exception:
             return None
@@ -150,6 +155,7 @@ class VariablesService(BaseView):
                             field=f, table=t
                         )
                         logging.debug(sql)
+                        ensure_sql_writable(sql, source="VariablesService")
                         async with await db.connection() as conn:
                             row, _ = await conn.queryrow(sql)
                             try:
@@ -157,10 +163,11 @@ class VariablesService(BaseView):
                             except KeyError:
                                 format = "%Y-%m-%d"
                             value = format_date(row[f], format)
-                            sql = "UPDATE troc.process_variables SET raw_value = '{value}' WHERE program_id = {program} AND variable_name = '{variable}'".format(
-                                value=value, program=program, variable=variable
+                            sql = (
+                                "UPDATE troc.process_variables SET raw_value = $1 "
+                                "WHERE program_id = $2 AND variable_name = $3"
                             )
-                            ok, _ = await conn.execute(sql)
+                            ok, _ = await conn.execute(sql, str(value), program, variable)
                             if ok:
                                 async with await _redis.connection() as rd:
                                     await rd.set(variable, value)
@@ -172,6 +179,7 @@ class VariablesService(BaseView):
                     try:
                         # second logic: run a raw sql to got the first value of data
                         sql = attributes["sql"]
+                        ensure_sql_writable(sql, source="VariablesService")
                         try:
                             format = attributes["format"]
                         except KeyError:
@@ -179,8 +187,11 @@ class VariablesService(BaseView):
                         async with await db.connection() as conn:
                             row, _ = await conn.queryrow(sql)
                             value = format_date(row["value"], format)
-                            up = f"UPDATE troc.process_variables SET raw_value = '{value}' WHERE program_id = {program} AND variable_name = '{variable}'"
-                            ok = await conn.execute(up)
+                            up = (
+                                "UPDATE troc.process_variables SET raw_value = $1 "
+                                "WHERE program_id = $2 AND variable_name = $3"
+                            )
+                            ok = await conn.execute(up, str(value), program, variable)
                             if ok:
                                 async with await self._redis.connection() as redis:
                                     # set on REDIS too
@@ -308,10 +319,13 @@ class VariablesService(BaseView):
                 if variable:
                     # need to update only one variable:
                     value = content["value"]
-                    sql = f"UPDATE troc.process_variables SET raw_value = '{value}' WHERE program_slug = '{program}' AND variable_name = '{variable}'"
+                    sql = (
+                        "UPDATE troc.process_variables SET raw_value = $1 "
+                        "WHERE program_slug = $2 AND variable_name = $3"
+                    )
                     try:
                         async with await db.connection() as conn:
-                            result, _ = await conn.execute(sql)
+                            result, _ = await conn.execute(sql, str(value), program, variable)
                             if result:
                                 async with await self._redis.acquire() as redis:
                                     # set on REDIS too
@@ -328,11 +342,12 @@ class VariablesService(BaseView):
                 else:
                     for key, value in content.items():
                         var = key.upper()
-                        sql = "UPDATE troc.process_variables SET raw_value = '{value}' WHERE program_slug = '{program}' AND variable_name = '{variable}'".format(
-                            value=value, program=program, variable=key
+                        sql = (
+                            "UPDATE troc.process_variables SET raw_value = $1 "
+                            "WHERE program_slug = $2 AND variable_name = $3"
                         )
                         async with await db.connection() as conn:
-                            result, _ = await conn.execute(sql)
+                            result, _ = await conn.execute(sql, str(value), program, key)
                             if result:
                                 async with await _redis.connection() as redis:
                                     # set on REDIS too

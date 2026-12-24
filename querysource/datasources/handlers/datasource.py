@@ -1,32 +1,30 @@
 import inspect
 import logging
 import re
-from functools import partial
 import uuid
+from functools import partial
 from importlib import import_module
+
 from aiohttp import web
-from datamodel.exceptions import ValidationError
 from asyncdb import AsyncDB
-from asyncdb.exceptions import (
-    ProviderError,
-    DriverError,
-    NoDataFound,
-    StatementError
-)
+from asyncdb.exceptions import DriverError, NoDataFound, ProviderError, StatementError
+from datamodel.exceptions import ValidationError
 from navigator.views import BaseView
+from navigator_auth.decorators import user_session
 from navigator_session import get_session
-from navigator_auth.decorators import (
-    is_authenticated,
-    user_session
-)
+
+from ...auth import ResourceType
+from ...auth.group_gate import allow_groups
 from ...conf import default_dsn
+from ...exceptions import ParserError
+from ...interfaces.connections import DATASOURCES
 from ...utils.functions import anonymize
 from ...utils.parseqs import ParseDict
-from ...exceptions import ParserError
-from ..models import DataSource
 from ..drivers import SUPPORTED
-from ...interfaces.connections import DATASOURCES
-from ...auth import ResourceType
+from ..models import DataSource
+
+# Groups allowed to create, update or delete datasources (FEAT-185).
+DATASOURCE_WRITE_GROUPS: tuple[str, ...] = ("superuser", "admin", "dba")
 
 # Module-level fallback logger for paths that may run before BaseView's
 # ``_logger`` attribute is initialised (e.g. during unit tests that construct
@@ -38,47 +36,58 @@ _SECRET_KEYS: frozenset[str] = frozenset({
     "password", "pwd", "secret", "token", "api_key", "apikey", "key",
     "access_token", "refresh_token", "client_secret", "private_key",
     "passphrase", "auth_token", "bearer", "credential", "credentials",
+    "access_key", "secret_key", "access_token_secret", "key_cert", "key_cert_data",
+    "basic_auth", "aws_secret_access_key", "consumer_secret", "sas_token",
 })
 
-# Pattern to detect and mask user:password pairs in DSN strings,
-# e.g. "postgres://user:s3cret@host:5432/db" → "postgres://user:****@host:5432/db"
-_DSN_USERINFO_RE = re.compile(r"(://)([^:@/]+):([^@]+)(@)", re.ASCII)
+# "://user:secret@" up to the LAST "@": raw passwords may contain "@", "/" or "?".
+_DSN_USERINFO_RE = re.compile(r"(://)([^:@/]*):(.*)@", re.DOTALL)
+# "password=secret" in libpq, ODBC and URL query strings.
+_DSN_SECRET_PARAM_RE = re.compile(
+    r"\b(password|passwd|pwd|secret|token|api_key|access_token|client_secret|secret_key|access_key)"
+    r"(\s*=\s*)('[^']*'|\{[^}]*\}|[^&;\s]+)",
+    re.IGNORECASE,
+)
+
+
+def _mask_text(text: str) -> str:
+    """Mask passwords embedded in a DSN, URL or connection string."""
+    masked = _DSN_USERINFO_RE.sub(r"\1\2:****@", text)
+    return _DSN_SECRET_PARAM_RE.sub(r"\1\2****", masked)
+
+
+def _redact_value(value):
+    """Return a redacted copy of a nested value; dict keys are matched case-insensitively."""
+    if isinstance(value, dict):
+        return {
+            key: "(hidden)" if str(key).lower() in _SECRET_KEYS else _redact_value(nested_value)
+            for key, nested_value in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [_redact_value(item) for item in value]
+    return _mask_text(value) if isinstance(value, str) else value
 
 
 def _redact_datasource(record: dict) -> dict:
-    """Return a COPY of ``record`` with all secret values replaced by '(hidden)'.
-
-    Redacts:
-    - Every key in ``credentials`` whose name is in ``_SECRET_KEYS``.
-    - Any user:password pair embedded in the ``dsn`` field.
-
-    Does NOT mutate the original ``record`` or any nested dicts in place.
-    Works for both plain ``dict`` records (from ``default_sources()``) and
-    dict-serialised ``DataSource`` Model instances.
-
-    Args:
-        record: A datasource record dict (may be a shallow copy already).
-
-    Returns:
-        A new dict with secrets redacted.
-    """
-    out = dict(record)  # shallow copy at top level
-
-    # Redact credentials dict
-    creds = out.get("credentials")
-    if isinstance(creds, dict):
-        out["credentials"] = {
-            k: "(hidden)" if k in _SECRET_KEYS else v
-            for k, v in creds.items()
-        }
-
-    # Redact or remove dsn
-    dsn = out.get("dsn")
-    if isinstance(dsn, str) and dsn:
-        # Replace "://user:secret@" with "://user:****@"
-        out["dsn"] = _DSN_USERINFO_RE.sub(r"\g<1>\g<2>:****\g<4>", dsn)
-
+    """Return a copied datasource record with nested secret values masked."""
+    out = dict(record)
+    for field in ("credentials", "params", "dsn"):
+        if field in out:
+            out[field] = _redact_value(out[field])
     return out
+
+
+def _redact_result(result):
+    """Redact a model or dict returned by a write; other results pass through."""
+    if hasattr(result, "to_dict"):
+        result = result.to_dict()
+    return _redact_datasource(result) if isinstance(result, dict) else result
+
+
+def _invalid_fields(error: Exception) -> list[str]:
+    """Return only the names of the fields rejected by a ValidationError."""
+    payload = getattr(error, "payload", None)
+    return sorted(str(key) for key in payload) if isinstance(payload, dict) else []
 
 
 async def _check_datasource_read(request: web.Request, logger=None) -> None:
@@ -374,8 +383,8 @@ class DatasourceView(BaseView):
                         return self.json_response(response=result, headers=headers)
                     except (ValidationError) as ex:
                         error = {
-                            "message": f"Data is bad on origin: {ex}",
-                            "payload": ex.payload,
+                            "message": "Data is bad on origin.",
+                            "payload": _invalid_fields(ex),
                             "status": 406
                         }
                         return self.error(
@@ -405,8 +414,8 @@ class DatasourceView(BaseView):
                     return self.json_response(response=result_dict, headers=headers)
                 except (ValidationError) as ex:
                     error = {
-                        "message": f"Data is bad on origin: {ex}",
-                        "payload": ex.payload,
+                        "message": "Data is bad on origin.",
+                        "payload": _invalid_fields(ex),
                         "status": 406
                     }
                     return self.error(
@@ -441,6 +450,7 @@ class DatasourceView(BaseView):
                 f"Datasource: error getting Driver definition: {ex}"
             ) from ex
 
+    @allow_groups(*DATASOURCE_WRITE_GROUPS)
     async def put(self):
         """
         PUT Method.
@@ -476,26 +486,19 @@ class DatasourceView(BaseView):
         ## first, getting the driver:
         try:
             driver, drvname = self.get_driver(data)
-        except ValueError as ex:
+        except ValueError:
             return self.error(
-                response={
-                    "error": f"{ex!s}"
-                },
+                response={"error": "Invalid datasource definition."},
                 status=400
             )
         except ValidationError as ex:
             return self.error(
-                response={
-                    "error": f"There are errors on Driver information: {ex!s}",
-                    "payload": str(ex.payload),
-                },
+                response={"error": "Invalid driver information.", "fields": _invalid_fields(ex)},
                 status=400
             )
-        except RuntimeError as ex:
+        except RuntimeError:
             return self.error(
-                response={
-                    "error": f"{ex!s}"
-                },
+                response={"error": "Invalid datasource definition."},
                 status=400
             )
         # getting datasource
@@ -516,19 +519,12 @@ class DatasourceView(BaseView):
             datasource = DataSource(**attributes)
         except ValidationError as ex:
             return self.error(
-                response={
-                    "message": f'Invalid dataSource using {attributes!s}',
-                    "payload": str(ex.payload),
-                },
-                exception=ex,
+                response={"message": f"Invalid datasource {data.get('name')}", "fields": _invalid_fields(ex)},
                 status=406
             )
-        except Exception as err:
+        except Exception:
             return self.error(
-                response={
-                    "error": f'Datasouce exception using: {attributes!s}'
-                },
-                exception=err,
+                response={"message": f"Invalid datasource {data.get('name')}"},
                 status=400
             )
         try:
@@ -556,30 +552,26 @@ class DatasourceView(BaseView):
                         f"We cannot update DATASOURCES list with {datasource.name} datasource."
                     )
                 return self.json_response(
-                    response=datasource,
+                    response=_redact_result(datasource),
                     headers=headers,
                     status=201
                 )
         except Exception as err:
             if 'duplicate key' in str(err):
                 return self.error(
-                    response={
-                        "error": f'Duplicate Datasource: {err!s}',
-                    },
-                    exception=err,
+                    response={"error": f"Duplicate datasource: {datasource.name}"},
                     status=409
                 )
             else:
+                log.error("Datasource insert failed: %s", type(err).__name__)
                 return self.error(
-                    response={
-                        f'Error Inserting Datasource: {err!s}',
-                    },
-                    exception=err,
+                    response={"error": "Error inserting datasource."},
                     status=400
                 )
         finally:
             await db.close()
 
+    @allow_groups(*DATASOURCE_WRITE_GROUPS)
     async def delete(self):
         """
         delete Method.
@@ -666,6 +658,7 @@ class DatasourceView(BaseView):
         finally:
             await db.close()
 
+    @allow_groups(*DATASOURCE_WRITE_GROUPS)
     async def post(self):
         """
         post Method.
@@ -700,26 +693,19 @@ class DatasourceView(BaseView):
         ## first, getting the driver:
         try:
             driver, drvname = self.get_driver(data)
-        except ValueError as ex:
+        except ValueError:
             return self.error(
-                response={
-                    "error": f"{ex!s}"
-                },
+                response={"error": "Invalid datasource definition."},
                 status=400
             )
         except ValidationError as ex:
             return self.error(
-                response={
-                    "error": f"There are errors on Driver information: {ex!s}",
-                    "payload": str(ex.payload),
-                },
+                response={"error": "Invalid driver information.", "fields": _invalid_fields(ex)},
                 status=400
             )
-        except RuntimeError as ex:
+        except RuntimeError:
             return self.error(
-                response={
-                    "error": f"{ex!s}"
-                },
+                response={"error": "Invalid datasource definition."},
                 status=400
             )
         args = self.get_arguments(request=self.request)
@@ -759,11 +745,9 @@ class DatasourceView(BaseView):
                     except NoDataFound:
                         found = False
                     except (ProviderError, DriverError, StatementError) as ex:
+                        log.error("Datasource lookup failed: %s", type(ex).__name__)
                         return self.error(
-                            response={
-                                "message": f"Error getting Datasource: {ds}",
-                                "error": str(ex)
-                            },
+                            response={"message": f"Error getting Datasource: {ds}"},
                             status=409
                         )
                 if not found:
@@ -782,21 +766,14 @@ class DatasourceView(BaseView):
                             # "drv": driver # TODO: serialized driver
                         }
                         datasource = DataSource(**attributes)
-                    except ValueError as ex:
+                    except ValueError:
                         return self.error(
-                            response={
-                                "message": f'Invalid dataSource using {attributes!s}',
-                                "error": str(ex),
-                            },
+                            response={"message": f"Invalid datasource {data.get('name')}"},
                             status=406
                         )
                     except ValidationError as ex:
                         return self.error(
-                            response={
-                                "message": f'Invalid dataSource using {attributes!s}',
-                                "payload": str(ex.payload),
-                            },
-                            exception=ex,
+                            response={"message": f"Invalid datasource {data.get('name')}", "fields": _invalid_fields(ex)},
                             status=406
                         )
                 ### Saving Datasource:
@@ -815,15 +792,13 @@ class DatasourceView(BaseView):
                             f"We cannot update DATASOURCES list with {datasource.name} datasource."
                         )
                     return self.json_response(
-                        response=result,
+                        response=_redact_result(result),
                         status=status
                     )
                 except (ProviderError, DriverError, StatementError) as ex:
+                    log.error("Datasource insert/update failed: %s", type(ex).__name__)
                     return self.error(
-                        response={
-                            "message": "Error insert/updating Datasource",
-                            "error": str(ex)
-                        },
+                        response={"message": "Error insert/updating Datasource"},
                         status=409
                     )
         finally:

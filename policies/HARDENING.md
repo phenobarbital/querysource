@@ -49,6 +49,49 @@ cometido de la API *describe*. Sin `slug:view` la respuesta es 404.
 
 > `effect` debe ir en **minúsculas** (`allow` / `deny`).
 
+### Escritura de datasources (FEAT-185)
+
+Las operaciones `PUT`, `POST` y `DELETE` sobre cualquier endpoint de
+datasources requieren pertenecer a `superuser`, `admin` o `dba`, tanto con PBAC
+activado como desactivado. Una petición sin identidad recibe `401`; una
+identidad sin uno de esos grupos recibe `403`. Cada denegación genera una línea
+de WARNING. Las peticiones autorizadas por grupo siguen estando sujetas a PBAC
+cuando está activado.
+
+La tabla `public.datasources` está protegida contra escrituras fuera de la API
+de datasources. Destinos, SQL protegido, hooks, raw queries, slugs y variables
+no pueden insertar, actualizar, truncar ni borrar esa tabla, para ningún
+usuario. Los slugs o pipelines existentes que la mantengan deben migrarse a la
+API; antes del despliegue, busca `datasources` en las definiciones almacenadas
+para localizar los afectados. Esta comprobación de SQL es conservadora y no
+puede detectar escrituras ocultas dentro de funciones o vistas.
+
+Las instalaciones con un directorio de políticas propio no reciben la política
+incluida en QuerySource. Para permitir que `dba` lea y liste datasources, añade
+esta regla (sin `enforcing`, para poder restringirla con una política de mayor
+prioridad):
+
+```yaml
+- name: dba_datasource_management
+  effect: allow
+  description: "DBA group may read and list datasources; writes are also gated by group."
+  resources: ["datasource:*"]
+  actions: ["datasource:read", "datasource:list"]
+  subjects:
+    groups: [dba]
+  priority: 50
+```
+
+Como defensa adicional, concede a la cuenta de solo lectura únicamente los
+permisos necesarios y revoca los permisos de escritura:
+
+```sql
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.datasources FROM <PG_USER>;
+```
+
+La comprobación SQL no puede ver escrituras realizadas dentro de funciones o
+vistas; el `REVOKE` es el respaldo para esos casos.
+
 ---
 
 ## 2. Estrategia de endurecimiento progresivo
