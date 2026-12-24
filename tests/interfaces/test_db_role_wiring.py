@@ -24,13 +24,13 @@ def unset_roles(monkeypatch):
         monkeypatch.setitem(db_roles._CREDENTIALS, role, None)
 
 
-def fresh_query_connection(monkeypatch):
+def fresh_query_connection(monkeypatch, **kwargs):
     """Reload QueryConnection so its singleton cache is isolated per test."""
     from querysource import connections
 
     module = importlib.reload(connections)
     monkeypatch.setattr(module, "DATASOURCES", {})
-    return module, module.QueryConnection()
+    return module, module.QueryConnection(**kwargs)
 
 
 def fake_db(**results) -> tuple[MagicMock, MagicMock]:
@@ -61,9 +61,9 @@ async def test_pool_uses_management(monkeypatch):
     await qconn.start()
     assert module.AsyncPool.call_args.kwargs["dsn"] == configured.dsn
 
+    module, lazy = fresh_query_connection(monkeypatch, lazy=True)
     lazy_db = MagicMock(connection=AsyncMock())
     monkeypatch.setattr(module, "AsyncDB", MagicMock(return_value=lazy_db))
-    lazy = module.QueryConnection(lazy=True)
     await lazy.start()
     assert module.AsyncDB.call_args.kwargs["dsn"] == db_roles.conf.asyncpg_url
 
