@@ -67,7 +67,7 @@ async def test_run_select_logs_debug(client, fake_db, caplog):
     fake_db.query.assert_awaited_once_with("SELECT 1", b="s3cret")
     records = [record for record in caplog.records if "queries/run driver=" in record.getMessage()]
     assert len(records) == 1
-    assert "b" in records[0].getMessage()
+    assert "parameters=[""b""]" in records[0].getMessage()
     assert "s3cret" not in records[0].getMessage()
 
 
