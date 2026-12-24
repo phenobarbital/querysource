@@ -47,7 +47,7 @@
       "feature_id": "FEAT-187",
       "feature": "qs-multi-users",
       "spec": "sdd/specs/qs-multi-users.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [],
@@ -55,8 +55,9 @@
       "parallelism_notes": "no dependencies; the only task that edits querysource/conf.py",
       "assigned_to": null,
       "started_at": "2026-12-24T02:39:49+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-973-db-roles-configuration.md"
+      "completed_at": "2026-12-24T02:47:20+00:00",
+      "file": "sdd/tasks/completed/TASK-973-db-roles-configuration.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-974",

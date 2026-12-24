@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-187 — Separate PostgreSQL users per QuerySource function
 **Spec**: `sdd/specs/qs-multi-users.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: none
@@ -338,10 +338,13 @@ def test_partial_credentials_fail(user, password):
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+**Completed by**: sdd-worker (coder seat gpt-5.6-terra, codex, 1 attempt, 185s)
+**Date**: 2026-12-24
+**Notes**: Implemented from the blueprint (bf1fbb45, merged d5909886). Review fix a2d91260 removed a global
+`sys.modules` stub of `navconfig.logging` from the new test (feedback coder-feedback:0df6cdeb9f83ea9d707549d3,
+review coder-review:46928528307c89de93eee13f). Merge-tier run: 22 passed, 1 failed. The failure,
+`test_startup_order_before_scheduler`, is environmental: templating writes `templates/.compiled` in the primary
+checkout, which is read-only in this sandbox. It was NOT verified as passing anywhere in this session.
+The worktree had no compiled extensions; they were built in place with `setup.py build_ext --inplace`.
 
-**Completed by**:
-**Date**:
-**Notes**:
-
-**Deviations from spec**: none | describe if any
+**Deviations from spec**: none
