@@ -1,40 +1,24 @@
+import asyncio
+import dataclasses
+import inspect
 import json
 import time
-from typing import Union, Any, Dict, List, Optional, Set, Tuple, FrozenSet
 from collections.abc import Callable
-import asyncio
-import inspect
 from copy import deepcopy
-from sqlalchemy.dialects import postgresql
-from sqlalchemy.schema import ForeignKeyConstraint
-from sqlalchemy import (
-    Table,
-    MetaData,
-    create_engine,
-    Column,
-    text,
-    and_
-)
-from sqlalchemy.ext.asyncio import (
-    create_async_engine,
-    AsyncEngine,
-    AsyncConnection
-)
-from sqlalchemy.pool import NullPool
-from sqlalchemy.exc import (
-    ProgrammingError,
-    OperationalError,
-    StatementError
-)
-import dataclasses
+from typing import Any, Dict, FrozenSet, List, Optional, Set, Tuple, Union
+
 from datamodel import BaseModel
-from ....conf import (
-    sqlalchemy_url,
-    async_default_dsn
-)
+from sqlalchemy import Column, MetaData, Table, and_, create_engine, text
+from sqlalchemy.dialects import postgresql
+from sqlalchemy.exc import OperationalError, ProgrammingError, StatementError
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.pool import NullPool
+from sqlalchemy.schema import ForeignKeyConstraint
+
+from ....conf import TIMEZONE, async_default_dsn, sqlalchemy_url
+from ....db_roles import DBRole, role_credentials
 from ....exceptions import OutputError
 from .abstract import AbstractOutput
-from ....conf import TIMEZONE
 
 
 class ReflectionHelper:
@@ -302,7 +286,11 @@ class PgOutput(AbstractOutput):
         returning_all : bool, default False
             Whether to return all columns after insert/update operations (RETURNING *)
         """
-        dsn = async_default_dsn if use_async else sqlalchemy_url
+        credentials = role_credentials(DBRole.MULTI_WRITE)
+        if credentials is not None:
+            dsn = credentials.async_sqlalchemy_url if use_async else credentials.sqlalchemy_url
+        else:
+            dsn = async_default_dsn if use_async else sqlalchemy_url
         self._dsn = dsn
         self.use_cache: bool = kwargs.get('use_cache', False)
         self.force_refresh: bool = kwargs.get('force_refresh', False)
