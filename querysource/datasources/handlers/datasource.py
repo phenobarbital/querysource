@@ -27,6 +27,10 @@ from ..models import DataSource
 from ..drivers import SUPPORTED
 from ...interfaces.connections import DATASOURCES
 from ...auth import ResourceType
+from ...auth.group_gate import allow_groups
+
+# Groups allowed to create, update or delete datasources (FEAT-185).
+DATASOURCE_WRITE_GROUPS: tuple[str, ...] = ("superuser", "admin", "dba")
 
 # Module-level fallback logger for paths that may run before BaseView's
 # ``_logger`` attribute is initialised (e.g. during unit tests that construct
@@ -441,6 +445,7 @@ class DatasourceView(BaseView):
                 f"Datasource: error getting Driver definition: {ex}"
             ) from ex
 
+    @allow_groups(*DATASOURCE_WRITE_GROUPS)
     async def put(self):
         """
         PUT Method.
@@ -580,6 +585,7 @@ class DatasourceView(BaseView):
         finally:
             await db.close()
 
+    @allow_groups(*DATASOURCE_WRITE_GROUPS)
     async def delete(self):
         """
         delete Method.
@@ -666,6 +672,7 @@ class DatasourceView(BaseView):
         finally:
             await db.close()
 
+    @allow_groups(*DATASOURCE_WRITE_GROUPS)
     async def post(self):
         """
         post Method.
