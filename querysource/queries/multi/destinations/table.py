@@ -30,11 +30,12 @@ re-creates the table before writing.
 """
 import asyncio
 from typing import List, Optional, Union
+
 import pandas as pd
+
 from querysource.exceptions import DataNotFound, DriverError, OutputError
 from querysource.interfaces.protected_tables import ProtectedTableError, ensure_table_writable
 from querysource.outputs.destinations.abstract import AbstractDestination
-
 
 # ---------------------------------------------------------------------------
 # Driver normalisation

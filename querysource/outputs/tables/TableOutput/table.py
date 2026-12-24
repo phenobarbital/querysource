@@ -1,20 +1,18 @@
 import asyncio
 from typing import Set, Union
+
 import pandas as pd
 from navconfig.logging import logging
-from ....exceptions import (
-    DataNotFound,
-    DriverError,
-    OutputError
-)
+
+from ....exceptions import DataNotFound, DriverError, OutputError
 from ....interfaces.protected_tables import ProtectedTableError, ensure_table_writable
-from .postgres import PgOutput
-from .mysql import MysqlOutput
-from .sa import SaOutput
-from .rethink import RethinkOutput
 from .bigquery import BigQueryOutput
-from .mongodb import MongoDBOutput
 from .documentdb import DocumentDBOutput
+from .mongodb import MongoDBOutput
+from .mysql import MysqlOutput
+from .postgres import PgOutput
+from .rethink import RethinkOutput
+from .sa import SaOutput
 
 
 class TableOutput:

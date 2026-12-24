@@ -3,12 +3,13 @@ Unit tests for TableDestination.
 
 Database engine calls are mocked — no real database connections required.
 """
-import pytest
-import pandas as pd
-from unittest.mock import AsyncMock, patch, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
-from querysource.outputs.destinations.table import TableDestination, DRIVER_MAP
+import pandas as pd
+import pytest
+
 from querysource.exceptions import OutputError
+from querysource.outputs.destinations.table import DRIVER_MAP, TableDestination
 
 
 @pytest.fixture
