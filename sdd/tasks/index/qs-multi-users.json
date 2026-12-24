@@ -130,7 +130,7 @@
       "feature_id": "FEAT-187",
       "feature": "qs-multi-users",
       "spec": "sdd/specs/qs-multi-users.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "medium",
       "effort": "M",
       "depends_on": [
@@ -142,8 +142,9 @@
       "parallelism_notes": "exercises DatasourceView and get_datasource wiring from TASK-974, Executor.db_role and QueryObject.db_role from TASK-975, and execute_guarded and TableDelete from TASK-976",
       "assigned_to": null,
       "started_at": "2026-12-24T02:39:49+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-977-live-role-users-test.md"
+      "completed_at": "2026-12-24T03:25:20+00:00",
+      "file": "sdd/tasks/completed/TASK-977-live-role-users-test.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-978",
