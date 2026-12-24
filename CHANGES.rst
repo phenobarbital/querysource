@@ -22,8 +22,6 @@ Datasource writes are restricted and credentials are hidden (FEAT-185)
 - Datasource responses and credential-check errors redact passwords, tokens and
   DSN secrets. When posting an unchanged record, omit credentials that were
   redacted by a previous GET; otherwise the redacted placeholder may be stored.
-- Clients without a user session are no longer accepted for datasource writes,
-  even when they were previously authorized by network metadata.
 
 5.3.0 (2026-12-03)
 ==================
