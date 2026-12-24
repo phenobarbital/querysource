@@ -1,23 +1,9 @@
 """PostgreSQL user of each QuerySource function (FEAT-187)."""
 
 import importlib
-import logging as _stdlib_logging
-import sys
-import types
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-
-# navconfig's optional logstash probe opens a socket during import. Keep these
-# unit tests runnable in offline sandboxes, matching the repository's existing
-# test convention for this dependency.
-try:
-    import navconfig.logging  # noqa: F401
-except Exception:
-    _fake = types.ModuleType("navconfig.logging")
-    _fake.logging = _stdlib_logging
-    _fake.loglevel = _stdlib_logging.INFO
-    sys.modules["navconfig.logging"] = _fake
 
 from querysource import db_roles
 from querysource.db_roles import DBRole
