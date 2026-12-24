@@ -485,7 +485,7 @@ class DatasourceView(BaseView):
         ## first, getting the driver:
         try:
             driver, drvname = self.get_driver(data)
-        except ValueError as ex:
+        except ValueError:
             return self.error(
                 response={"error": "Invalid datasource definition."},
                 status=400
@@ -495,7 +495,7 @@ class DatasourceView(BaseView):
                 response={"error": "Invalid driver information.", "fields": _invalid_fields(ex)},
                 status=400
             )
-        except RuntimeError as ex:
+        except RuntimeError:
             return self.error(
                 response={"error": "Invalid datasource definition."},
                 status=400
@@ -521,7 +521,7 @@ class DatasourceView(BaseView):
                 response={"message": f"Invalid datasource {data.get('name')}", "fields": _invalid_fields(ex)},
                 status=406
             )
-        except Exception as err:
+        except Exception:
             return self.error(
                 response={"message": f"Invalid datasource {data.get('name')}"},
                 status=400
@@ -692,7 +692,7 @@ class DatasourceView(BaseView):
         ## first, getting the driver:
         try:
             driver, drvname = self.get_driver(data)
-        except ValueError as ex:
+        except ValueError:
             return self.error(
                 response={"error": "Invalid datasource definition."},
                 status=400
@@ -702,7 +702,7 @@ class DatasourceView(BaseView):
                 response={"error": "Invalid driver information.", "fields": _invalid_fields(ex)},
                 status=400
             )
-        except RuntimeError as ex:
+        except RuntimeError:
             return self.error(
                 response={"error": "Invalid datasource definition."},
                 status=400
@@ -765,7 +765,7 @@ class DatasourceView(BaseView):
                             # "drv": driver # TODO: serialized driver
                         }
                         datasource = DataSource(**attributes)
-                    except ValueError as ex:
+                    except ValueError:
                         return self.error(
                             response={"message": f"Invalid datasource {data.get('name')}"},
                             status=406

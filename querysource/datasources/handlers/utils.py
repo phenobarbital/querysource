@@ -1,9 +1,10 @@
 from aiohttp import web
 from asyncdb import AsyncDB
-from asyncdb.exceptions import ProviderError, DriverError
+from asyncdb.exceptions import DriverError, ProviderError
 from navigator.views import BaseHandler
-from ..drivers import SUPPORTED
+
 from ...exceptions import DriverException
+from ..drivers import SUPPORTED
 from .datasource import _mask_text, _redact_value
 
 
@@ -66,7 +67,7 @@ class DatasourceDrivers(BaseHandler):
         try:
             params = await self.json_data(request)
             cls = obj['driver'](**params)
-        except (ValueError, TypeError) as err:
+        except (ValueError, TypeError):
             return self.error(
                 f'Error parsing Connection parameters for driver: {driver}',
                 state=400
@@ -101,7 +102,7 @@ class DatasourceDrivers(BaseHandler):
         try:
             params = await self.json_data(request)
             cls = obj['driver'](**params)
-        except (ValueError, TypeError) as err:
+        except (ValueError, TypeError):
             return self.error(
                 f'Error parsing Connection parameters for driver: {driver}',
                 state=400

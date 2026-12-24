@@ -1,11 +1,10 @@
 """Unit tests for datasource response-redaction helpers and PBAC read gate."""
 
 import re
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from aiohttp import web
-from unittest.mock import AsyncMock, MagicMock
-
 
 # The worktree intentionally has no compiled querysource.utils.functions
 # extension. Keep these pure helper tests import-independent; endpoint tests
