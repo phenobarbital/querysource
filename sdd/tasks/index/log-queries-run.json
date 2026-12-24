@@ -5,7 +5,7 @@
   "type": "feature",
   "base_branch": "dev",
   "created_at": "2026-12-24T02:32:30+00:00",
-  "completed_at": null,
+  "completed_at": "2026-12-24T03:10:46+00:00",
   "parallel_semantics": "exclusive",
   "validation_contract": "required",
   "test_contract": {
@@ -82,7 +82,7 @@
       "feature_id": "FEAT-186",
       "feature": "log-queries-run",
       "spec": "sdd/specs/log-queries-run.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [
@@ -93,8 +93,9 @@
       "parallelism_notes": "needs log_raw_query from TASK-969 (querysource/queries/query_log.py) and ensure_read_only from TASK-970 (querysource/queries/readonly.py)",
       "assigned_to": null,
       "started_at": "2026-12-24T02:36:17+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-971-executor-guard-and-log.md"
+      "completed_at": "2026-12-24T03:10:46+00:00",
+      "file": "sdd/tasks/completed/TASK-971-executor-guard-and-log.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-972",
