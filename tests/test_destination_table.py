@@ -245,3 +245,22 @@ def test_rejects_protected_table(sample_df, target):
 ])
 def test_allows_other_targets(sample_df, kwargs):
     TableDestination(data=sample_df, **kwargs)
+
+
+@pytest.mark.asyncio
+async def test_pk_quotes_are_escaped():
+    """A pk entry cannot close its quoted identifier and append a statement."""
+    dest = TableDestination(
+        pd.DataFrame({"id": [1]}),
+        driver="pg",
+        table="scratch",
+        pk=['id"); DELETE FROM public.datasources; --'],
+    )
+    engine = MagicMock(is_external=False)
+    conn = engine.engine.return_value.begin.return_value.__enter__.return_value
+    dest._has_primary_key = AsyncMock(return_value=False)
+
+    await dest._ensure_primary_key(engine)
+
+    sql = str(conn.execute.call_args.args[0])
+    assert sql == 'ALTER TABLE public.scratch ADD PRIMARY KEY ("id""); DELETE FROM public.datasources; --")'

@@ -19,6 +19,8 @@ Datasource writes are restricted and credentials are hidden (FEAT-185)
 - Recommended database backstop for the read-only role:
   ``REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.datasources FROM <PG_USER>;``.
   The SQL check cannot see writes hidden inside existing functions or views.
+- The SQL check is a text match: it can also reject a read that contains a write
+  keyword, such as ``SELECT ... FROM public.datasources FOR UPDATE``.
 - Datasource responses and credential-check errors redact passwords, tokens and
   DSN secrets. When posting an unchanged record, omit credentials that were
   redacted by a previous GET; otherwise the redacted placeholder may be stored.

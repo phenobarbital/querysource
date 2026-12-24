@@ -194,3 +194,12 @@ async def test_query_path_allows_protected_table_read():
     assert result == [{"name": "x"}]
     assert error is None
     provider._connection.connection.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    "table",
+    ["datasources CASCADE", "x, public.datasources", "datasources*", "datasources ADD COLUMN x text, ADD"],
+)
+def test_table_name_with_extra_sql_is_rejected(table):
+    with pytest.raises(ProtectedTableError):
+        ensure_table_writable("public", table, source="Table")

@@ -21,7 +21,9 @@ _WRITE_RE = re.compile(
 _NAMES = "|".join(sorted(re.escape(table) for _, table in PROTECTED_TABLES))
 # U&"..." identifiers can spell a name with escapes, so they are treated as a possible match.
 _TARGET_RE = re.compile(rf'\b(?:{_NAMES})\b|\bu&"', re.IGNORECASE)
-_UNSAFE_NAME_RE = re.compile(r'"|;|--|/\*')
+# Names reach DDL unquoted, so only identifier characters pass: a space, comma or "*" would let
+# "datasources CASCADE" or "x, public.datasources" slip past an exact-name comparison.
+_PLAIN_NAME_RE = re.compile(r"(?:[\w$]|-(?!-))*")
 
 
 class ProtectedTableError(QueryException):
@@ -57,7 +59,7 @@ def ensure_table_writable(schema: str | None, table: str, *, source: str) -> Non
     """
     qualified = f"{(schema or '').strip() or 'public'}.{table}"
     parts = [part.strip().strip('"').lower() for part in qualified.split(".")]
-    if any(_UNSAFE_NAME_RE.search(part) for part in parts) or tuple(parts[-2:]) in PROTECTED_TABLES:
+    if not all(_PLAIN_NAME_RE.fullmatch(part) for part in parts) or tuple(parts[-2:]) in PROTECTED_TABLES:
         _reject(source, ".".join(parts))
 
 

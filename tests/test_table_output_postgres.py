@@ -153,3 +153,21 @@ def test_rejects_protected_table(flavor, target):
 )
 def test_allows_other_targets(kwargs):
     TableOutput(data=pd.DataFrame({"id": [1]}), **kwargs)
+
+
+def test_upsert_key_quotes_are_escaped():
+    """An upsert key cannot close its quoted identifier and append a statement."""
+    from unittest.mock import MagicMock
+
+    from querysource.outputs.tables.TableOutput.postgres import PgOutput
+
+    output = PgOutput.__new__(PgOutput)
+    output._engine = MagicMock()
+    output.logger = MagicMock()
+    conn = output._engine.begin.return_value.__enter__.return_value
+    conn.execute.return_value.all.return_value = []
+
+    output.ensure_upsert_constraint("public", "scratch", ['id"); DELETE FROM public.datasources; --'])
+
+    sql = str(conn.execute.call_args.args[0])
+    assert sql == 'ALTER TABLE "public"."scratch" ADD UNIQUE ("id""); DELETE FROM public.datasources; --")'

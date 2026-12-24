@@ -513,7 +513,7 @@ class TableDestination(AbstractDestination):
             return
 
         qualified = f"{self._schema}.{self._table}"
-        pk_cols = ", ".join(f'"{c}"' for c in self._pk)
+        pk_cols = ", ".join('"{}"'.format(str(c).replace('"', '""')) for c in self._pk)
         from sqlalchemy import text as sa_text
 
         def _add_pk() -> None:
