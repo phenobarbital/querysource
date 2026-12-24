@@ -3,17 +3,9 @@ Default PostgreSQL Provider (based on asyncpg).
 
 Used to connect to main PG Database used by QS.
 """
-from collections.abc import Callable
-from asyncdb.exceptions import (
-    DriverError,
-    NoDataFound,
-    ProviderError
-)
-from ..exceptions import (
-    DataNotFound,
-    ParserError,
-    QueryException
-)
+from asyncdb.exceptions import DriverError, NoDataFound, ProviderError
+
+from ..exceptions import DataNotFound, QueryException
 from ..interfaces.protected_tables import ensure_sql_writable
 from ..types.validators import is_empty
 from .pg import pgProvider

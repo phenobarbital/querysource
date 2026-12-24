@@ -20,10 +20,10 @@ from ..exceptions import (
     SlugNotFound,
     UserFilterDenied,
 )
+from ..interfaces.protected_tables import ProtectedTableError, ensure_sql_writable
 
 # Output
 from ..outputs import DataOutput
-from ..interfaces.protected_tables import ProtectedTableError, ensure_sql_writable
 from ..tenant_errors import TenantError
 from ..tenants import QueryIdentity
 from ..types import graph_ouputs, mime_supported
