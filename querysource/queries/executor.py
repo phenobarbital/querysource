@@ -4,6 +4,7 @@ from rethinkdb.errors import RqlRuntimeError
 
 from ..datasources.introspection import get_introspector
 from ..exceptions import QueryError, QueryException
+from ..interfaces.protected_tables import ensure_sql_writable
 from .base import BaseQuery
 from .query_log import log_raw_query
 from .readonly import ensure_read_only
@@ -147,6 +148,7 @@ class Executor(BaseQuery):
         state = None
         result = []
         started = self.start_timing(self._query.retrieved)
+        ensure_sql_writable(self._query.query, source="Executor")
         driver = 'default'
         source = None
         if datasource := self._query.datasource:

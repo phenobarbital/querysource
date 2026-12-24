@@ -416,7 +416,7 @@ class PgOutput(AbstractOutput):
         if not upsert_keys:
             return
         relname = f'"{schema}"."{table}"'
-        cols = ", ".join(f'"{column}"' for column in upsert_keys)
+        cols = ", ".join('"{}"'.format(str(column).replace('"', '""')) for column in upsert_keys)
         with self._engine.begin() as conn:
             constraints = conn.execute(
                 text(

@@ -13,6 +13,7 @@ from asyncdb import AsyncDB
 
 from querysource.conf import default_dsn
 from querysource.exceptions import QueryException
+from querysource.interfaces.protected_tables import ProtectedTableError, ensure_sql_writable
 from querysource.qs_parsers import HAS_RUST
 
 try:
@@ -45,7 +46,8 @@ def guard_statements(sql: Union[str, List[str]]) -> List[str]:
 
     Raises:
         GuardedSQLError: empty input or non-str items (``data``); ``HAS_RUST`` False (``infra``);
-            a blocked or unparsable statement (``data``, the guard's message).
+            a blocked or unparsable statement (``data``, the guard's message);
+            a write to a protected table (``data``).
     """
     scripts = [sql] if isinstance(sql, str) else sql
     if not isinstance(scripts, list) or not scripts:
@@ -60,8 +62,9 @@ def guard_statements(sql: Union[str, List[str]]) -> List[str]:
     statements: List[str] = []
     for index, script in enumerate(scripts, start=1):
         try:
+            ensure_sql_writable(script, source="guarded_sql")
             statements.extend(sql_guard(script))
-        except ValueError as err:
+        except (ProtectedTableError, ValueError) as err:
             raise GuardedSQLError(f"script {index}: {err}", category="data") from err
     if not statements:
         raise GuardedSQLError("sql contains no executable statements", category="data")

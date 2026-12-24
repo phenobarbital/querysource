@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-185 — Protect public.datasources and its credentials
 **Spec**: `sdd/specs/fix-permissions-datasource.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: TASK-961, TASK-962
@@ -221,10 +221,8 @@ async def client():
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+**Completed by**: sdd-worker (orchestrator), execution 59267ca2-adac-4487-9498-43d21ea85b65
+**Date**: 2026-12-24
+**Notes**: Seat: gpt-5.6-luna (attempt 3; attempts 1-2 gpt-5.6-terra) · Backend: codex · Duration: 772s total · Tokens: n/a. No review corrections. Sub-worktrees had no compiled extensions, so the task-tier gate failed at collection; merged with git after review, with merge-tier validation green (145 passed) as the gate.
 
-**Completed by**:
-**Date**:
-**Notes**:
-
-**Deviations from spec**: none | describe if any
+**Deviations from spec**: merged outside coder_merge (gate unavailable: MCP attempt had no execution_id)

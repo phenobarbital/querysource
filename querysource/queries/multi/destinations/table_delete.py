@@ -14,6 +14,7 @@ from asyncdb import AsyncDB
 
 from querysource.conf import default_dsn
 from querysource.exceptions import DataNotFound, OutputError
+from querysource.interfaces.protected_tables import ProtectedTableError, ensure_table_writable
 from querysource.outputs.destinations.abstract import AbstractDestination
 
 IDENTIFIER_RE: re.Pattern = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -100,6 +101,10 @@ class TableDeleteDestination(AbstractDestination):
         self.deleted_rows: int = 0
         if not self._table:
             raise OutputError("TableDelete: 'table' is required.", category="data")
+        try:
+            ensure_table_writable(self._schema, self._table, source="TableDelete")
+        except ProtectedTableError as err:
+            raise OutputError(str(err), category="data") from err
         if not self._pk:
             raise OutputError("TableDelete: 'pk' must be a non-empty list.", category="data")
         for name in (self._schema, self._table, *self._pk):
