@@ -1,0 +1,168 @@
+{
+  "feature": "qs-multi-users",
+  "feature_id": "FEAT-187",
+  "spec": "sdd/specs/qs-multi-users.spec.md",
+  "type": "feature",
+  "base_branch": "dev",
+  "created_at": "2026-12-24T02:35:15+00:00",
+  "completed_at": null,
+  "parallel_semantics": "exclusive",
+  "validation_contract": "required",
+  "test_contract": {
+    "schema": 2,
+    "runners": [
+      {
+        "kind": "pytest",
+        "targets": [
+          "tests/test_db_roles.py",
+          "tests/interfaces/test_db_role_wiring.py",
+          "tests/interfaces/test_connection_pool_settings.py",
+          "tests/test_guarded_sql.py",
+          "tests/test_source_hooks.py",
+          "tests/test_destination_table_delete.py",
+          "tests/test_table_output_postgres.py",
+          "tests/test_multiqs_source_hooks.py",
+          "tests/datasources/test_driver_factory_session.py",
+          "tests/datasources/test_pg_params_for.py",
+          "tests/datasources/test_datasource_view_pbac.py",
+          "tests/tenants/test_tenant_bootstrap_lookup.py"
+        ],
+        "settings": {
+          "markers": ""
+        },
+        "tiers": [
+          "task",
+          "merge",
+          "feature"
+        ]
+      }
+    ],
+    "digest": "sha256:207264ed27485a0ee014927efeef1a4cab6e7085b427d4f6d464206982b4fafe"
+  },
+  "tasks": [
+    {
+      "id": "TASK-973",
+      "slug": "db-roles-configuration",
+      "title": "Add database roles and their configuration",
+      "feature_id": "FEAT-187",
+      "feature": "qs-multi-users",
+      "spec": "sdd/specs/qs-multi-users.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [],
+      "parallel": true,
+      "parallelism_notes": "no dependencies; the only task that edits querysource/conf.py",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-973-db-roles-configuration.md"
+    },
+    {
+      "id": "TASK-974",
+      "slug": "management-and-datasources-roles",
+      "title": "Use the management and datasources users",
+      "feature_id": "FEAT-187",
+      "feature": "qs-multi-users",
+      "spec": "sdd/specs/qs-multi-users.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [
+        "TASK-973"
+      ],
+      "parallel": true,
+      "parallelism_notes": "needs role_dsn, role_user and DBRole from TASK-973 (querysource/db_roles.py)",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-974-management-and-datasources-roles.md"
+    },
+    {
+      "id": "TASK-975",
+      "slug": "executor-and-multiquery-read-roles",
+      "title": "Use the executor and MultiQuery read users",
+      "feature_id": "FEAT-187",
+      "feature": "qs-multi-users",
+      "spec": "sdd/specs/qs-multi-users.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [
+        "TASK-973",
+        "TASK-974"
+      ],
+      "parallel": true,
+      "parallelism_notes": "needs role_credentials and DBRole from TASK-973 (querysource/db_roles.py); TASK-974 edits querysource/interfaces/connections.py and creates tests/interfaces/test_db_role_wiring.py, which this task also modifies",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-975-executor-and-multiquery-read-roles.md"
+    },
+    {
+      "id": "TASK-976",
+      "slug": "multiquery-write-role",
+      "title": "Use the MultiQuery write user",
+      "feature_id": "FEAT-187",
+      "feature": "qs-multi-users",
+      "spec": "sdd/specs/qs-multi-users.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "S",
+      "depends_on": [
+        "TASK-973"
+      ],
+      "parallel": true,
+      "parallelism_notes": "needs role_dsn, role_credentials and DBRole from TASK-973 (querysource/db_roles.py); shares no file with TASK-974 or TASK-975",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-976-multiquery-write-role.md"
+    },
+    {
+      "id": "TASK-977",
+      "slug": "live-role-users-test",
+      "title": "Test the roles against a real PostgreSQL",
+      "feature_id": "FEAT-187",
+      "feature": "qs-multi-users",
+      "spec": "sdd/specs/qs-multi-users.spec.md",
+      "status": "pending",
+      "priority": "medium",
+      "effort": "M",
+      "depends_on": [
+        "TASK-974",
+        "TASK-975",
+        "TASK-976"
+      ],
+      "parallel": true,
+      "parallelism_notes": "exercises DatasourceView and get_datasource wiring from TASK-974, Executor.db_role and QueryObject.db_role from TASK-975, and execute_guarded and TableDelete from TASK-976",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-977-live-role-users-test.md"
+    },
+    {
+      "id": "TASK-978",
+      "slug": "database-users-docs",
+      "title": "Document the database users",
+      "feature_id": "FEAT-187",
+      "feature": "qs-multi-users",
+      "spec": "sdd/specs/qs-multi-users.spec.md",
+      "status": "pending",
+      "priority": "medium",
+      "effort": "S",
+      "depends_on": [
+        "TASK-973",
+        "TASK-974",
+        "TASK-975",
+        "TASK-976"
+      ],
+      "parallel": true,
+      "parallelism_notes": "documents the variable names from TASK-973 (querysource/conf.py), the startup log and datasource paths from TASK-974, the read roles from TASK-975 and the write role from TASK-976",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-978-database-users-docs.md"
+    }
+  ]
+}
