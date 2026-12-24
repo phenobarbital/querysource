@@ -248,7 +248,7 @@ async def test_role_scope(monkeypatch):
     assert named_connection is datasource
     assert admin_module.AsyncDB.call_args.kwargs["dsn"] == "postgres://named"
 
-    qs = QS()
+    qs = QS("some_slug")
     semantic_connection, _ = await qs.get_provider(SimpleNamespace(provider="semantic"))
     assert qs.db_role is None
     assert semantic_connection is None
