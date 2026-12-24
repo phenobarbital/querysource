@@ -1,0 +1,201 @@
+{
+  "feature": "fix-permissions-datasource",
+  "feature_id": "FEAT-185",
+  "spec": "sdd/specs/fix-permissions-datasource.spec.md",
+  "type": "feature",
+  "base_branch": "dev",
+  "created_at": "2026-12-24T00:44:27+00:00",
+  "completed_at": null,
+  "parallel_semantics": "exclusive",
+  "validation_contract": "required",
+  "test_contract": {
+    "schema": 2,
+    "runners": [
+      {
+        "kind": "pytest",
+        "targets": [
+          "tests/auth/test_group_gate.py",
+          "tests/datasources/test_datasource_view_write_gate.py",
+          "tests/datasources/test_datasource_view_pbac.py",
+          "tests/integration/test_datasource_endpoint.py",
+          "tests/unit/test_datasource_redaction.py",
+          "tests/policies/test_default_policies_load.py",
+          "tests/test_protected_tables.py",
+          "tests/test_guarded_sql.py",
+          "tests/test_source_hooks.py",
+          "tests/test_destination_execute_sql.py",
+          "tests/test_destination_table.py",
+          "tests/test_destination_table_delete.py",
+          "tests/test_table_output_postgres.py",
+          "tests/handlers/test_variables_sql.py"
+        ],
+        "settings": {
+          "markers": ""
+        },
+        "tiers": [
+          "task",
+          "merge",
+          "feature"
+        ]
+      }
+    ],
+    "digest": "sha256:4393e49e1b2c6d1a6ff0f5585bc4af13643e10c7cf6fabed2922d470f195b055"
+  },
+  "tasks": [
+    {
+      "id": "TASK-961",
+      "slug": "group-gate-decorator",
+      "title": "Group gate decorator allow_groups",
+      "feature_id": "FEAT-185",
+      "feature": "fix-permissions-datasource",
+      "spec": "sdd/specs/fix-permissions-datasource.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [],
+      "parallel": true,
+      "parallelism_notes": "Independent: new module on top of existing querysource/auth/request_gate.py",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-961-group-gate-decorator.md"
+    },
+    {
+      "id": "TASK-962",
+      "slug": "dba-policy-and-docs",
+      "title": "dba default policy, hardening guide and changelog",
+      "feature_id": "FEAT-185",
+      "feature": "fix-permissions-datasource",
+      "spec": "sdd/specs/fix-permissions-datasource.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "S",
+      "depends_on": [],
+      "parallel": true,
+      "parallelism_notes": "Independent: YAML policy and docs only, no Python source",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-962-dba-policy-and-docs.md"
+    },
+    {
+      "id": "TASK-963",
+      "slug": "protected-table-guard",
+      "title": "Protected table guard and guarded SQL",
+      "feature_id": "FEAT-185",
+      "feature": "fix-permissions-datasource",
+      "spec": "sdd/specs/fix-permissions-datasource.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [],
+      "parallel": true,
+      "parallelism_notes": "Independent: new querysource/interfaces/protected_tables.py plus guarded_sql.py, which no other task touches",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-963-protected-table-guard.md"
+    },
+    {
+      "id": "TASK-964",
+      "slug": "datasource-view-write-gate",
+      "title": "Apply the group gate to DatasourceView writes",
+      "feature_id": "FEAT-185",
+      "feature": "fix-permissions-datasource",
+      "spec": "sdd/specs/fix-permissions-datasource.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [
+        "TASK-961",
+        "TASK-962"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Imports allow_groups from TASK-961 (querysource/auth/group_gate.py); test_dba_with_shipped_policy loads the dba policy added by TASK-962 (policies/defaults.yaml)",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-964-datasource-view-write-gate.md"
+    },
+    {
+      "id": "TASK-965",
+      "slug": "protected-table-query-paths",
+      "title": "Block protected-table writes in queries and slugs",
+      "feature_id": "FEAT-185",
+      "feature": "fix-permissions-datasource",
+      "spec": "sdd/specs/fix-permissions-datasource.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [
+        "TASK-963"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Calls ensure_sql_writable from TASK-963 (querysource/interfaces/protected_tables.py) and appends to tests/test_protected_tables.py, created by TASK-963",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-965-protected-table-query-paths.md"
+    },
+    {
+      "id": "TASK-966",
+      "slug": "protected-table-destinations",
+      "title": "Block protected-table writes in MultiQuery destinations",
+      "feature_id": "FEAT-185",
+      "feature": "fix-permissions-datasource",
+      "spec": "sdd/specs/fix-permissions-datasource.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [
+        "TASK-963"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Calls ensure_table_writable from TASK-963 (querysource/interfaces/protected_tables.py) in the three destination constructors",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-966-protected-table-destinations.md"
+    },
+    {
+      "id": "TASK-967",
+      "slug": "variables-bound-parameters",
+      "title": "Bind parameters in VariablesService SQL",
+      "feature_id": "FEAT-185",
+      "feature": "fix-permissions-datasource",
+      "spec": "sdd/specs/fix-permissions-datasource.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [
+        "TASK-963"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Calls ensure_sql_writable from TASK-963 (querysource/interfaces/protected_tables.py) on stored variable SQL",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-967-variables-bound-parameters.md"
+    },
+    {
+      "id": "TASK-968",
+      "slug": "datasource-response-redaction",
+      "title": "Redact credentials in every datasource response",
+      "feature_id": "FEAT-185",
+      "feature": "fix-permissions-datasource",
+      "spec": "sdd/specs/fix-permissions-datasource.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [
+        "TASK-964"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Modifies querysource/datasources/handlers/datasource.py after TASK-964 (same file) and runs the write-gate tests created by TASK-964",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-968-datasource-response-redaction.md"
+    }
+  ]
+}
