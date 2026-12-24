@@ -1,19 +1,6 @@
 """Unit tests for PostgreSQL role credentials and DSN selection."""
-import logging
-import sys
-import types
-
 import pytest
 from sqlalchemy.engine import make_url
-
-# navconfig.logging performs a module-level socket check. Substitute its
-# logging facade only when that check cannot run in an offline sandbox.
-try:
-    import navconfig.logging  # noqa: F401
-except PermissionError:
-    logging_module = types.ModuleType("navconfig.logging")
-    logging_module.logging = logging
-    sys.modules["navconfig.logging"] = logging_module
 
 from querysource import conf, db_roles
 from querysource.db_roles import DBRole, build_credentials, role_dsn, role_user
