@@ -36,7 +36,8 @@ _SECRET_KEYS: frozenset[str] = frozenset({
     "password", "pwd", "secret", "token", "api_key", "apikey", "key",
     "access_token", "refresh_token", "client_secret", "private_key",
     "passphrase", "auth_token", "bearer", "credential", "credentials",
-    "access_key", "secret_key",
+    "access_key", "secret_key", "access_token_secret", "key_cert", "key_cert_data",
+    "basic_auth", "aws_secret_access_key", "consumer_secret", "sas_token",
 })
 
 # "://user:secret@" up to the LAST "@": raw passwords may contain "@", "/" or "?".
@@ -382,8 +383,8 @@ class DatasourceView(BaseView):
                         return self.json_response(response=result, headers=headers)
                     except (ValidationError) as ex:
                         error = {
-                            "message": f"Data is bad on origin: {ex}",
-                            "payload": ex.payload,
+                            "message": "Data is bad on origin.",
+                            "payload": _invalid_fields(ex),
                             "status": 406
                         }
                         return self.error(
@@ -413,8 +414,8 @@ class DatasourceView(BaseView):
                     return self.json_response(response=result_dict, headers=headers)
                 except (ValidationError) as ex:
                     error = {
-                        "message": f"Data is bad on origin: {ex}",
-                        "payload": ex.payload,
+                        "message": "Data is bad on origin.",
+                        "payload": _invalid_fields(ex),
                         "status": 406
                     }
                     return self.error(

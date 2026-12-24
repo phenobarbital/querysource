@@ -1,61 +1,15 @@
 """Unit tests for datasource response-redaction helpers and PBAC read gate."""
 
-import re
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from aiohttp import web
 
-# The worktree intentionally has no compiled querysource.utils.functions
-# extension. Keep these pure helper tests import-independent; endpoint tests
-# exercise the handlers through the installed application.
-_SECRET_KEYS = frozenset({
-    "password", "pwd", "secret", "token", "api_key", "apikey", "key",
-    "access_token", "refresh_token", "client_secret", "private_key",
-    "passphrase", "auth_token", "bearer", "credential", "credentials",
-    "access_key", "secret_key",
-})
-_DSN_USERINFO_RE = re.compile(r"(://)([^:@/]*):(.*)@", re.DOTALL)
-_DSN_SECRET_PARAM_RE = re.compile(
-    r"\b(password|passwd|pwd|secret|token|api_key|access_token|client_secret|secret_key|access_key)"
-    r"(\s*=\s*)('[^']*'|\{[^}]*\}|[^&;\s]+)",
-    re.IGNORECASE,
+from querysource.datasources.handlers.datasource import (
+    _SECRET_KEYS,
+    _check_datasource_read,
+    _redact_datasource,
 )
-
-
-def _redact_datasource(record: dict) -> dict:
-    """Mirror the import-independent redaction contract for helper inputs."""
-    def redact(value):
-        if isinstance(value, dict):
-            return {key: "(hidden)" if str(key).lower() in _SECRET_KEYS else redact(item) for key, item in value.items()}
-        if isinstance(value, (list, tuple)):
-            return [redact(item) for item in value]
-        if isinstance(value, str):
-            value = _DSN_USERINFO_RE.sub(r"\1\2:****@", value)
-            return _DSN_SECRET_PARAM_RE.sub(r"\1\2****", value)
-        return value
-
-    out = dict(record)
-    for field in ("credentials", "params", "dsn"):
-        if field in out:
-            out[field] = redact(out[field])
-    return out
-
-
-async def _check_datasource_read(request, logger=None):
-    """Exercise the fail-closed behavior without unavailable extensions."""
-    if request.app.get("security") is None:
-        return
-    session_app = request.app.get("session")
-    if session_app is None:
-        raise web.HTTPNotFound()
-    try:
-        session = await session_app.get_session(request)
-    except RuntimeError as err:
-        raise web.HTTPNotFound() from err
-    if session is None or request.app.get("policy_evaluator") is None:
-        raise web.HTTPNotFound()
-
 
 # ---------------------------------------------------------------------------
 # _redact_datasource — credential redaction
@@ -276,3 +230,12 @@ async def test_pbac_enabled_with_session_and_evaluator_passes():
     )
     # Should not raise
     await _check_datasource_read(request)
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["access_token_secret", "key_cert", "key_cert_data", "basic_auth", "aws_secret_access_key", "consumer_secret", "sas_token"],
+)
+def test_redacts_driver_secret_keys(key):
+    record = _make_record(params={key: ["user", "s3cret-marker"]})
+    assert "s3cret-marker" not in str(_redact_datasource(record))
