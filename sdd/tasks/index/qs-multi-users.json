@@ -5,7 +5,7 @@
   "type": "feature",
   "base_branch": "dev",
   "created_at": "2026-12-24T02:35:15+00:00",
-  "completed_at": null,
+  "completed_at": "2026-12-24T03:26:13+00:00",
   "parallel_semantics": "exclusive",
   "validation_contract": "required",
   "test_contract": {
@@ -153,7 +153,7 @@
       "feature_id": "FEAT-187",
       "feature": "qs-multi-users",
       "spec": "sdd/specs/qs-multi-users.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "medium",
       "effort": "S",
       "depends_on": [
@@ -166,8 +166,9 @@
       "parallelism_notes": "documents the variable names from TASK-973 (querysource/conf.py), the startup log and datasource paths from TASK-974, the read roles from TASK-975 and the write role from TASK-976",
       "assigned_to": null,
       "started_at": "2026-12-24T02:39:49+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-978-database-users-docs.md"
+      "completed_at": "2026-12-24T03:26:13+00:00",
+      "file": "sdd/tasks/completed/TASK-978-database-users-docs.md",
+      "verification": "verified"
     }
   ]
 }
