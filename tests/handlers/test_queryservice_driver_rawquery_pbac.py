@@ -7,6 +7,7 @@ provider resolution that needs a database) are patched.
 """
 from __future__ import annotations
 
+import logging
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -212,3 +213,45 @@ async def test_driver_and_test_routes_pbac_off_unchanged():
             assert get_source.await_count == 2
         finally:
             await client.close()
+
+
+_HANDLER_LOGGER = "QS.Handler"
+
+
+def _query_log_lines(caplog) -> list[str]:
+    return [
+        r.getMessage() for r in caplog.records
+        if r.name == _HANDLER_LOGGER and r.getMessage().startswith("test/queries ")
+    ]
+
+
+@pytest.mark.asyncio
+async def test_test_queries_logs_after_pbac(env, caplog):
+    """A denied call logs no query; a permitted one logs one line without condition values."""
+    client, get_source = env
+    body = {"query": "SELECT 1", "driver": "pg", "store_id": "s3cret"}
+    with caplog.at_level(logging.DEBUG, logger=_HANDLER_LOGGER):
+        resp = await client.post("/api/v2/test/queries", json=body, headers=_h("nobody"))
+        assert resp.status == 404
+        assert _query_log_lines(caplog) == []
+        assert "SELECT 1" not in caplog.text
+
+        resp = await client.post("/api/v2/test/queries", json=body, headers=_h("sqler"))
+        assert resp.status != 404
+
+    assert _query_log_lines(caplog) == [
+        "test/queries driver=pg datasource=None parameters=['store_id'] query='SELECT 1'"
+    ]
+    assert "s3cret" not in caplog.text
+    get_source.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_test_queries_not_guarded(env):
+    """No statement check here: a DDL statement reaches get_source."""
+    client, get_source = env
+    body = {"query": "DROP TABLE t", "driver": "pg"}
+    resp = await client.post("/api/v2/test/queries", json=body, headers=_h("sqler"))
+    assert resp.status != 404
+    get_source.assert_awaited_once()
+    assert get_source.await_args.kwargs["query"] == "DROP TABLE t"

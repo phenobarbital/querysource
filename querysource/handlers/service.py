@@ -24,6 +24,7 @@ from ..interfaces.protected_tables import ProtectedTableError, ensure_sql_writab
 
 # Output
 from ..outputs import DataOutput
+from ..queries.query_log import log_raw_query
 from ..tenant_errors import TenantError
 from ..tenants import QueryIdentity
 from ..types import graph_ouputs, mime_supported
@@ -91,7 +92,6 @@ class QueryService(AbstractHandler):
         }
         # get conditions
         conditions = {**options, **params}
-        self.logger.debug(f'Test Query: {query}, format: {queryformat}, conditions: {conditions}')
         # FEAT-182: free SQL — same gates as QueryExecutor._enforce_payload.
         await self._enforce_pbac(
             request,
@@ -104,6 +104,14 @@ class QueryService(AbstractHandler):
             resource_type=ResourceType.DRIVER,
             resource_name=driver,
             action="driver:use",
+        )
+        log_raw_query(
+            self.logger,
+            "test/queries",
+            query,
+            driver=driver,
+            datasource=conditions.get("datasource"),
+            parameters=conditions,
         )
         if query := await self.get_source(
                 request,
