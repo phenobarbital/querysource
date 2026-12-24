@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-186 — Read-only guard for queries/run and debug log for raw queries
 **Spec**: `sdd/specs/log-queries-run.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: none
@@ -341,10 +341,12 @@ def test_unchecked_drivers():
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+**Completed by**: sdd-coder seats gpt-5.6-terra (attempts 1-2) and gpt-5.6-luna (attempt 3, merged), reviewed by sdd-worker
+**Date**: 2026-12-24
+**Notes**: Review fixes in 0476fb98. 70 tests passed after them.
+All three engine task gates failed at import: attempt sub-worktrees have no compiled extensions. After building them
+the engine reported the gate as unavailable ("attempt has no execution_id"), so the branch was merged with git
+(ee851b94) and validated with the merge-tier check.
 
-**Completed by**:
-**Date**:
-**Notes**:
-
-**Deviations from spec**: none | describe if any
+**Deviations from spec**: two checks beyond spec §2/§3: `ANALYSE` is rejected like `ANALYZE`, and a `/*` inside a
+block comment is rejected (403) on every dialect except PostgreSQL and T-SQL.

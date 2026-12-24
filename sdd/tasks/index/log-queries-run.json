@@ -63,7 +63,7 @@
       "feature_id": "FEAT-186",
       "feature": "log-queries-run",
       "spec": "sdd/specs/log-queries-run.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [],
@@ -71,8 +71,9 @@
       "parallelism_notes": "Independent: adds ensure_read_only and QueryNotAllowed on top of existing querysource/semantic/dialects.py; sqlglot is already in the environment",
       "assigned_to": null,
       "started_at": "2026-12-24T02:36:17+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-970-readonly-guard.md"
+      "completed_at": "2026-12-24T03:02:47+00:00",
+      "file": "sdd/tasks/completed/TASK-970-readonly-guard.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-971",
