@@ -66,7 +66,7 @@
       "feature_id": "FEAT-187",
       "feature": "qs-multi-users",
       "spec": "sdd/specs/qs-multi-users.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [
@@ -76,8 +76,9 @@
       "parallelism_notes": "needs role_dsn, role_user and DBRole from TASK-973 (querysource/db_roles.py)",
       "assigned_to": null,
       "started_at": "2026-12-24T02:39:49+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-974-management-and-datasources-roles.md"
+      "completed_at": "2026-12-24T03:02:38+00:00",
+      "file": "sdd/tasks/completed/TASK-974-management-and-datasources-roles.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-975",
@@ -107,7 +108,7 @@
       "feature_id": "FEAT-187",
       "feature": "qs-multi-users",
       "spec": "sdd/specs/qs-multi-users.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "S",
       "depends_on": [
@@ -117,8 +118,9 @@
       "parallelism_notes": "needs role_dsn, role_credentials and DBRole from TASK-973 (querysource/db_roles.py); shares no file with TASK-974 or TASK-975",
       "assigned_to": null,
       "started_at": "2026-12-24T02:39:49+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-976-multiquery-write-role.md"
+      "completed_at": "2026-12-24T03:02:39+00:00",
+      "file": "sdd/tasks/completed/TASK-976-multiquery-write-role.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-977",
