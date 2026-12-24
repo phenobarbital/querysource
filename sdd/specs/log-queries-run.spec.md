@@ -306,6 +306,7 @@ tests:
 - tests/handlers/test_queryexecutor_pbac_smoke.py
 - tests/integration/test_pbac_enforcement.py
 - tests/test_exception_codes.py
+- tests/test_dialect_doc_examples.py
 markers: none
 
 ### Test Data / Fixtures
