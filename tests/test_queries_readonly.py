@@ -145,3 +145,53 @@ def test_rejects_nested_comments(driver: str) -> None:
 def test_allows_nested_comments_where_they_nest(driver: str) -> None:
     """PostgreSQL and T-SQL read the whole tail as one comment."""
     assert ensure_read_only(_NESTED, driver) is None
+
+
+@pytest.mark.parametrize("driver", ["sqlserver", "mssql"])
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT * FROM t EXEC('DROP TABLE t; COMMIT')",
+        "WITH x AS (SELECT 1 a) SELECT * FROM x EXEC('ALTER TABLE t ADD c int')",
+        "SELECT 1 FROM t EXECUTE('DROP TABLE t')",
+        "SELECT * FROM t SHUTDOWN",
+        "SELECT * FROM t COMMIT",
+        "SELECT 0x1SHUTDOWN",
+        "SELECT 1 --x\r SHUTDOWN",
+    ],
+)
+def test_rejects_tsql_without_semicolon(query: str, driver: str) -> None:
+    """T-SQL runs a second statement with no ";" before it."""
+    with pytest.raises((QueryNotAllowed, ParserError)):
+        ensure_read_only(query, driver)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT 'DROP TABLE t', N'exec' AS [set] FROM [use] -- shutdown",
+        "SELECT a FROM t ORDER BY a OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY",
+        "SELECT CASE WHEN a > 1.5e3 THEN 0x1F ELSE $2 END FROM t",
+    ],
+)
+def test_allows_tsql_reads(query: str) -> None:
+    """Literals, quoted names, comments and ordinary clauses are not statement words."""
+    assert ensure_read_only(query, "sqlserver") is None
+
+
+@pytest.mark.parametrize(
+    ("query", "driver"),
+    [
+        ("SELECT 1 /*!50000 ; DROP TABLE t */", "mysqlclient"),
+        ("SELECT 1 --1; DROP TABLE t", "mysqlclient"),
+        ("SELECT [']; DROP TABLE t; --']", "mssql"),
+        ('EXPLAIN (U&"analyz\\0065") SELECT 1', "pg"),
+    ],
+)
+def test_review_bypasses(query: str, driver: str) -> None:
+    """Configured driver names get their dialect; escaped EXPLAIN options are refused."""
+    if driver == "mssql":
+        assert ensure_read_only(query, driver) is None  # one bracketed column name in T-SQL
+        return
+    with pytest.raises(QueryNotAllowed):
+        ensure_read_only(query, driver)

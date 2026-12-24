@@ -19,6 +19,9 @@ READONLY_DIALECTS: dict[str, str] = {
     "clickhouse": "clickhouse",
     "aioch": "clickhouse",
     "athena": "athena",
+    # asyncdb driver names a datasource can be configured with (MSSQL_DRIVER, MYSQL_DRIVER).
+    "mssql": "tsql",
+    "mysqlclient": "mysql",
 }
 _CQL_DRIVERS: frozenset[str] = frozenset({"cassandra", "scylladb"})
 UNCHECKED_DRIVERS: frozenset[str] = (NON_SQL_DRIVERS - _CQL_DRIVERS) | {
@@ -35,6 +38,15 @@ _ANALYZE = re.compile(r"\bANALY[SZ]E\b", re.IGNORECASE)
 # A "/*" inside a block comment: only the dialects below are known to nest comments.
 _NESTED_COMMENT = re.compile(r"/\*(?:(?!\*/).)*?/\*", re.DOTALL)
 _NESTING_DIALECTS: frozenset[str] = frozenset({"postgres", "tsql"})
+# T-SQL needs no ";" between statements, and sqlglot can read the next one as an alias
+# ("FROM t EXEC('...')"). These words must not appear unquoted in a read.
+_TSQL_STATEMENT_WORDS: frozenset[str] = frozenset(
+    """ADD ALTER BACKUP BEGIN BREAK BULK CHECKPOINT CLOSE COMMIT CONTINUE CONVERSATION CREATE DBCC
+    DEALLOCATE DECLARE DELETE DENY DROP DUMP EXEC EXECUTE GOTO GRANT IF INSERT INTO KILL LOAD MERGE OPEN
+    PRINT RAISERROR READTEXT RECEIVE RECONFIGURE RESTORE RETURN REVERT REVOKE ROLLBACK SAVE SET SETUSER
+    SHUTDOWN TRIGGER TRUNCATE UPDATE UPDATETEXT USE WAITFOR WHILE WRITETEXT""".split()
+)
+_TSQL_NUMBER = re.compile(r"\$?(?:0x[0-9a-f]*|(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)", re.IGNORECASE)
 _EXPLAIN_PREFIX = re.compile(
     r"\s*(?:\((?P<options>[^()]*)\)|VERBOSE\b|QUERY\s+PLAN\b)?(?P<rest>.*)",
     re.IGNORECASE | re.DOTALL,
@@ -68,6 +80,8 @@ def ensure_read_only(query: str | dict | None, driver: str) -> None:
     text = _CQL_ALLOW_FILTERING.sub("", query) if driver in _CQL_DRIVERS else query
     for statement in _parse(text, dialect):
         _check_statement(statement, dialect)
+    if dialect == "tsql":
+        _check_tsql_words(query)
 
 
 def _parse(text: str, dialect: str | None) -> list[exp.Expression]:
@@ -82,6 +96,23 @@ def _parse(text: str, dialect: str | None) -> list[exp.Expression]:
     if not statements:
         raise ParserError("QS: the query is empty")
     return statements
+
+
+def _check_tsql_words(query: str) -> None:
+    """Reject a T-SQL statement word written outside literals, quoted names and comments.
+
+    A token that starts like a number but is not one ("1EXEC", "0x1SHUTDOWN") is
+    rejected too, because SQL Server splits it into a literal and a word.
+    """
+    for token in sqlglot.Dialect.get_or_raise("tsql").tokenize(query):
+        raw = query[token.start : token.end + 1]
+        if raw.startswith(("'", '"', "[")) or raw[:2].upper() == "N'":
+            continue
+        if (raw[0].isdigit() or raw[0] == "$") and not _TSQL_NUMBER.fullmatch(raw):
+            raise _not_allowed("a number joined to a word")
+        for word in raw.upper().split():
+            if word in _TSQL_STATEMENT_WORDS:
+                raise _not_allowed(word)
 
 
 def _check_statement(statement: exp.Expression, dialect: str | None) -> None:
@@ -112,6 +143,9 @@ def _check_explain(text: str, dialect: str | None) -> None:
     rest = match["rest"] if match else text
     if (options and _ANALYZE.search(options)) or _ANALYZE.match(rest.lstrip()):
         raise _not_allowed("EXPLAIN ANALYZE")
+    # U&"..." spells an option name with escapes, which would hide ANALYZE.
+    if options and "&" in options:
+        raise _not_allowed("EXPLAIN with escaped option names")
     statements = _parse(rest, dialect)
     for statement in statements:
         if not isinstance(statement, exp.Query):
