@@ -1,6 +1,6 @@
 {
-  "next_task_id": 969,
+  "next_task_id": 973,
   "next_feature_id": 188,
-  "updated_at": "2026-12-24T00:40:00+00:00",
-  "updated_by": "fix-permissions-datasource"
+  "updated_at": "2026-12-24T02:30:44+00:00",
+  "updated_by": "log-queries-run"
 }
