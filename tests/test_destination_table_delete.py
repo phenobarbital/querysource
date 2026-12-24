@@ -4,6 +4,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pandas as pd
 import pytest
 
+from querysource import db_roles
+from querysource.db_roles import DBRole, role_dsn
 from querysource.exceptions import DataNotFound, OutputError
 from querysource.queries.multi.destinations import table_delete as td
 from querysource.queries.multi.destinations.table_delete import TableDeleteDestination
@@ -99,7 +101,7 @@ async def test_delete_sql_shape(keys_df, fake_raw, patched_db):
     dest = TableDeleteDestination(data=keys_df, **CFG)
     result = await dest.run()
     assert result is keys_df
-    patched_db.assert_called_once_with("pg", dsn=td.default_dsn)
+    patched_db.assert_called_once_with("pg", dsn=role_dsn(DBRole.MULTI_WRITE))
     create_sql = fake_raw.execute.await_args_list[0].args[0]
     delete_sql = fake_raw.execute.await_args_list[1].args[0]
     assert "ON COMMIT DROP" in create_sql
@@ -113,6 +115,16 @@ async def test_delete_sql_shape(keys_df, fake_raw, patched_db):
     assert dest.deleted_rows == 2
     for sql in (create_sql, delete_sql):
         assert "A1" not in sql and "2026" not in sql
+
+
+async def test_delete_uses_write_role(keys_df, fake_raw, patched_db, monkeypatch):
+    """Connect TableDelete with the explicitly configured write user."""
+    credentials = db_roles.build_credentials(DBRole.MULTI_WRITE, "role_user", "p@ss/word")
+    monkeypatch.setitem(db_roles._CREDENTIALS, DBRole.MULTI_WRITE, credentials)
+
+    await TableDeleteDestination(data=keys_df, **CFG).run()
+
+    patched_db.assert_called_once_with("pg", dsn=credentials.dsn)
 
 
 async def test_delete_error_wrapped(keys_df, fake_raw, patched_db):

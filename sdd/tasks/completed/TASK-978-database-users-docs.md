@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-187 — Separate PostgreSQL users per QuerySource function
 **Spec**: `sdd/specs/qs-multi-users.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: medium
 **Estimated effort**: S (< 2h)
 **Depends-on**: TASK-973, TASK-974, TASK-975, TASK-976
@@ -208,10 +208,11 @@ grep -oE "QS_(DATASOURCES|MANAGEMENT|EXECUTOR|MULTIQUERY|MULTIQUERY_WRITE)_(USER
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+**Completed by**: sdd-worker orchestrator, in the feature worktree (dba1977f).
+**Date**: 2026-12-24
+**Notes**: The native sonnet coder delivered nothing: the sandbox hooks denied Bash and writes in its sub-worktree.
+The guide is its returned draft, checked against the code where it goes beyond the spec (audit table, CLI pool,
+startup datasource load, query table settings). The example GRANT statements were not run against a database.
+Not a model defect, so no model feedback was recorded.
 
-**Completed by**:
-**Date**:
-**Notes**:
-
-**Deviations from spec**: none | describe if any
+**Deviations from spec**: none

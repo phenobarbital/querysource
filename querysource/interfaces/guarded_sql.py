@@ -1,4 +1,4 @@
-"""Guarded SQL execution on PostgreSQL with the full-access ``DB*`` credentials (FEAT-156).
+"""Guarded SQL execution on PostgreSQL with the MultiQuery write user, ``DB*`` by default (FEAT-156, FEAT-187).
 
 Shared by the MultiQuery ``ExecuteSQL`` destination and the FEAT-157 hooks. It must never
 import from ``querysource.queries.multi``.
@@ -11,7 +11,7 @@ from typing import Callable, List, Optional, Union
 
 from asyncdb import AsyncDB
 
-from querysource.conf import default_dsn
+from querysource.db_roles import DBRole, role_dsn
 from querysource.exceptions import QueryException
 from querysource.interfaces.protected_tables import ProtectedTableError, ensure_sql_writable
 from querysource.qs_parsers import HAS_RUST
@@ -72,7 +72,7 @@ def guard_statements(sql: Union[str, List[str]]) -> List[str]:
 
 
 async def execute_guarded(statements: List[str], *, timeout: float = 3600.0) -> List[str]:
-    """Execute ``statements`` in ONE transaction on ``default_dsn`` and return their status tags.
+    """Execute ``statements`` in ONE transaction as the MultiQuery write user and return their status tags.
 
     Args:
         statements: Output of :func:`guard_statements`.
@@ -95,7 +95,7 @@ async def execute_guarded(statements: List[str], *, timeout: float = 3600.0) -> 
     results: List[str] = []
     current = 0
     try:
-        db = AsyncDB("pg", dsn=default_dsn)
+        db = AsyncDB("pg", dsn=role_dsn(DBRole.MULTI_WRITE))
         async with await db.connection() as conn:
             raw = conn.engine()
             async with raw.transaction():

@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-187 — Separate PostgreSQL users per QuerySource function
 **Spec**: `sdd/specs/qs-multi-users.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: S (< 2h)
 **Depends-on**: TASK-973
@@ -268,10 +268,11 @@ async def test_execute_guarded_uses_write_role(fake_db, monkeypatch) -> None:
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+**Completed by**: sdd-worker orchestrator. Seat gpt-5.6-luna x2 then gpt-5.6-terra (attempt 3 delivered, 42241da7). No review fixes. ruff reports 2 findings in TableOutput/postgres.py (B026, B905) on lines this task did not change.
+**Date**: 2026-12-24
+**Notes**: The engine reported `validation_failed` ("0 failure(s)") and `coder_merge` then refused with
+"attempt ... has no execution_id". The attempt sub-worktrees had no compiled extensions. The branch was reviewed
+and merged by hand, then validated in the feature worktree (merge tier). The only remaining failure is
+`test_startup_order_before_scheduler`, environmental (`templates/.compiled` in the primary checkout is read-only).
 
-**Completed by**:
-**Date**:
-**Notes**:
-
-**Deviations from spec**: none | describe if any
+**Deviations from spec**: none
