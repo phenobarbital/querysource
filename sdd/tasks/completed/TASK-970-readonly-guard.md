@@ -350,3 +350,7 @@ the engine reported the gate as unavailable ("attempt has no execution_id"), so 
 
 **Deviations from spec**: two checks beyond spec §2/§3: `ANALYSE` is rejected like `ANALYZE`, and a `/*` inside a
 block comment is rejected (403) on every dialect except PostgreSQL and T-SQL.
+
+**Added after the feature code review** (159b046f, 58f9429c): on T-SQL, statement words outside literals, quoted
+names and comments are rejected (statements need no `;`); `mssql` and `mysqlclient` map to their dialects;
+`EXPLAIN` options containing `&` are rejected. Feature-tier validation: 156 passed. Residual risk: issue:e7ff57a0e1a0.
