@@ -1,9 +1,11 @@
 from aiohttp import web
 from asyncdb import AsyncDB
-from asyncdb.exceptions import ProviderError, DriverError
+from asyncdb.exceptions import DriverError, ProviderError
 from navigator.views import BaseHandler
-from ..drivers import SUPPORTED
+
 from ...exceptions import DriverException
+from ..drivers import SUPPORTED
+from .datasource import _mask_text, _redact_value
 
 
 class DatasourceDrivers(BaseHandler):
@@ -65,10 +67,9 @@ class DatasourceDrivers(BaseHandler):
         try:
             params = await self.json_data(request)
             cls = obj['driver'](**params)
-        except (ValueError, TypeError) as err:
+        except (ValueError, TypeError):
             return self.error(
-                f'Error parsing Connection parameters: {err}',
-                exception=err,
+                f'Error parsing Connection parameters for driver: {driver}',
                 state=400
             )
         if not cls.is_valid():
@@ -80,7 +81,7 @@ class DatasourceDrivers(BaseHandler):
         response = {
             "driver": cls.driver,
             "status": True,
-            "args": params
+            "args": _redact_value(params)
         }
         headers = {
             'X-STATUS': 'OK',
@@ -101,10 +102,9 @@ class DatasourceDrivers(BaseHandler):
         try:
             params = await self.json_data(request)
             cls = obj['driver'](**params)
-        except (ValueError, TypeError) as err:
+        except (ValueError, TypeError):
             return self.error(
-                f'Error parsing Connection parameters: {err}',
-                exception=err,
+                f'Error parsing Connection parameters for driver: {driver}',
                 state=400
             )
         if not cls.is_valid():
@@ -136,9 +136,9 @@ class DatasourceDrivers(BaseHandler):
             except (ProviderError, DriverError) as ex:
                 response = {
                     "driver": cls.driver,
-                    "params": cls.get_parameters(),
+                    "params": _redact_value(cls.get_parameters()),
                     "connected": state,
-                    "errors": str(ex)
+                    "errors": _mask_text(str(ex))
                 }
                 return self.error(
                     response=response,
@@ -157,9 +157,9 @@ class DatasourceDrivers(BaseHandler):
             except (ProviderError, DriverError) as ex:
                 response = {
                     "driver": cls.driver,
-                    "params": cls.get_parameters(),
+                    "params": _redact_value(cls.get_parameters()),
                     "connected": state,
-                    "errors": str(ex)
+                    "errors": _mask_text(str(ex))
                 }
                 return self.error(
                     response=response,
@@ -168,9 +168,9 @@ class DatasourceDrivers(BaseHandler):
             except Exception as ex:
                 response = {
                     "driver": cls.driver,
-                    "params": cls.get_parameters(),
+                    "params": _redact_value(cls.get_parameters()),
                     "connected": state,
-                    "errors": str(ex)
+                    "errors": _mask_text(str(ex))
                 }
                 return self.error(
                     response=response,
@@ -178,9 +178,9 @@ class DatasourceDrivers(BaseHandler):
                 )
         response = {
             "driver": cls.driver,
-            "params": cls.get_parameters(),
+            "params": _redact_value(cls.get_parameters()),
             "connected": state,
-            "errors": errors
+            "errors": _mask_text(str(errors)) if errors else errors
         }
         headers = {
             'X-STATUS': 'OK',
