@@ -35,3 +35,12 @@ policies:
         - admin
     priority: 100
     enforcing: true
+
+  - name: dba_datasource_management
+    effect: allow
+    description: "DBA group may read and list datasources; writes are also gated by group."
+    resources: ["datasource:*"]
+    actions: ["datasource:read", "datasource:list"]
+    subjects:
+      groups: [dba]
+    priority: 50

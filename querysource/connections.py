@@ -28,8 +28,8 @@ from .conf import (
     POSTGRES_TIMEOUT,
     QUERYSET_REDIS,
     asyncpg_url,
-    default_dsn,
 )
+from .db_roles import DBRole, role_credentials, role_dsn, role_user
 from .exceptions import ConfigError
 from .interfaces.connections import DATASOURCES, Connection
 from .types import Singleton
@@ -132,12 +132,18 @@ class QueryConnection(Connection, metaclass=Singleton):
         """
         return await self._postgres.acquire()
 
-    def get_connection(self, driver: str = 'pg', evt: asyncio.AbstractEventLoop = None) -> AsyncDB:
+    def get_connection(
+        self,
+        driver: str = 'pg',
+        evt: asyncio.AbstractEventLoop = None,
+        *,
+        dsn: str | None = None,
+    ) -> AsyncDB:
         """Useful for internal connections of QS.
         """
         if self.lazy is True:
             self.pgargs['server_settings']['application_name'] = 'QS.Lazy'
-        return super().get_connection(driver=driver, evt=evt)
+        return super().get_connection(driver=driver, evt=evt, dsn=dsn)
 
     async def definition_connection(self) -> AbstractAsyncContextManager[pg]:
         """Acquire metadata access bound to the running loop.
@@ -183,6 +189,31 @@ class QueryConnection(Connection, metaclass=Singleton):
         self.app['qs_connection'] = self
         return self.app
 
+    def _log_db_roles(self) -> None:
+        """Log the PostgreSQL user of each role, never its password or DSN."""
+        for role in DBRole:
+            origin = "configured" if role_credentials(role) is not None else "fallback"
+            self.logger.info("PostgreSQL role %s: user=%s (%s)", role.value, role_user(role), origin)
+
+    async def _fetch_datasources(self) -> list:
+        """Return the rows of public.datasources, using the datasources user.
+
+        Raises:
+            ConfigError: The query failed.
+        """
+        dsn = role_dsn(DBRole.DATASOURCES)
+        if dsn == role_dsn(DBRole.MANAGEMENT):
+            connection = await self._postgres.acquire()
+        else:
+            connection = await self.get_connection(driver='pg', evt=self._loop, dsn=dsn).connection()
+        async with connection as conn:
+            result, error = await conn.query("SELECT * FROM public.datasources;")
+            if error:
+                raise ConfigError(
+                    f'Error on Starting QuerySource: {error!s}'
+                )
+            return result
+
     async def start(self, app: Union[web.Application, None] = None):
         """
          Create the default connection for Postgres.
@@ -192,6 +223,7 @@ class QueryConnection(Connection, metaclass=Singleton):
         # We are guaranteed to be inside aiohttp's running loop here.
         loop = asyncio.get_running_loop()
         self._loop = loop
+        self._log_db_roles()
         if self.lazy is True:
             self.logger.debug(':: Starting QuerySource in Lazy Mode ::')
             # # lazy mode: create a simple database connector
@@ -224,7 +256,7 @@ class QueryConnection(Connection, metaclass=Singleton):
             try:
                 self._postgres = AsyncPool(
                     'pg',
-                    dsn=default_dsn,
+                    dsn=role_dsn(DBRole.MANAGEMENT),
                     loop=loop,
                     timeout=int(POSTGRES_TIMEOUT),
                     **self.pgargs
@@ -234,64 +266,56 @@ class QueryConnection(Connection, metaclass=Singleton):
                 self.logger.exception(err)
                 raise
             ## getting all datasources (saved into variable)
-            sql = "SELECT * FROM public.datasources;"
-            async with await self._postgres.acquire() as conn:
-                result, error = await conn.query(sql)
-                if error:
-                    raise ConfigError(
-                        f'Error on Starting QuerySource: {error!s}'
+            result = await self._fetch_datasources()
+            for row in result:
+                if row['params'] is None or row['credentials'] is None:
+                    self.logger.warning(
+                        f"DataSource Error {row['name']}: Missing Credentials."
                     )
-                for row in result:
-                    if row['params'] is None or row['credentials'] is None:
-                        self.logger.warning(
-                            f"DataSource Error {row['name']}: Missing Credentials."
-                        )
-                        continue
-                    # building a datasource based on driver:
-                    name = row['name']
-                    try:
-                        driver = self.get_driver(row['driver'])
-                    except Exception as ex:  # pylint: disable=W0703
-                        self.logger.exception(ex, stack_info=True)
-                        continue
-                    try:
-                        # TODO: encrypting credentials in database:
-                        if row['dsn']:
+                    continue
+                # building a datasource based on driver:
+                name = row['name']
+                try:
+                    driver = self.get_driver(row['driver'])
+                except Exception as ex:  # pylint: disable=W0703
+                    self.logger.exception(ex, stack_info=True)
+                    continue
+                try:
+                    # TODO: encrypting credentials in database:
+                    if row['dsn']:
+                        data = {
+                            "dsn": row['dsn']
+                        }
+                    else:
+                        try:
                             data = {
-                                "dsn": row['dsn']
+                                **dict(row['params']),
                             }
-                        else:
-                            try:
-                                data = {
-                                    **dict(row['params']),
-                                }
-                            except TypeError:
-                                data = dict(row['params'])
-                            for key, val in row.get('credentials', {}).items():
-                                data[key] = await self.get_from_env(
-                                    key_name=val,
-                                    default=val
-                                )
-                            for key, val in row.get('params', {}).items():
-                                data[key] = await self.get_from_env(
-                                    key_name=val,
-                                    default=val
-                                )
-                        DATASOURCES[name] = driver(**data)
-                    except (ValueError) as ex:
-                        self.logger.exception(
-                            ex,
-                            stack_info=False
-                        )
-                        continue
-                    except ValidationError as ex:
-                        self.logger.warning(
-                            
-                                f"Datasource validation error: {ex} "
-                                f"Error: {ex.payload}"
-                            
-                        )
-                        continue
+                        except TypeError:
+                            data = dict(row['params'])
+                        for key, val in row.get('credentials', {}).items():
+                            data[key] = await self.get_from_env(
+                                key_name=val,
+                                default=val
+                            )
+                        for key, val in row.get('params', {}).items():
+                            data[key] = await self.get_from_env(
+                                key_name=val,
+                                default=val
+                            )
+                    DATASOURCES[name] = driver(**data)
+                except (ValueError) as ex:
+                    self.logger.exception(
+                        ex,
+                        stack_info=False
+                    )
+                    continue
+                except ValidationError as ex:
+                    self.logger.warning(
+                            f"Datasource validation error: {ex} "
+                            f"Error: {ex.payload}"
+                    )
+                    continue
         self._connected = True
 
     async def query_table_exists(self, connection: Callable, program: str) -> bool:

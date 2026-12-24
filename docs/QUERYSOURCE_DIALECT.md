@@ -60,6 +60,9 @@ with a Rust fast path in `rust/src/`), which:
 | Python: `QS(slug=..., conditions={...})` | the `conditions` dict |
 | `MultiQuery` | each query's `conditions` block |
 
+`queries/run` only accepts read statements: `SELECT`, `WITH`, `UNION`, `SHOW`, `DESCRIBE` and `EXPLAIN` without
+`ANALYZE`. Other statements answer 403, and SQL that cannot be parsed answers 400. Non-SQL drivers are not checked.
+
 For HTTP calls the JSON body and the query string are merged, and **query-string
 parameters win** over body keys with the same name:
 

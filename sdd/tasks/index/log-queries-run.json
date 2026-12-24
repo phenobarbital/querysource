@@ -1,0 +1,120 @@
+{
+  "feature": "log-queries-run",
+  "feature_id": "FEAT-186",
+  "spec": "sdd/specs/log-queries-run.spec.md",
+  "type": "feature",
+  "base_branch": "dev",
+  "created_at": "2026-12-24T02:32:30+00:00",
+  "completed_at": "2026-12-24T03:10:46+00:00",
+  "parallel_semantics": "exclusive",
+  "validation_contract": "required",
+  "test_contract": {
+    "schema": 2,
+    "runners": [
+      {
+        "kind": "pytest",
+        "targets": [
+          "tests/test_queries_readonly.py",
+          "tests/test_query_log.py",
+          "tests/test_threadquery_executor.py",
+          "tests/handlers/test_queryservice_driver_rawquery_pbac.py",
+          "tests/handlers/test_queryexecutor_readonly.py",
+          "tests/handlers/test_queryexecutor_pbac_smoke.py",
+          "tests/integration/test_pbac_enforcement.py",
+          "tests/test_exception_codes.py",
+          "tests/test_dialect_doc_examples.py"
+        ],
+        "settings": {
+          "markers": ""
+        },
+        "tiers": [
+          "task",
+          "merge",
+          "feature"
+        ]
+      }
+    ],
+    "digest": "sha256:7019ebbc03a2e94f1b4a74cd71175689a8148ba222875cce67ff69ddaf1f243f"
+  },
+  "tasks": [
+    {
+      "id": "TASK-969",
+      "slug": "raw-query-log",
+      "title": "Raw query log helper and its test/queries and multi-query call sites",
+      "feature_id": "FEAT-186",
+      "feature": "log-queries-run",
+      "spec": "sdd/specs/log-queries-run.spec.md",
+      "status": "done",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [],
+      "parallel": true,
+      "parallelism_notes": "Independent: adds log_raw_query in a new module and calls it from service.py and sources/query.py, which no other task touches",
+      "assigned_to": null,
+      "started_at": "2026-12-24T02:36:17+00:00",
+      "completed_at": "2026-12-24T02:55:08+00:00",
+      "file": "sdd/tasks/completed/TASK-969-raw-query-log.md",
+      "verification": "verified"
+    },
+    {
+      "id": "TASK-970",
+      "slug": "readonly-guard",
+      "title": "Read-only SQL guard with sqlglot",
+      "feature_id": "FEAT-186",
+      "feature": "log-queries-run",
+      "spec": "sdd/specs/log-queries-run.spec.md",
+      "status": "done",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [],
+      "parallel": true,
+      "parallelism_notes": "Independent: adds ensure_read_only and QueryNotAllowed on top of existing querysource/semantic/dialects.py; sqlglot is already in the environment",
+      "assigned_to": null,
+      "started_at": "2026-12-24T02:36:17+00:00",
+      "completed_at": "2026-12-24T03:02:47+00:00",
+      "file": "sdd/tasks/completed/TASK-970-readonly-guard.md",
+      "verification": "verified"
+    },
+    {
+      "id": "TASK-971",
+      "slug": "executor-guard-and-log",
+      "title": "Guard and log queries/run in Executor.query",
+      "feature_id": "FEAT-186",
+      "feature": "log-queries-run",
+      "spec": "sdd/specs/log-queries-run.spec.md",
+      "status": "done",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [
+        "TASK-969",
+        "TASK-970"
+      ],
+      "parallel": true,
+      "parallelism_notes": "needs log_raw_query from TASK-969 (querysource/queries/query_log.py) and ensure_read_only from TASK-970 (querysource/queries/readonly.py)",
+      "assigned_to": null,
+      "started_at": "2026-12-24T02:36:17+00:00",
+      "completed_at": "2026-12-24T03:10:46+00:00",
+      "file": "sdd/tasks/completed/TASK-971-executor-guard-and-log.md",
+      "verification": "verified"
+    },
+    {
+      "id": "TASK-972",
+      "slug": "sqlglot-core-and-docs",
+      "title": "Make sqlglot a core dependency and document the change",
+      "feature_id": "FEAT-186",
+      "feature": "log-queries-run",
+      "spec": "sdd/specs/log-queries-run.spec.md",
+      "status": "done",
+      "priority": "medium",
+      "effort": "S",
+      "depends_on": [],
+      "parallel": false,
+      "parallelism_notes": "Exclusive: edits pyproject.toml and regenerates uv.lock, which every worktree shares",
+      "assigned_to": null,
+      "started_at": "2026-12-24T02:36:17+00:00",
+      "completed_at": "2026-12-24T02:43:18+00:00",
+      "file": "sdd/tasks/completed/TASK-972-sqlglot-core-and-docs.md",
+      "verification": "verified"
+    }
+  ]
+}

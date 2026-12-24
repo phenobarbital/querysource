@@ -83,7 +83,8 @@ class semanticProvider(BaseProvider):
 
         self._datasource_name = "default"
         driver = manager.default_driver_name
-        self._connection = manager.default_connection(driver=driver, dsn=manager.default_dsn)
+        if self._connection is None:
+            self._connection = manager.default_connection(driver=driver, dsn=manager.default_dsn)
         self._driver = driver
         return self._datasource_name, driver
 

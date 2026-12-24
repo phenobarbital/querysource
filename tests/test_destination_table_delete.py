@@ -4,6 +4,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pandas as pd
 import pytest
 
+from querysource import db_roles
+from querysource.db_roles import DBRole, role_dsn
 from querysource.exceptions import DataNotFound, OutputError
 from querysource.queries.multi.destinations import table_delete as td
 from querysource.queries.multi.destinations.table_delete import TableDeleteDestination
@@ -99,7 +101,7 @@ async def test_delete_sql_shape(keys_df, fake_raw, patched_db):
     dest = TableDeleteDestination(data=keys_df, **CFG)
     result = await dest.run()
     assert result is keys_df
-    patched_db.assert_called_once_with("pg", dsn=td.default_dsn)
+    patched_db.assert_called_once_with("pg", dsn=role_dsn(DBRole.MULTI_WRITE))
     create_sql = fake_raw.execute.await_args_list[0].args[0]
     delete_sql = fake_raw.execute.await_args_list[1].args[0]
     assert "ON COMMIT DROP" in create_sql
@@ -115,6 +117,16 @@ async def test_delete_sql_shape(keys_df, fake_raw, patched_db):
         assert "A1" not in sql and "2026" not in sql
 
 
+async def test_delete_uses_write_role(keys_df, fake_raw, patched_db, monkeypatch):
+    """Connect TableDelete with the explicitly configured write user."""
+    credentials = db_roles.build_credentials(DBRole.MULTI_WRITE, "role_user", "p@ss/word")
+    monkeypatch.setitem(db_roles._CREDENTIALS, DBRole.MULTI_WRITE, credentials)
+
+    await TableDeleteDestination(data=keys_df, **CFG).run()
+
+    patched_db.assert_called_once_with("pg", dsn=credentials.dsn)
+
+
 async def test_delete_error_wrapped(keys_df, fake_raw, patched_db):
     boom = RuntimeError("boom")
     fake_raw.copy_records_to_table.side_effect = boom
@@ -124,3 +136,19 @@ async def test_delete_error_wrapped(keys_df, fake_raw, patched_db):
     assert exc.value.__cause__ is boom
     exit_args = fake_raw.transaction.return_value.__aexit__.await_args.args
     assert exit_args[0] is RuntimeError
+
+
+@pytest.mark.parametrize("target", [
+    {"table": "datasources"},
+    {"table": "DataSources"},
+    {"schema": "Public", "table": "DATASOURCES"},
+    {"schema": '"public"', "table": '"datasources"'},
+])
+def test_init_rejects_protected_table(keys_df, target):
+    with pytest.raises(OutputError, match="protected table") as exc:
+        TableDeleteDestination(data=keys_df, pk=["name"], **target)
+    assert exc.value.category == "data"
+
+
+def test_init_allows_same_name_in_other_schema(keys_df):
+    TableDeleteDestination(data=keys_df, schema="troc", table="datasources", pk=["name"])

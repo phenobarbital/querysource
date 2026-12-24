@@ -6,7 +6,9 @@ import asyncpg
 import pytest
 
 import querysource.interfaces.guarded_sql as guarded_sql
+from querysource import db_roles
 from querysource.conf import default_dsn
+from querysource.db_roles import DBRole
 from querysource.interfaces.guarded_sql import GuardedSQLError, execute_guarded, guard_statements
 
 needs_rust = pytest.mark.skipif(not guarded_sql.HAS_RUST, reason="Rust extension not installed")
@@ -57,6 +59,15 @@ def test_guard_statements_blocked() -> None:
     assert exc.value.category == "data"
 
 
+@needs_rust
+def test_guard_statements_protected() -> None:
+    """FEAT-185: scripts that write to public.datasources never reach the database."""
+    with pytest.raises(GuardedSQLError) as exc:
+        guard_statements(["DELETE FROM t", "INSERT INTO public.datasources (name) VALUES ('x')"])
+    assert exc.value.category == "data"
+    assert "script 2" in str(exc.value)
+
+
 def test_guard_statements_no_rust_fails_closed(monkeypatch) -> None:
     monkeypatch.setattr(guarded_sql, "HAS_RUST", False)
     with pytest.raises(GuardedSQLError) as exc:
@@ -64,10 +75,22 @@ def test_guard_statements_no_rust_fails_closed(monkeypatch) -> None:
     assert exc.value.category == "infra"
 
 
-async def test_execute_guarded_uses_default_dsn(fake_db) -> None:
+async def test_execute_guarded_uses_default_dsn(fake_db, monkeypatch) -> None:
     factory, _raw, _log = fake_db
+    monkeypatch.setitem(db_roles._CREDENTIALS, DBRole.MULTI_WRITE, None)
     await execute_guarded(["DELETE FROM t"])
     factory.assert_called_once_with("pg", dsn=default_dsn)
+
+
+async def test_execute_guarded_uses_write_role(fake_db, monkeypatch) -> None:
+    """Use the explicitly configured MultiQuery write user."""
+    factory, _raw, _log = fake_db
+    credentials = db_roles.build_credentials(DBRole.MULTI_WRITE, "role_user", "p@ss/word")
+    monkeypatch.setitem(db_roles._CREDENTIALS, DBRole.MULTI_WRITE, credentials)
+
+    await execute_guarded(["DELETE FROM t"])
+
+    factory.assert_called_once_with("pg", dsn=credentials.dsn)
 
 
 @needs_rust

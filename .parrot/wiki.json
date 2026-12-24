@@ -1,6 +1,7 @@
 {
   "wiki_name": "querysource",
   "storage_dir": ".parrot/wiki",
+  "glossary_source": "wiki/glossary",
   "backend": "sqlite",
   "include_suffixes": [],
   "exclude_dirs": [
@@ -23,7 +24,19 @@
   "arango_credentials_env": "ARANGODB",
   "arango_text_analyzer": "text_en",
   "vault_dir": null,
-  "namespaces": {},
+  "namespaces": {
+    "querysource": {
+      "path": ".",
+      "store": null,
+      "backend": "sqlite",
+      "database": null,
+      "credentials_env": "ARANGODB",
+      "vault": null,
+      "description": "",
+      "weight": 1.0,
+      "overlay_prefixes": []
+    }
+  },
   "obsidian_sync": null,
   "symbol_depth": 2,
   "structural_backend": true,
@@ -81,6 +94,38 @@
     "stale_ticket_days": 10,
     "stale_decision_days": 14,
     "llm_env": "WIKI_LIGHTWEIGHT_MODEL"
+  },
+  "experience": {
+    "enabled": true,
+    "confirm_sessions": 2,
+    "quarantine_refutations": 2,
+    "graduate_hits": 5,
+    "graduate_sessions": 3,
+    "brief_max_entries": 5,
+    "brief_token_budget": 400,
+    "inject_min_score": 0.35,
+    "advice_cooldown_seconds": 600,
+    "max_triggers_bytes": 262144,
+    "max_transcript_tail_bytes": 262144,
+    "max_session_pending": 32,
+    "pairing_excluded_executables": [
+      "pytest",
+      "ruff",
+      "mypy",
+      "black",
+      "pylint",
+      "vitest",
+      "cargo",
+      "grep",
+      "rg",
+      "ls",
+      "cat",
+      "find",
+      "test",
+      "head",
+      "tail",
+      "wc"
+    ]
   },
   "sqlite_busy_timeout": 15.0,
   "sqlite_performance_pragmas": false,

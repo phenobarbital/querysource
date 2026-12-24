@@ -1,4 +1,4 @@
-"""Guarded SQL execution on PostgreSQL with the full-access ``DB*`` credentials (FEAT-156).
+"""Guarded SQL execution on PostgreSQL with the MultiQuery write user, ``DB*`` by default (FEAT-156, FEAT-187).
 
 Shared by the MultiQuery ``ExecuteSQL`` destination and the FEAT-157 hooks. It must never
 import from ``querysource.queries.multi``.
@@ -11,8 +11,9 @@ from typing import Callable, List, Optional, Union
 
 from asyncdb import AsyncDB
 
-from querysource.conf import default_dsn
+from querysource.db_roles import DBRole, role_dsn
 from querysource.exceptions import QueryException
+from querysource.interfaces.protected_tables import ProtectedTableError, ensure_sql_writable
 from querysource.qs_parsers import HAS_RUST
 
 try:
@@ -45,7 +46,8 @@ def guard_statements(sql: Union[str, List[str]]) -> List[str]:
 
     Raises:
         GuardedSQLError: empty input or non-str items (``data``); ``HAS_RUST`` False (``infra``);
-            a blocked or unparsable statement (``data``, the guard's message).
+            a blocked or unparsable statement (``data``, the guard's message);
+            a write to a protected table (``data``).
     """
     scripts = [sql] if isinstance(sql, str) else sql
     if not isinstance(scripts, list) or not scripts:
@@ -60,8 +62,9 @@ def guard_statements(sql: Union[str, List[str]]) -> List[str]:
     statements: List[str] = []
     for index, script in enumerate(scripts, start=1):
         try:
+            ensure_sql_writable(script, source="guarded_sql")
             statements.extend(sql_guard(script))
-        except ValueError as err:
+        except (ProtectedTableError, ValueError) as err:
             raise GuardedSQLError(f"script {index}: {err}", category="data") from err
     if not statements:
         raise GuardedSQLError("sql contains no executable statements", category="data")
@@ -69,7 +72,7 @@ def guard_statements(sql: Union[str, List[str]]) -> List[str]:
 
 
 async def execute_guarded(statements: List[str], *, timeout: float = 3600.0) -> List[str]:
-    """Execute ``statements`` in ONE transaction on ``default_dsn`` and return their status tags.
+    """Execute ``statements`` in ONE transaction as the MultiQuery write user and return their status tags.
 
     Args:
         statements: Output of :func:`guard_statements`.
@@ -92,7 +95,7 @@ async def execute_guarded(statements: List[str], *, timeout: float = 3600.0) -> 
     results: List[str] = []
     current = 0
     try:
-        db = AsyncDB("pg", dsn=default_dsn)
+        db = AsyncDB("pg", dsn=role_dsn(DBRole.MULTI_WRITE))
         async with await db.connection() as conn:
             raw = conn.engine()
             async with raw.transaction():
