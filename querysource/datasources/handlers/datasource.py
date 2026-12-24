@@ -19,7 +19,7 @@ from navigator_auth.decorators import (
     is_authenticated,
     user_session
 )
-from ...conf import default_dsn
+from ...db_roles import DBRole, role_dsn
 from ...utils.functions import anonymize
 from ...utils.parseqs import ParseDict
 from ...exceptions import ParserError
@@ -245,7 +245,7 @@ class DatasourceView(BaseView):
         return DataSource
 
     def get_connection(self):
-        return AsyncDB('pg', dsn=default_dsn)
+        return AsyncDB('pg', dsn=role_dsn(DBRole.DATASOURCES))
 
     def default_sources(self) -> list:
         drivers = []
