@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-185 — Protect public.datasources and its credentials
 **Spec**: `sdd/specs/fix-permissions-datasource.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: none
@@ -310,10 +310,8 @@ def test_sql_allows(sql):
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+**Completed by**: sdd-worker (orchestrator), execution 59267ca2-adac-4487-9498-43d21ea85b65
+**Date**: 2026-12-24
+**Notes**: Seat: sonnet · Backend: native · Model: sonnet · Attempts: 1 · Duration: 252.3s · Tokens: 57231. No review corrections. Merge-tier validation green.
 
-**Completed by**:
-**Date**:
-**Notes**:
-
-**Deviations from spec**: none | describe if any
+**Deviations from spec**: none
