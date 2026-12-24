@@ -1,7 +1,9 @@
 from typing import Optional
-from rethinkdb.errors import RqlRuntimeError, RqlDriverError
-from ..exceptions import QueryError, QueryException
+
+from rethinkdb.errors import RqlRuntimeError
+
 from ..datasources.introspection import get_introspector
+from ..exceptions import QueryError, QueryException
 from .base import BaseQuery
 from .query_log import log_raw_query
 from .readonly import ensure_read_only
