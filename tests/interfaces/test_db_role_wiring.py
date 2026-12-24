@@ -189,8 +189,8 @@ async def test_multi_read_role_and_semantic_connection(monkeypatch):
     """MultiQuery reads and semantic providers share the configured read connection."""
     from types import SimpleNamespace
 
-    from querysource.queries.obj import QueryObject
     from querysource.providers.semantic import semanticProvider
+    from querysource.queries.obj import QueryObject
 
     module = importlib.import_module("querysource.interfaces.connections")
     db, _ = fake_db()
@@ -226,7 +226,7 @@ async def test_role_scope(monkeypatch):
     """Admin, named datasource, explicit DSN, and QS semantic connections keep their scope."""
     from types import SimpleNamespace
 
-    from querysource.interfaces.connections import Connection, DATASOURCES
+    from querysource.interfaces.connections import DATASOURCES, Connection
     from querysource.queries.qs import QS
 
     configure(monkeypatch, DBRole.EXECUTOR)
@@ -242,7 +242,7 @@ async def test_role_scope(monkeypatch):
     await connection.default_driver("pg_admin")
     assert admin_module.AsyncDB.call_args.kwargs["dsn"] != configured.dsn
 
-    datasource = SimpleNamespace(driver_type="asyncdb", driver="pg", dsn="postgres://named", params=lambda: {})
+    datasource = SimpleNamespace(driver_type="asyncdb", driver="pg", dsn="postgres://named", params=dict)
     monkeypatch.setitem(DATASOURCES, "named", datasource)
     named_connection, _ = await connection.datasource("named")
     assert named_connection is datasource

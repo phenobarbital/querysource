@@ -1,8 +1,10 @@
 from typing import Optional
-from rethinkdb.errors import RqlRuntimeError, RqlDriverError
+
+from rethinkdb.errors import RqlRuntimeError
+
+from ..datasources.introspection import get_introspector
 from ..db_roles import DBRole
 from ..exceptions import QueryError, QueryException
-from ..datasources.introspection import get_introspector
 from .base import BaseQuery
 
 
