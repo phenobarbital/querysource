@@ -1,6 +1,30 @@
 Unreleased
 ==========
 
+Datasource writes are restricted and credentials are hidden (FEAT-185)
+----------------------------------------------------------------------
+
+- ``PUT``, ``POST`` and ``DELETE`` datasource requests require the
+  ``superuser``, ``admin`` or ``dba`` group. Missing user sessions receive
+  ``401`` and other groups receive ``403``; both cases emit a ``WARNING``.
+  Clients authorized only by IP, host or User-Agent must use a user session.
+- Writes to ``public.datasources`` are rejected on destinations, guarded SQL,
+  hooks, raw queries, stored slugs and variables, regardless of PBAC state.
+  Existing pipelines or slugs that maintain this table must move to the API;
+  search stored definitions for ``datasources`` to find affected slugs.
+- Deployments with a custom policy directory must add the shipped
+  ``dba_datasource_management`` policy so DBA users can pass PBAC checks:
+  ``datasource:read`` and ``datasource:list`` on ``datasource:*``, priority 50,
+  without ``enforcing``.
+- Recommended database backstop for the read-only role:
+  ``REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.datasources FROM <PG_USER>;``.
+  The SQL check cannot see writes hidden inside existing functions or views.
+- Datasource responses and credential-check errors redact passwords, tokens and
+  DSN secrets. When posting an unchanged record, omit credentials that were
+  redacted by a previous GET; otherwise the redacted placeholder may be stored.
+- Clients without a user session are no longer accepted for datasource writes,
+  even when they were previously authorized by network metadata.
+
 5.3.0 (2026-12-03)
 ==================
 

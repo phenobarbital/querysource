@@ -142,3 +142,18 @@ def test_defaults_admin_policy_grants_management_actions():
     assert pol is not None
     actions = set(pol.get("actions", []))
     assert {"slug:view", "slug:manage", "driver:query"} <= actions
+
+
+def test_dba_policy():
+    """FEAT-185: dba may read and list datasources, and nothing else."""
+    import yaml
+
+    with open(POLICY_DIR / "defaults.yaml") as f:
+        data = yaml.safe_load(f)
+    pol = next(p for p in data["policies"] if p["name"] == "dba_datasource_management")
+    assert pol["effect"] == "allow"
+    assert pol["resources"] == ["datasource:*"]
+    assert set(pol["actions"]) == {"datasource:read", "datasource:list"}
+    assert pol["subjects"] == {"groups": ["dba"]}
+    assert pol["priority"] == 50
+    assert not pol.get("enforcing")
