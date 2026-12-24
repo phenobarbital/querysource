@@ -101,7 +101,7 @@
       "feature_id": "FEAT-186",
       "feature": "log-queries-run",
       "spec": "sdd/specs/log-queries-run.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "medium",
       "effort": "S",
       "depends_on": [],
@@ -109,8 +109,9 @@
       "parallelism_notes": "Exclusive: edits pyproject.toml and regenerates uv.lock, which every worktree shares",
       "assigned_to": null,
       "started_at": "2026-12-24T02:36:17+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-972-sqlglot-core-and-docs.md"
+      "completed_at": "2026-12-24T02:43:18+00:00",
+      "file": "sdd/tasks/completed/TASK-972-sqlglot-core-and-docs.md",
+      "verification": "verified"
     }
   ]
 }

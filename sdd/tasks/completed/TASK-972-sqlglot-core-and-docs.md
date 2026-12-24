@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-186 — Read-only guard for queries/run and debug log for raw queries
 **Spec**: `sdd/specs/log-queries-run.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: medium
 **Estimated effort**: S (< 2h)
 **Depends-on**: none
@@ -168,10 +168,11 @@ No new tests. `tests/test_dialect_doc_examples.py` checks the examples of the ed
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+**Completed by**: sdd-coder seat gpt-5.6-terra (codex), reviewed by sdd-worker
+**Date**: 2026-12-24
+**Notes**: Seat: gpt-5.6-terra · Backend: codex · Model: gpt-5.6-terra · Attempts: 1 · Duration: 132s · Tokens: n/a.
+Review `coder-review:608de86f3afe6f8717ff6a2a`, no corrections. Merge-tier validation: 51 passed.
+`uv lock --check` could not run offline (cython not cached); the `uv.lock` diff changes only the `querysource` entry.
+Closed with `parrot sdd task close`: `task finalize` cannot write its journal in the read-only primary checkout.
 
-**Completed by**:
-**Date**:
-**Notes**:
-
-**Deviations from spec**: none | describe if any
+**Deviations from spec**: none
