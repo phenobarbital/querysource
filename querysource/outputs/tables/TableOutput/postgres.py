@@ -32,6 +32,7 @@ from ....conf import (
     sqlalchemy_url,
     async_default_dsn
 )
+from ....db_roles import DBRole, role_credentials
 from ....exceptions import OutputError
 from .abstract import AbstractOutput
 from ....conf import TIMEZONE
@@ -302,7 +303,11 @@ class PgOutput(AbstractOutput):
         returning_all : bool, default False
             Whether to return all columns after insert/update operations (RETURNING *)
         """
-        dsn = async_default_dsn if use_async else sqlalchemy_url
+        credentials = role_credentials(DBRole.MULTI_WRITE)
+        if credentials is not None:
+            dsn = credentials.async_sqlalchemy_url if use_async else credentials.sqlalchemy_url
+        else:
+            dsn = async_default_dsn if use_async else sqlalchemy_url
         self._dsn = dsn
         self.use_cache: bool = kwargs.get('use_cache', False)
         self.force_refresh: bool = kwargs.get('force_refresh', False)
