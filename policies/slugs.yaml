@@ -3,8 +3,35 @@ version: "1.0"
 defaults:
   effect: deny
 
-# Add allow policies for non-admin groups here.
-policies: []
+# Gestión de queries (/api/v1/management/queries*): cerrada por defecto y abierta
+# sólo a qs-team. El deny (10) tapa la baseline (1); el allow (30) tapa el deny.
+# admin/superuser pasan siempre por defaults.yaml (100). slug:execute no se toca.
+policies:
+  - name: deny_management_by_default
+    effect: deny
+    description: "Viewing and managing query definitions is denied by default."
+    resources:
+      - "slug:*"
+    actions:
+      - "slug:view"
+      - "slug:manage"
+    subjects:
+      groups:
+        - "*"
+    priority: 10
+
+  - name: qs_team_management
+    effect: allow
+    description: "qs-team may view and manage all query definitions."
+    resources:
+      - "slug:*"
+    actions:
+      - "slug:view"
+      - "slug:manage"
+    subjects:
+      groups:
+        - qs-team
+    priority: 30
 
 # ─── Example (uncomment and customise) ──────────────────────────────────────
 # policies:
