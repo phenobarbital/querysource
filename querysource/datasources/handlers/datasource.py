@@ -1,32 +1,26 @@
 import inspect
 import logging
 import re
-from functools import partial
 import uuid
+from functools import partial
 from importlib import import_module
+
 from aiohttp import web
-from datamodel.exceptions import ValidationError
 from asyncdb import AsyncDB
-from asyncdb.exceptions import (
-    ProviderError,
-    DriverError,
-    NoDataFound,
-    StatementError
-)
+from asyncdb.exceptions import DriverError, NoDataFound, ProviderError, StatementError
+from datamodel.exceptions import ValidationError
 from navigator.views import BaseView
+from navigator_auth.decorators import user_session
 from navigator_session import get_session
-from navigator_auth.decorators import (
-    is_authenticated,
-    user_session
-)
+
+from ...auth import ResourceType
 from ...db_roles import DBRole, role_dsn
+from ...exceptions import ParserError
+from ...interfaces.connections import DATASOURCES
 from ...utils.functions import anonymize
 from ...utils.parseqs import ParseDict
-from ...exceptions import ParserError
-from ..models import DataSource
 from ..drivers import SUPPORTED
-from ...interfaces.connections import DATASOURCES
-from ...auth import ResourceType
+from ..models import DataSource
 
 # Module-level fallback logger for paths that may run before BaseView's
 # ``_logger`` attribute is initialised (e.g. during unit tests that construct
