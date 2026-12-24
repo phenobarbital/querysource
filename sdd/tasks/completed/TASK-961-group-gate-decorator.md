@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-185 — Protect public.datasources and its credentials
 **Spec**: `sdd/specs/fix-permissions-datasource.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: none
@@ -264,10 +264,8 @@ def call(monkeypatch):
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+**Completed by**: sdd-worker (orchestrator), execution 59267ca2-adac-4487-9498-43d21ea85b65
+**Date**: 2026-12-24
+**Notes**: Seat: gpt-5.6-terra · Backend: codex · Model: gpt-5.6-terra · Attempts: 1 · Duration: 246.8s · Tokens: n/a. Review fix 653946da: userinfo was ignored for the real SessionData (a MutableMapping, not a dict); feedback coder-feedback:be7e78023f662628ff29c9d5; regression test added. Merge-tier validation green. `task finalize` was unavailable (durable root read-only), so this note is hand-written.
 
-**Completed by**:
-**Date**:
-**Notes**:
-
-**Deviations from spec**: none | describe if any
+**Deviations from spec**: none
