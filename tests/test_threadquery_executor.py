@@ -95,8 +95,8 @@ class TestThreadQueryRawQueryLog:
         [None, RemoteConfig(host="h", port=1)],
         ids=["local", "remote"],
     )
-    async def test_thread_query_logs_inline(self, caplog, remote_config):
-        """An inline child logs one line and hands the executor the same, unchanged dict."""
+    async def test_thread_query_keeps_inline_private(self, caplog, remote_config):
+        """An inline child passes the original dict to the executor without logging it."""
         queue = asyncio.Queue()
         request = MagicMock()
         query = {"query": "SELECT 1", "driver": "pg", "datasource": "main", "store_id": "s3cret"}
@@ -108,9 +108,7 @@ class TestThreadQueryRawQueryLog:
             await tq.fetch()
 
         messages = [r.getMessage() for r in caplog.records if r.name == _SOURCES_LOGGER]
-        assert messages == [
-            "multiquery:inline driver=pg datasource=main parameters=['store_id'] query='SELECT 1'"
-        ]
+        assert messages == []
         tq._executor.execute.assert_awaited_once_with(
             "inline", query, queue, request, store=None, definition=None
         )

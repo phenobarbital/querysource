@@ -4,7 +4,7 @@
 # file: mongo.pyx
 """MongoDB/DocumentDB Parser for QuerySource."""
 import re
-from datamodel.parsers.json import json_encoder, json_decoder
+from datamodel.parsers.json import json_decoder
 from querysource.exceptions import EmptySentence
 from ..types.validators import Entity, field_components
 from .abstract cimport AbstractParser
@@ -318,9 +318,6 @@ cdef class MongoParser(AbstractParser):
                 "Missing 'collection' in MongoDB query"
             )
 
-        self.logger.debug(
-            f"MongoDB Query :: {json_encoder(query)}"
-        )
 
         if not self.query_object or not self.query_object['collection_name']:
             raise EmptySentence(

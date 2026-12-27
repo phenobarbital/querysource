@@ -54,6 +54,7 @@ from .conf import (
 from .connections import QueryConnection
 from .interfaces.connections import PROVIDERS
 from .parsers import QS_FILTERS, QS_VARIABLES
+from .queries.query_log import query_middleware
 
 if TYPE_CHECKING:
     from .repositories import DefinitionRepository
@@ -205,13 +206,13 @@ class QuerySource(metaclass=Singleton):
         routes.append(r)
 
         ### Query Executor:
-        ds = QueryExecutor()  # Support for Driver management.
-        r = self.app.router.add_post('/api/v1/queries/test', ds.dry_run)
+        executor = QueryExecutor()
+        r = self.app.router.add_post('/api/v1/queries/test', executor.dry_run)
         routes.append(r)
-        r = self.app.router.add_post('/api/v1/queries/run', ds.query)
+        r = self.app.router.add_post('/api/v1/queries/run', executor.query)
         routes.append(r)
         # Driver-agnostic schema introspection (tables + lazy columns):
-        r = self.app.router.add_post('/api/v1/queries/schema', ds.schema)
+        r = self.app.router.add_post('/api/v1/queries/schema', executor.schema)
         routes.append(r)
 
         ### Describe API (FEAT-148): read-only slug discovery.
@@ -403,6 +404,9 @@ class QuerySource(metaclass=Singleton):
         # "reserve management tenant routing... against raw routes").
         from .handlers import TenantQueryHandler
         th = TenantQueryHandler()
+        # Reserve the literal service route before the generic tenant dispatcher.
+        routes.append(self.app.router.add_get("/api/v1/service/queries/{slug}", th.service_query, allow_head=False))
+        routes.append(self.app.router.add_post("/api/v1/service/queries/{slug}", th.service_query))
         r = self.app.router.add_get("/api/v1/{tenant}/queries/", th.list)
         routes.append(r)
         r = self.app.router.add_post("/api/v1/{tenant}/queries/", th.query)
@@ -450,6 +454,19 @@ class QuerySource(metaclass=Singleton):
             "/api/v1/queries/{tenant}/{slug}/test", th.test_slug
         )
         routes.append(r)
+
+        self.app.middlewares.append(query_middleware({
+            th.service_query: "service",
+            th.query: "tenant",
+            th.test_slug: "test",
+            qs.query: "query",
+            qs.test_slug: "test",
+            qs.run_query: "raw",
+            qsurl.query: "qsurl",
+            executor.query: "executor",
+            executor.dry_run: "dry_run",
+            mq.query: "multi",
+        }))
 
         ### Startup Event for QuerySource:
         self.app.on_startup.append(

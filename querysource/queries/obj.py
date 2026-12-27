@@ -54,17 +54,11 @@ class QueryObject(BaseQuery):
         if "slug" in query:
             slug = query.pop('slug')
             self.slug = slug
-            self._logger.debug(
-                f'Initialize Slug: {slug!s}'
-            )
             self._query = slug
             self._type = 'slug'
             # defining conditions
             self._conditions = query or {}
         elif 'query' in query:
-            self._logger.debug(
-                ':: Initialize Query ::'
-            )
             self._query = query
             self._type = 'query'
 
@@ -92,9 +86,6 @@ class QueryObject(BaseQuery):
                 _pbac_session = None
 
         if self._type == 'slug':  # slug-based provider:
-            self._logger.debug(
-                f'Starting Slug-based Query: {self._query!s}'
-            )
             # Resolve tenant store and create QueryIdentity. Retrieved via
             # get_definition_repository() (TASK-720) so the registry used
             # is the one initialized on QuerySource's singleton (real
@@ -113,10 +104,6 @@ class QueryObject(BaseQuery):
             # Store definition identity and revision on the execution object
             self._definition_identity = loaded_def.identity
             self._definition_revision = loaded_def.revision
-            self._logger.debug(
-                f"Loaded definition: slug={self._query}, "
-                f"identity={loaded_def.identity}, revision={loaded_def.revision}"
-            )
             # Use detached runtime model for provider construction
             objquery = loaded_def.runtime
             ### getting the connection and the provider from Slug:
@@ -145,9 +132,6 @@ class QueryObject(BaseQuery):
             elif objquery.conditions:
                 conditions = {**objquery.conditions}
             # TODO: try to discovering the type of conditions
-            self._logger.debug(
-                f":: = SLUG {self._query}, provider: {provider!s}"
-            )
             try:
                 args = {
                     "slug": self._query,
@@ -212,12 +196,8 @@ class QueryObject(BaseQuery):
             if not self._qs:
                 await self.build_provider()
             ## refresh = self._qs.refresh() -> TODO: add refresh feature
-            self._logger.debug('= Query from PROVIDER =')
             async with self.semaphore:  # pylint: disable=E1701
                 try:
-                    self._logger.debug(
-                        f':: Query: {self._query}'
-                    )
                     result, error = await self._qs.query()
                     if error:
                         if isinstance(error, (DataNotFound, NoDataFound)):
@@ -246,9 +226,6 @@ class QueryObject(BaseQuery):
             ensure_sql_writable(self._qs.query, source="QueryObject")
             async with await self._qs.connection.connection() as conn:
                 try:
-                    self._logger.debug(
-                        f'Connected: {conn.is_connected()}'
-                    )
                     result, error = await conn.query(self._qs.query)
                     if error:
                         if isinstance(error, (DataNotFound, NoDataFound)):

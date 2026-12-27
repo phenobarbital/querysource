@@ -226,8 +226,8 @@ def _query_log_lines(caplog) -> list[str]:
 
 
 @pytest.mark.asyncio
-async def test_test_queries_logs_after_pbac(env, caplog):
-    """A denied call logs no query; a permitted one logs one line without condition values."""
+async def test_test_queries_keep_sql_private(env, caplog):
+    """Both permitted and denied calls keep SQL and condition values out of logs."""
     client, get_source = env
     body = {"query": "SELECT 1", "driver": "pg", "store_id": "s3cret"}
     with caplog.at_level(logging.DEBUG, logger=_HANDLER_LOGGER):
@@ -239,9 +239,8 @@ async def test_test_queries_logs_after_pbac(env, caplog):
         resp = await client.post("/api/v2/test/queries", json=body, headers=_h("sqler"))
         assert resp.status != 404
 
-    assert _query_log_lines(caplog) == [
-        "test/queries driver=pg datasource=None parameters=['store_id'] query='SELECT 1'"
-    ]
+    assert _query_log_lines(caplog) == []
+    assert "SELECT 1" not in caplog.text
     assert "s3cret" not in caplog.text
     get_source.assert_awaited_once()
 

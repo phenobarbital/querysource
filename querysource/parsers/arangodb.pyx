@@ -3,7 +3,7 @@
 #
 # file: arangodb.pyx
 """ArangoDB AQL Parser for QuerySource."""
-from datamodel.parsers.json import json_encoder, json_decoder
+from datamodel.parsers.json import json_decoder
 from querysource.exceptions import EmptySentence
 from .abstract cimport AbstractParser
 
@@ -355,7 +355,6 @@ cdef class ArangoDBParser(AbstractParser):
                     self._search_options if self._search_options else None,
                 )
                 self.query_parsed = aql_query
-                self.logger.debug(f"AQL Query :: {aql_query}")
                 return aql_query
             except Exception as e:
                 self.logger.warning(
@@ -369,7 +368,6 @@ cdef class ArangoDBParser(AbstractParser):
             offset or self._offset or 0,
         )
         self.query_parsed = aql_query
-        self.logger.debug(f"AQL Query :: {aql_query}")
         return aql_query
 
     cdef str _build_query_cy(

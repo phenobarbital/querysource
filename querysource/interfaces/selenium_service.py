@@ -1,20 +1,17 @@
 from abc import ABC
 from typing import Optional
 from collections.abc import Callable
+import asyncio
 import random
 import time
 # BeautifulSoup:
 from bs4 import BeautifulSoup
 from lxml import html, etree
-# Undetected Chrome Driver:
-import undetected_chromedriver as uc
 # WebDriver Support:
 from webdriver_manager.chrome import ChromeDriverManager
 from webdriver_manager.firefox import GeckoDriverManager
 from webdriver_manager.microsoft import EdgeChromiumDriverManager
 from webdriver_manager.core.driver_cache import DriverCacheManager
-# from selenium import webdriver
-from seleniumwire import webdriver
 # Selenium:
 from selenium import webdriver as selenium_driver
 # Selenium Proxy:
@@ -44,7 +41,6 @@ from selenium.common.exceptions import (
     NoSuchElementException,
     WebDriverException
 )
-from navconfig import BASE_DIR
 from navconfig.logging import logging
 from ..conf import (
     ### Oxylabs Proxy Support for Selenium
@@ -53,11 +49,7 @@ from ..conf import (
     OXYLABS_ENDPOINT,
     GOOGLE_SEARCH_ENGINE_ID
 )
-from ..exceptions import (
-    NotSupported,
-    TimeOutError,
-    ComponentError
-)
+from ..exceptions import ConfigError, DriverError
 from .http import ua, mobile_ua
 
 
@@ -82,6 +74,7 @@ class SeleniumService(ABC):
 
         Interface for making HTTP connections using Selenium.
     """
+    logger = logging.getLogger(__name__)
     chrome_options = [
         # "--headless=new",
         "--disable-gpu",
@@ -121,13 +114,14 @@ class SeleniumService(ABC):
         self._wait: WebDriverWait = None
         # Accept Cookies is a tuple with button for accepting cookies.
         self.accept_cookies: tuple = kwargs.get('accept_cookies', None)
-        self.use_wire: bool = kwargs.get('use_wire', False)
+        self.use_wire: bool = kwargs.pop('use_wire', False)
+        self.use_proxy: bool = kwargs.get('use_proxy', False)
         self.use_firefox: bool = kwargs.get('use_firefox', False)
         self.use_edge: bool = kwargs.get('use_edge', False)
         self.use_safari: bool = kwargs.get('use_safari', False)
         self.use_webkit: bool = kwargs.get('use_webkit', False)
         self.as_mobile: bool = kwargs.get('as_mobile', False)
-        self.use_undetected: bool = kwargs.get('use_undetected', False)
+        self.use_undetected: bool = kwargs.pop('use_undetected', False)
         self.headless: bool = kwargs.get('headless', True)
         self.enable_http2: bool = kwargs.get('enable_http2', True)
         self._browser_binary: str = kwargs.get('browser_binary', None)
@@ -192,7 +186,7 @@ class SeleniumService(ABC):
         elif el in ('tag', 'tag name', 'tagname', 'tag_name'):
             new_attr = (By.TAG_NAME, value)
         else:
-            raise NotSupported(
+            raise ConfigError(
                 f"Selenium: Attribute {el} is not supported."
             )
         return new_attr
@@ -209,7 +203,7 @@ class SeleniumService(ABC):
         # Check the Accept Cookies:
         if self.accept_cookies:
             if not isinstance(self.accept_cookies, tuple):
-                raise NotSupported(
+                raise ConfigError(
                     "Accept Cookies must be a Tuple with the Button to Accept Cookies."
                 )
             self.accept_cookies = self.check_by_attribute(self.accept_cookies)
@@ -263,7 +257,11 @@ class SeleniumService(ABC):
         proxy = None
         # Define first which webdriver to use:
         if self.use_wire is True:
-            # Use Wire protocol for Selenium
+            try:
+                from seleniumwire import webdriver
+            except ImportError as exc:
+                raise ConfigError("use_wire=True requires the optional selenium-wire package.") from exc
+
             self._webdriver = webdriver
             _options = {
                 "seleniumwire_options": {
@@ -274,6 +272,12 @@ class SeleniumService(ABC):
         else:
             self._webdriver = selenium_driver
             _options = {}
+        if self.use_undetected is True:
+            try:
+                import undetected_chromedriver as uc
+            except ImportError as exc:
+                raise ConfigError("use_undetected=True requires the optional undetected-chromedriver package.") from exc
+
         # Selenium Options:
         if self.use_firefox is True:
             self._options = FirefoxOptions()
@@ -456,7 +460,7 @@ class SeleniumService(ABC):
                     "mobileEmulation",
                     mobile_emulation_options
                 )
-                self._logger.debug(
+                self.logger.debug(
                     f"Running in mobile emulation mode as {self.mobile_device}"
                 )
             # Explicitly disable HTTP/2
@@ -514,7 +518,7 @@ class SeleniumService(ABC):
             self._driver.execute_script("window.scrollTo(0, 0);")
         except Exception as e:
             # Log but don't fail completely on scroll errors
-            self._logger.warning(f"Error during scroll operation: {e}")
+            self.logger.warning(f"Error during scroll operation: {e}")
 
     def save_screenshot(self, filename: str) -> None:
         """Saving and Screenshot of entire Page."""
@@ -651,37 +655,23 @@ class SeleniumService(ABC):
                             )
                         self._driver.execute_script("arguments[0].click();", accept_button)
                     except TimeoutException:
-                        self._logger.warning(
+                        self.logger.warning(
                             'Accept Cookies Button not found'
                         )
                 # Execute an scroll of the page:
                 self._execute_scroll()
                 return
-            except TimeoutException:
-                # The page never reached complete.
-                print("Page did not reach a complete readyState.")
-                print("Current Page Source:")
-                print('===========================')
-                print(self._driver.page_source)
-                print('===========================')
-                # Challenge Button:
-                # Try to detect the challenge element. For example, if the button has text "Pulsar y mantener pulsado"
-
-                wait = WebDriverWait(self._driver, 20)
-                base = wait.until(EC.presence_of_element_located((By.ID, "px-captcha")))
-                iframe = base.find_element(By.TAG_NAME, "iframe")
-                print('IFRAME > ', iframe)
-                self._driver.switch_to.frame(iframe)
-                challenge_button = self._driver.find_element(
-                    By.XPATH, "//p[contains(text(), 'Pulsar y mantener pulsado')]"
-                )
-                print('BUTTON HERE > ', challenge_button)
-
+            except TimeoutException as exc:
                 try:
+                    wait = WebDriverWait(self._driver, 20)
+                    base = wait.until(EC.presence_of_element_located((By.ID, "px-captcha")))
+                    iframe = base.find_element(By.TAG_NAME, "iframe")
+                    self._driver.switch_to.frame(iframe)
                     challenge_button = WebDriverWait(self._driver, 5).until(
-                        EC.presence_of_element_located(challenge_button)
+                        EC.presence_of_element_located(
+                            (By.XPATH, "//p[contains(text(), 'Pulsar y mantener pulsado')]")
+                        )
                     )
-                    print('BUTTON HERE > ', challenge_button)
                     # If we found the button, simulate the click and hold action
                     actions = ActionChains(self._driver)
                     # Hold the button for, say, 5 seconds
@@ -694,21 +684,21 @@ class SeleniumService(ABC):
                     # Execute an scroll of the page:
                     self._execute_scroll()
                     return
-                except TimeoutException:
+                except (TimeoutException, NoSuchElementException):
                     # If the challenge button isn't present, continue as normal
                     pass
                 attempt += 1
                 if attempt < retries:
-                    self._logger.warning(
+                    self.logger.warning(
                         f"TimeoutException occurred. Retrying ({attempt}/{retries}) in {backoff_delay}s..."
                     )
-                    time.sleep(backoff_delay)
+                    await asyncio.sleep(backoff_delay)
                 else:
-                    raise TimeOutError(f"Timeout Error on URL {self.url} after {retries} attempts")
+                    raise TimeoutError(f"Timeout Error on URL {url} after {retries} attempts") from exc
+            except ConfigError:
+                raise
             except Exception as exc:
-                raise ComponentError(
-                    f"Error running Scrapping Tool: {exc}"
-                )
+                raise DriverError(f"Error during page navigation: {exc}") from exc
 
     async def search_google_cse(self, query: str, max_results: int = 5):
         """

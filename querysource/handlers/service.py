@@ -24,7 +24,6 @@ from ..interfaces.protected_tables import ProtectedTableError, ensure_sql_writab
 
 # Output
 from ..outputs import DataOutput
-from ..queries.query_log import log_raw_query
 from ..tenant_errors import TenantError
 from ..tenants import QueryIdentity
 from ..types import graph_ouputs, mime_supported
@@ -104,14 +103,6 @@ class QueryService(AbstractHandler):
             resource_type=ResourceType.DRIVER,
             resource_name=driver,
             action="driver:use",
-        )
-        log_raw_query(
-            self.logger,
-            "test/queries",
-            query,
-            driver=driver,
-            datasource=conditions.get("datasource"),
-            parameters=conditions,
         )
         if query := await self.get_source(
                 request,
@@ -327,9 +318,6 @@ class QueryService(AbstractHandler):
             options = {}
         # get conditions
         conditions = {**options, **params}
-        self.logger.debug(
-            f'Slug: {slug}, format: {queryformat}, conditions: {conditions}'
-        )
         try:
             # Owner-aware execution: TenantQueryHandler.query() stashes the
             # resolved tenant selector on request['qs_tenant'] before
@@ -476,9 +464,6 @@ class QueryService(AbstractHandler):
         if not options:
             options = {}
         conditions = {**options, **params}
-        self.logger.debug(
-            f'Slug: {slug}, format: json, conditions: {conditions}'
-        )
         try:
             # Owner-aware execution — see the same comment in query() above.
             tenant = request.get('qs_tenant')
@@ -610,7 +595,7 @@ class QueryService(AbstractHandler):
         except Exception as err:  # pylint: disable=W0703
             return self.NotFound(message="QS: Error with parameters.", exception=err)
         # get the format: returns a valid MIME-Type string to use in DataOutput
-        queryformat = self.format(request, params, _format)
+        self.format(request, params, _format)
         ## will be a downloadable resource
         try:
             del params['_download']
@@ -630,7 +615,6 @@ class QueryService(AbstractHandler):
             options = {}
         # get conditions
         conditions = {**options, **params}
-        self.logger.debug(f'Slug: {slug}, format: {queryformat}, conditions: {conditions}')
         try:
             # Owner-aware execution — see the same comment in query() above.
             tenant = request.get('qs_tenant')
@@ -765,7 +749,6 @@ class QueryService(AbstractHandler):
             queryformat = 'json'
         # get conditions
         conditions = {**options, **params}
-        self.logger.debug(f'Test Slug: {slug}, format: {queryformat}, conditions: {conditions}')
         try:
             # Owner-aware execution — see the same comment in query() above.
             tenant = request.get('qs_tenant')

@@ -74,12 +74,9 @@ class sqlserverProvider(BaseProvider):
                 self._query = self._definition.query_raw
         else:
             self._query = kwargs['query_raw']
-            print('RAW QUERY: ', self._query)
-            print(kwargs)
             if kwargs['raw_query']:
                 try:
                     self._query = self.get_raw_query(self._query)
-                    print(f"= SQL is:: {self._query}")
                 except Exception as err:
                     raise DriverError(
                         f'MS SQL Server in SQL: {err}'

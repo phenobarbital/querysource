@@ -61,9 +61,6 @@ cdef class RethinkParser(AbstractParser):
                 conditions = {**self._conditions}
             if self.filter:
                 conditions = {**conditions, **self.filter}
-            self.logger.debug(
-                f"RT CONDITIONS {conditions}"
-            )
 
         self._map = {}
         self._has_fields = []
@@ -86,13 +83,7 @@ cdef class RethinkParser(AbstractParser):
                 else:
                     self._process_fields_cy()
 
-                self.logger.debug(
-                    f"RT FIELDS {self.fields}"
-                )
                 self._has_fields = list(self.fields)
-                self.logger.debug(
-                    f"RT MAP IS {self._map}"
-                )
         except Exception as err:
             self.logger.exception(err, stack_info=True)
 
@@ -406,9 +397,6 @@ cdef class RethinkParser(AbstractParser):
         cdef object eq_table = None
         cdef object search
 
-        self.logger.debug(
-            f"RT FIELDS ARE {self.fields}"
-        )
         conn = connection.raw_connection
         if self.database:
             await connection.use(self.database)
@@ -447,12 +435,6 @@ cdef class RethinkParser(AbstractParser):
             elif self._limit:
                 search = search.limit(self._limit)
         except Exception as err:
-            self.logger.exception(err, stack_info=True)
-
-        try:
-            self.logger.debug('SEARCH IS: = ')
-            self.logger.debug(search)
-        except RuntimeError as err:
             self.logger.exception(err, stack_info=True)
 
         if run is not True:

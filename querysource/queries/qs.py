@@ -6,7 +6,6 @@ Get queries from databases and other data sources.
 QS uses "slugs" (named queries) to know which query need to be executed.
 """
 import asyncio
-import hashlib
 from typing import TYPE_CHECKING
 
 from aiohttp import web
@@ -152,18 +151,7 @@ class QS(BaseQuery):
         out = residual.apply(result, self._residual)
         if not len(out):
             raise DataNotFound("qsurl: empty result after residual filter")
-        self._logger.debug("qsurl residual applied: %s rows in", len(result))
         return out
-
-    @staticmethod
-    def _query_preview(query: object, max_chars: int = 220) -> str:
-        if not isinstance(query, str):
-            return str(query)
-        compact = " ".join(query.split())
-        digest = hashlib.sha1(compact.encode("utf-8")).hexdigest()[:10]
-        if len(compact) > max_chars:
-            compact = f"{compact[:max_chars]}..."
-        return f"len={len(query)} sha1={digest} sql={compact}"
 
     @property
     def timeout(self):
@@ -234,7 +222,6 @@ class QS(BaseQuery):
             )
 
         if self._type == 'slug':  # query-based provider:
-            self._logger.debug(f':: QS Slug: {self._query!s}')
             if self._principal is not None:
                 from ..auth._resource_types import ResourceType
                 from ..auth.enforcement import enforce_principal
@@ -251,7 +238,6 @@ class QS(BaseQuery):
             if preloaded is not None and preloaded.identity.slug == self._query:
                 # FEAT-151: the tenant dispatcher already read this definition.
                 loaded_def = preloaded
-                self._logger.debug(f"Using pre-loaded definition for slug={self._query}")
             else:
                 repo = await self.get_definition_repository()
                 try:
@@ -265,19 +251,15 @@ class QS(BaseQuery):
             # Store definition identity and revision on the execution object
             self._definition_identity = loaded_def.identity
             self._definition_revision = loaded_def.revision
-            self._logger.debug(
-                f"Loaded definition: slug={self._query}, "
-                f"identity={loaded_def.identity}, revision={loaded_def.revision}"
-            )
             # Use detached runtime model for provider construction
             objquery = loaded_def.runtime
             # FEAT-184: the session is only cached on the request when the PBAC
             # gate ran. Per-user filtering must not depend on that flag.
             if (
-                getattr(objquery, "user_filtering", False)
-                and self._request is not None
+                self._request is not None
                 and _user_principal is None
                 and _pbac_session is None
+                and getattr(objquery, "user_filtering", False)
             ):
                 from ..auth.request_gate import get_request_session
                 from ..semantic.governance import principal_from_session
@@ -289,9 +271,6 @@ class QS(BaseQuery):
             try:
                 self._conn, self._provider = await self.connection.get_provider(
                     objquery, session=_pbac_session, app=_pbac_app
-                )
-                self._logger.notice(
-                    f"Found Provider: {self._provider!s} with Connection: {self._conn!s} in {self._program}."
                 )
             except (QueryException, DriverError, ProviderError) as ex:
                 raise QueryException(
@@ -322,9 +301,6 @@ class QS(BaseQuery):
             ## if self._request is not None:
             ## user = await get_session(self._request, new=False)
             # TODO: try to discovering the type of conditions
-            self._logger.debug(
-                f":: = SLUG {self._query}, provider: {self._provider!s}"
-            )
             try:
                 args = {
                     "slug": self._query,
@@ -357,9 +333,6 @@ class QS(BaseQuery):
         elif self._type in ('query', 'raw'):
             # 'query' goes through the dialect parser; 'raw' is rendered by the
             # provider's validating substitution only (no parser).
-            self._logger.debug(
-                f':: {self._type.capitalize()}: {self._query_preview(self._query)} for {self._driver}'
-            )
             ### build manually objquery:
             objquery = AttrDict({"provider": self._driver})
             ### getting the connection and the provider from Slug:
@@ -376,7 +349,6 @@ class QS(BaseQuery):
             conditions = {}
             self.timeout = 3600
             conditions = {**self._conditions}
-            self._logger.debug(f":: = Query, provider: {self._provider!s}")
             try:
                 args = {
                     "slug": self._query,
@@ -405,9 +377,6 @@ class QS(BaseQuery):
                 ) from err
         elif self._type == 'driver':
             ### calling an HTTP, REST or other provider:
-            self._logger.debug(
-                f':: Driver: {self._driver!s}, ARGS: {self.kwargs!s}'
-            )
             try:
                 driver = ClassDict(
                     {"provider": self._driver['driver']}
@@ -495,6 +464,8 @@ class QS(BaseQuery):
         if not self._qs:
             await self.build_provider()
         refresh = self._qs.refresh()
+        if self._request is not None:
+            self._request["qs_cache_status"] = ("refresh" if refresh else "miss") if self.is_cached else "disabled"
         ## check the output format of the writer:
         if not output_format:
             if accepts := self._qs.accepts():
@@ -502,24 +473,20 @@ class QS(BaseQuery):
                 output_format = self.format_from_accepts(accepts)
         if output_format is not None:
             self.output_format(output_format)
-        self._logger.debug(f"= Output Format: {output_format}")
-        self._logger.debug(f"= Refresh status: {refresh}")
         if self.is_cached is True:
             # get the cache
-            self._logger.debug('= Query Cache is Enabled =')
             checksum = self._qs.checksum()
-            self._logger.debug(f"= Query Checksum is {checksum}")
             # Compose the cache key using definition identity and revision
             # (already set in build_provider for slug-based queries)
             cache_key = self.result_cache_key(checksum)
-            self._logger.debug(f"= Composed Cache Key: {cache_key}")
             try:
                 exists = bool(
                     await self.connection.in_cache(cache_key)
                 )
-                self._logger.debug(f"= Detected on Cache? {exists}")
             except (ProviderError, DriverError, RuntimeError) as err:
                 self._logger.error(f'Error over caching System: {err!s}')
+                if self._request is not None:
+                    self._request["qs_cache_status"] = "error"
                 self.is_cached = False
                 exists = False
                 result = []
@@ -542,9 +509,6 @@ class QS(BaseQuery):
                     f'Querysource: Error getting from Cache: {err!s}'
                 )
             if result:
-                self._logger.debug(
-                    f"Query {cache_key} was cached!"
-                )
                 try:
                     if is_parquet_payload(result):
                         result = deserialize_cache_payload(result)
@@ -562,25 +526,19 @@ class QS(BaseQuery):
                     )
                     # fall through to provider fetch below
                 else:
+                    if self._request is not None:
+                        self._request["qs_cache_status"] = "hit"
                     self._result = self._apply_residual(result)
                     return await self._output_format(self._result, error)  # pylint: disable=W0150
         # getting data directly from provider instead:
-        self._logger.debug('= Query from PROVIDER =')
         async with self.semaphore:  # pylint: disable=E1701
             try:
-                self._logger.debug(
-                    f':: Query: {self._query_preview(self._query)}'
-                )
                 result, error = await self._qs.query()
                 duration = self.epoch_duration(self._starttime)
                 if self._type == 'slug':
                     slug = self._query
                 else:
                     slug = 'Query'
-                # Duration of Query:
-                self._logger.debug(
-                    f"Slug: {slug}, duration: {duration}s"
-                )
                 payload = {
                     # ownership_fields() first: its own "slug" (the stored
                     # definition's slug) must never override the alias
@@ -593,6 +551,8 @@ class QS(BaseQuery):
                     "execution_id": self._execution_id,
                 }
                 if error:
+                    if self._request is not None and not isinstance(error, DataNotFound):
+                        self._request["qs_execution_error"] = True
                     payload["error"] = str(error)
                 # send to influx event system:
                 try:

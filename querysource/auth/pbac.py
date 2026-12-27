@@ -111,6 +111,8 @@ def setup_pbac(
     try:
         from pathlib import Path
         policy_path = Path(policy_dir)
+        if not policy_path.is_dir():
+            raise FileNotFoundError(f"Missing policy directory: {policy_path}")
 
         # Create YAMLStorage (PDP uses it for reload hot-path)
         storage = YAMLStorage(directory=str(policy_path))
@@ -167,6 +169,9 @@ def setup_pbac(
     # ── Register on app ───────────────────────────────────────────────────
     app["security"] = guardian
     app["abac"] = pdp
+    # QS builds the PDP without PDP.setup(), so it owns the shared audit sink.
+    if not app.on_cleanup.frozen:
+        app.on_cleanup.append(pdp.on_cleanup)
     app["policy_evaluator"] = evaluator
     app["credential_resolver"] = CredentialResolver(logger=_log)
     _set_pbac_runtime(guardian, evaluator)

@@ -4,7 +4,7 @@
 # file: elastic.pyx
 """Elasticsearch Parser for QuerySource."""
 import re
-from datamodel.parsers.json import json_encoder, json_decoder
+from datamodel.parsers.json import json_decoder
 from querysource.exceptions import EmptySentence
 from ..types.validators import Entity, field_components
 from .abstract cimport AbstractParser
@@ -328,9 +328,6 @@ cdef class ElasticParser(AbstractParser):
                 'QS Elasticsearch Error, no valid index to query.'
             )
 
-        self.logger.debug(
-            f"Elasticsearch Query :: {json_encoder(query)}"
-        )
 
         return self.query_object
 

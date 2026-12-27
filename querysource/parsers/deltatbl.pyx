@@ -115,7 +115,6 @@ cdef class DeltaTableParser(SQLParser):
         # FEAT-172: every format_map pass is done; turn brace sentinels back into braces.
         sql = restore_braces(sql)
         self.query_parsed = sql
-        self.logger.debug(f": DeltaTable SQL :: {sql}")
         if not self.query_parsed:
             raise EmptySentence(
                 'QS DeltaTable: no SQL query to parse.'

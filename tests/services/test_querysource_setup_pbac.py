@@ -1,6 +1,6 @@
 """Tests for QuerySource.setup() PBAC bootstrap wiring (TASK-638)."""
-import pytest
 from unittest.mock import MagicMock, patch
+
 from aiohttp import web
 
 
@@ -20,6 +20,7 @@ class TestQuerySourceSetupPbac:
         monkeypatch.setattr("querysource.services.QS_PBAC_ENABLED", True)
         monkeypatch.setattr("querysource.services.QS_POLICY_PATH", str(tmp_path))
         monkeypatch.setattr("querysource.services.QS_PBAC_CACHE_TTL", 300)
+        monkeypatch.setattr("querysource.services.QS_PBAC_STRICT_BOOT", False)
         with patch("querysource.services.setup_pbac",
                    return_value=(None, None, None)) as mock_setup:
             from querysource.services import QuerySource

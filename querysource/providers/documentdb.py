@@ -2,28 +2,21 @@
 
 Data Provider for AWS DocumentDB.
 """
-from typing import (
-    Any,
-    List,
-    Optional,
-    Union,
-    Tuple
-)
-from collections import defaultdict
 import contextlib
+from collections import defaultdict
+from typing import Any, List, Optional, Tuple, Union
+
 from aiohttp import web
-from datamodel.typedefs import SafeDict
-from datamodel.parsers.json import json_decoder
+from asyncdb.exceptions import NoDataFound, ProviderError, StatementError
 from datamodel.exceptions import ParserError as JSONParserError
-from asyncdb.exceptions import (
-    StatementError,
-    ProviderError,
-    NoDataFound
-)
-from ..exceptions import DriverError, ParserError, DataNotFound
+from datamodel.parsers.json import json_decoder
+from datamodel.typedefs import SafeDict
+
+from ..exceptions import DataNotFound, DriverError, ParserError
 from ..models import QueryModel
 from ..parsers.mongo import MongoParser
 from ..qs_parsers import HAS_RUST
+
 if HAS_RUST:
     from ..qs_parsers import _qs_parsers as _rs
 from .abstract import BaseProvider
@@ -48,7 +41,7 @@ class documentdbProvider(BaseProvider):
         **kwargs
     ):
         """Class Initialization for AWS DocumentDB Provider."""
-        super(documentdbProvider, self).__init__(
+        super().__init__(
             slug=slug,
             query=query,
             qstype=qstype,
@@ -70,7 +63,6 @@ class documentdbProvider(BaseProvider):
             if self._definition.is_raw is True:
                 self.is_raw = True
                 self._query = self.get_raw_query(self._definition.query_raw)
-                self._logger.notice(f"= Query is:: {self._query}")
         elif qstype == 'query':
             self._query = query if query is not None else kwargs.get('query_raw', '{}')
         else:
@@ -78,7 +70,6 @@ class documentdbProvider(BaseProvider):
             if kwargs.get('raw_query', False):
                 try:
                     self._query = self.get_raw_query(self._query)
-                    self._logger.notice(f"= RAW Query: {self._query}")
                 except Exception as err:
                     raise DriverError(
                         f'Mongo Query Error: {err}'
@@ -147,7 +138,7 @@ class documentdbProvider(BaseProvider):
         This method will use the parser to build the MongoDB query
         from the JSON definition if needed.
         """
-        await super(documentdbProvider, self).prepare_connection()
+        await super().prepare_connection()
         if not self._connection:
             # TODO: get a new connection
             raise DriverError(
@@ -156,9 +147,6 @@ class documentdbProvider(BaseProvider):
         if self.is_raw is False:
             try:
                 self._query = await self._parser.build_query()
-                self._logger.debug(
-                    f":: Built Query: {self._query}"
-                )
             except Exception as ex:
                 raise ParserError(
                     f"Unable to parse Query: {ex}"

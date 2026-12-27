@@ -69,12 +69,11 @@ class AbstractMulti(SchemaIntrospectable, ABC):
     # Lifecycle methods
     # ------------------------------------------------------------------
 
-    async def start(self):
+    async def start(self) -> None:
         """Start the step — called by ``__aenter__``.
 
         Override in subclasses for pre-run validation.
         """
-        pass
 
     @abstractmethod
     async def run(self):
@@ -83,17 +82,13 @@ class AbstractMulti(SchemaIntrospectable, ABC):
         Must be implemented by every concrete subclass.
         """
 
-    async def close(self):
+    async def close(self) -> None:
         """Clean up after the step — called by ``__aexit__``."""
-        pass
 
     # ------------------------------------------------------------------
     # Debug helper
     # ------------------------------------------------------------------
 
     def _print_info(self, df: pd.DataFrame) -> None:
-        """Log column type/sample information for a DataFrame."""
-        logger.debug('::: Printing Column Information === ')
-        for column, t in df.dtypes.items():
-            logger.debug('%s -> %s -> %s', column, t, df[column].iloc[0])
-        logger.debug('')
+        """Report frame size without logging data or column names."""
+        logger.debug("MultiQuery rows=%d columns=%d", *df.shape)

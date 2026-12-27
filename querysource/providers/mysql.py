@@ -68,17 +68,11 @@ class mysqlProvider(BaseProvider):
             self._query = self.raw_query(self._query)
         elif qstype == 'query':
             self._query = query
-            print(
-                f"= SQL is:: {self._query}"
-            )
         else:
             self._query = kwargs['query_raw']
             if kwargs['raw_query']:
                 try:
                     self._query = self.raw_query(self._query)
-                    print(
-                        f"= SQL is:: {self._query}"
-                    )
                 except Exception as err:
                     raise DriverError(
                         f'MYSQL Error: {err}'
