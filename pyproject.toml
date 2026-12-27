@@ -61,11 +61,11 @@ dependencies = [
     "psycopg2-binary>=2.9.10",
     "sqlalchemy>=2.0.36",
     # Selenium Support - aligned versions
-    "selenium>=4.28.1",
+    "selenium>=4.35.0",
     "snapshot-selenium>=0.0.2",
     "webdriver-manager>=4.0.2",
     # Playwright Support
-    "playwright==1.52.0",
+    "playwright>=1.60.0",
     # NAV libraries - using compatible versions
     "proxylists>=0.14.0",
     "async-notify[default,uvloop,ses,slack,twilio,xmpp,server,push,google,azure,templates]>=1.4.0",
