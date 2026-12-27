@@ -67,6 +67,40 @@ async def test_selenium_timeout() -> None:
     assert service._driver.get.call_count == 2
 
 
+async def test_selenium_challenge_button() -> None:
+    """The challenge button is looked up by locator and then held."""
+    service = SeleniumService()
+    service._driver = Mock()
+    service._driver.get.side_effect = TimeoutException("navigation timed out")
+    service._wait = Mock()
+    button = service._driver.find_element.return_value
+    with (
+        patch.object(selenium_service, "WebDriverWait") as wait,
+        patch.object(selenium_service, "ActionChains") as actions,
+        patch.object(service, "_execute_scroll") as scroll,
+    ):
+        wait.return_value.until.side_effect = lambda condition: condition(service._driver)
+        await service.get_page("https://example.test", retries=1)
+    actions.return_value.click_and_hold.assert_called_once_with(button)
+    scroll.assert_called_once_with()
+
+
+@pytest.mark.parametrize("service", [PlaywrightService, SeleniumService])
+async def test_navigation_keeps_config_error(service: type[PlaywrightService] | type[SeleniumService]) -> None:
+    """Configuration errors are not rewrapped as driver errors."""
+    browser = service()
+    error = ConfigError("bad selector")
+    if isinstance(browser, PlaywrightService):
+        browser.page = AsyncMock()
+        browser.page.goto.side_effect = error
+    else:
+        browser._driver = Mock()
+        browser._driver.get.side_effect = error
+    with pytest.raises(ConfigError) as caught:
+        await browser.get_page("https://example.test")
+    assert caught.value is error
+
+
 async def test_standard_selenium_without_extensions(monkeypatch: pytest.MonkeyPatch) -> None:
     """The default driver needs neither optional extension nor a real browser in this test."""
     monkeypatch.setitem(sys.modules, "seleniumwire", None)

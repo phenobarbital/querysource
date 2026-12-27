@@ -667,11 +667,10 @@ class SeleniumService(ABC):
                     base = wait.until(EC.presence_of_element_located((By.ID, "px-captcha")))
                     iframe = base.find_element(By.TAG_NAME, "iframe")
                     self._driver.switch_to.frame(iframe)
-                    challenge_button = self._driver.find_element(
-                        By.XPATH, "//p[contains(text(), 'Pulsar y mantener pulsado')]"
-                    )
                     challenge_button = WebDriverWait(self._driver, 5).until(
-                        EC.presence_of_element_located(challenge_button)
+                        EC.presence_of_element_located(
+                            (By.XPATH, "//p[contains(text(), 'Pulsar y mantener pulsado')]")
+                        )
                     )
                     # If we found the button, simulate the click and hold action
                     actions = ActionChains(self._driver)
@@ -696,6 +695,8 @@ class SeleniumService(ABC):
                     await asyncio.sleep(backoff_delay)
                 else:
                     raise TimeoutError(f"Timeout Error on URL {url} after {retries} attempts") from exc
+            except ConfigError:
+                raise
             except Exception as exc:
                 raise DriverError(f"Error during page navigation: {exc}") from exc
 
