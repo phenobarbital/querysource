@@ -79,8 +79,9 @@ def test_strict_boot_ok_with_valid_policies(monkeypatch, tmp_path):
     assert app.get("security") is not None
 
 
-def test_strict_boot_defaults_false():
-    """conf default keeps today's behaviour."""
+def test_pbac_defaults_enabled_and_strict() -> None:
+    """QuerySource enables policy enforcement and strict startup by default."""
     from querysource import conf
 
-    assert conf.QS_PBAC_STRICT_BOOT is False
+    assert conf.QS_PBAC_ENABLED is True
+    assert conf.QS_PBAC_STRICT_BOOT is True

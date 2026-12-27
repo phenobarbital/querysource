@@ -9,6 +9,8 @@ from collections.abc import Mapping
 from typing import Any
 
 from aiohttp import web
+from navigator_auth.conf import AUTH_MECHANISM_APIKEY, AUTH_MECHANISM_KEY, AUTH_SESSION_OBJECT
+from navigator_auth.decorators import allow_apikeys
 
 from querysource.handlers.abstract import AbstractHandler
 from querysource.repositories import DefinitionRepository
@@ -271,6 +273,37 @@ class TenantQueryHandler(AbstractHandler):
         }
         return self.json_response(response, headers=headers)
 
+    @allow_apikeys()
+    async def service_query(self, request: web.Request) -> web.StreamResponse:
+        """Allow verified API keys only for single stored queries in the default store."""
+        keyed = request.get(AUTH_MECHANISM_KEY) == AUTH_MECHANISM_APIKEY
+        if keyed or "X-API-KEY" in request.headers:
+            data = request.get("userdata")
+            claims = data.get(AUTH_SESSION_OBJECT) if isinstance(data, dict) else None
+            if (
+                not keyed
+                or request.get("authenticated") is not True
+                or not request.headers.get("X-API-KEY")
+                or not isinstance(claims, dict)
+                or not claims.get("user_id")
+            ):
+                raise web.HTTPUnauthorized()
+            if request.app.get("security") is None or request.app.get("policy_evaluator") is None:
+                raise web.HTTPForbidden()
+            # The dispatcher and the provider must load the same slug.
+            slug = request.match_info.get("slug", "")
+            if not slug or slug.startswith(":") or slug.count(":") > 1:
+                raise web.HTTPBadRequest()
+            # Only QS reads this request-local mapping. Never load a cookie session
+            # or create a navigator-session for a key, even if a cookie was sent.
+            request["user_session"] = {
+                "user_id": claims["user_id"],
+                "username": claims.get("username"),
+                "userinfo": claims,  # PostgreSQL credential profile
+                AUTH_SESSION_OBJECT: claims,
+            }
+        return await self.query(request)
+
     async def query(self, request: web.Request) -> web.StreamResponse:
         """Execute a stored definition (kind-aware) or an inline multi under URL owner."""
         tenant = request.match_info.get("tenant")
@@ -290,6 +323,8 @@ class TenantQueryHandler(AbstractHandler):
             except TenantError as err:
                 return self.error(response={"message": str(err)}, status=err.code)
             if is_multi:
+                if request.get(AUTH_MECHANISM_KEY) == AUTH_MECHANISM_APIKEY:
+                    raise web.HTTPForbidden()
                 from .multi import QueryHandler
 
                 return await QueryHandler().query(request)

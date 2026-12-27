@@ -301,9 +301,55 @@ restringido al grupo mientras `slug:execute` sigue abierto a todos, define
 `QS_DESCRIBE_EXECUTE_FALLBACK=false`: sin ello, `slug:execute` sigue valiendo
 como alternativa en list/detalle/columns.
 
-Arranque estricto: con `QS_PBAC_STRICT_BOOT=true`, si `QS_PBAC_ENABLED=True` y el
-bootstrap de PBAC falla (YAML inválido, navigator-auth ausente), el proceso
-aborta con `RuntimeError` en lugar de arrancar con la política desactivada.
+### navigator-auth 1.0.0
+
+`QS_PBAC_ENABLED` y `QS_PBAC_STRICT_BOOT` valen `true` por defecto. Distribuye los
+YAML de `policies/` o apunta `QS_POLICY_PATH` al directorio desplegado. Si falta
+el directorio o falla la carga, `QuerySource.setup()` lanza `RuntimeError`.
+La política `authenticated_allow_all` sigue vigente. Revisa los permisos de
+las cuentas propietarias de las claves antes de habilitarlas en producción.
+
+Sigue la [guía de actualización de navigator-auth](https://github.com/phenobarbital/navigator-auth/tree/main/docs/upgrade-1.0)
+en todos los servicios que comparten la base de autenticación. Retira
+`CYPHER_TYPE`, `PARTNER_KEY` y los secretos literales del archivo local
+`settings/settings.py`. Configura `AUTH_SECRET_KEY` y un `AUTH_DEVICE_API_KEY`
+independiente de exactamente 32 caracteres ASCII. Coordina la migración con
+plataforma y vuelve a emitir las claves antiguas.
+
+La aplicación de `app.py` añade `navigator_auth.backends.APIKeyAuth` a los
+backends configurados. Al integrar QS en otra aplicación, habilita ese
+backend y mantén las rutas de consultas fuera de las exclusiones de auth.
+Envía la clave en la cabecera `X-API-KEY` en cada GET o POST a
+`/api/v1/service/queries/{slug}`. Esta ruta reserva el segmento literal
+`service` y usa el almacén por defecto. Para un tenant llamado `service`,
+usa `/api/v1/queries/service/{slug}` con sesión o bearer.
+
+La clave no crea sesión. QS evalúa `slug:execute`, `datasource:use`,
+`driver:use` y los filtros con la identidad verificada del propietario. Las
+claves requieren PBAC operativo. Las credenciales en `?apikey=`, el Query
+Executor, MultiQuery (incluso guardado), las rutas de otros tenants y el acceso
+directo a drivers quedan fuera de este permiso. Las sesiones y bearer conservan
+sus controles habituales.
+
+Cada ejecución HTTP genera un log de invocación y un evento final
+`querysource.query.usage` en el AuditLog compartido. Incluye operación,
+slug, estado HTTP, resultado, duración en milisegundos y estado de caché
+(`hit`, `miss`, `refresh`, `disabled`, `error` o `unknown`). Solo se registra
+`hit` tras recuperar y decodificar el resultado. La cancelación se contabiliza
+con 499. El evento omite SQL, parámetros, claves y mensajes de error.
+
+Activa `ENABLE_AUDIT_LOG=true` y `AUDIT_OTEL_ENABLED=true` para enviar una
+copia al colector OTLP, o usa `AUDIT_BACKEND=otel` para enviar solo por OTLP.
+Configura `OTEL_EXPORTER_OTLP_ENDPOINT` y `OTEL_SERVICE_NAME=querysource`
+en el entorno del proceso. Con un MeterProvider en la aplicación, OpenTelemetry
+también publica el contador `querysource.query.calls` y el histograma
+`querysource.query.duration` (segundos). Las etiquetas se limitan a operación,
+resultado y caché. Consulta [docs/env.example](../docs/env.example).
+
+**Seguimiento del Query Executor.** Exigir un datasource explícito autorizado
+para el usuario y eliminar la conexión administrativa implícita. Mientras tanto
+se puede configurar una cuenta restringida mediante
+[`QS_EXECUTOR_USER` y `QS_EXECUTOR_PWD`](../docs/DATABASE_USERS.md).
 
 ---
 

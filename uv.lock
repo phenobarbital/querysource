@@ -5622,12 +5622,13 @@ uvloop = [
 
 [[package]]
 name = "navigator-auth"
-version = "0.28.9"
+version = "1.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiogoogle" },
     { name = "aiohttp" },
     { name = "aiohttp-cors" },
+    { name = "aiosmtplib" },
     { name = "asyncdb" },
     { name = "cryptography" },
     { name = "cython" },
@@ -5635,6 +5636,7 @@ dependencies = [
     { name = "msal" },
     { name = "navconfig" },
     { name = "navigator-api" },
+    { name = "navigator-eventbus" },
     { name = "navigator-session" },
     { name = "okta-jwt-verifier" },
     { name = "pycryptodome" },
@@ -5645,17 +5647,47 @@ dependencies = [
     { name = "python-slugify" },
     { name = "rncryptor" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8c/0c/e34308d898e22a40ebda93719eacd0a7cf4ef705a8649d86db2f5a326233/navigator_auth-0.28.9.tar.gz", hash = "sha256:0906a4be90ef6098831f7d273d18ea0475f926804dee13db44a94095876949fb", size = 981283, upload-time = "2026-10-24T00:00:05.518Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/18/89/9decfb0cc42eaba58a62f6c55afbf8eed68934333b2e757e6cae3643fd23/navigator_auth-1.0.0.tar.gz", hash = "sha256:8c057a8da67e9e90fe5af6660867d53c611baf6785d9398845adedf8d68dab9e", size = 1665792, upload-time = "2026-12-27T00:48:20.996Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d9/2c/a752da75c591467a4f0fc51d3926e0e7c615b8a2e835012da8b16e86e90a/navigator_auth-0.28.9-cp311-cp311-manylinux_2_28_x86_64.whl", hash = "sha256:84e23875a1a99861c075f8b74f4dcec26c32fab1ff66bcd4dd477acb42d86db7", size = 2808018, upload-time = "2026-10-24T00:00:00.134Z" },
-    { url = "https://files.pythonhosted.org/packages/8f/6d/5af4d0e47b171b725d2d9dbed642c52f1dccd154fe313caeb1ade221374a/navigator_auth-0.28.9-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:fe0c8f919aadb0f43c1aa14cbb2219680697c0187a7bae83566d4afa00d09c75", size = 2875894, upload-time = "2026-10-24T00:00:01.573Z" },
-    { url = "https://files.pythonhosted.org/packages/7a/e0/5ac3cf3612b4752670d6ee584b1a15bfbfccc5d4748dfc3be174d00ef223/navigator_auth-0.28.9-cp313-cp313-manylinux_2_28_x86_64.whl", hash = "sha256:253ea4351b1c30fa7595083617e329a4241c3f55d2f83a31d962c6413ea32418", size = 2815327, upload-time = "2026-10-24T00:00:02.954Z" },
-    { url = "https://files.pythonhosted.org/packages/17/12/587ba0e3702392de0b85b1a264e7636a224b187e2ddc58f21a0acb53e1c9/navigator_auth-0.28.9-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:1486b8536be285359a26598b8d64b7f7d88352e3aaacd3b6d5be6a1022a88b5f", size = 2806066, upload-time = "2026-10-24T00:00:04.274Z" },
+    { url = "https://files.pythonhosted.org/packages/ef/0d/67554b62e0d0b528da27bf356841dbbf764eaecb2e9e1dbc8a5f80906fce/navigator_auth-1.0.0-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:828ecfbb9aadc993f22847421ce65aa2c6f644895b33665f6058826691be0648", size = 1738384, upload-time = "2026-12-27T00:48:06.683Z" },
+    { url = "https://files.pythonhosted.org/packages/7c/b2/3d9d8fb2b7f0ffc6524ef47ca30ed86a7e4cd5bef9dcfaa9c1df19e8f68b/navigator_auth-1.0.0-cp311-cp311-manylinux_2_28_x86_64.whl", hash = "sha256:bc0b96a65f43be77e5f41ba9a01a18f46b7a7a4657a5025787b23051496066be", size = 2726550, upload-time = "2026-12-27T00:48:08.314Z" },
+    { url = "https://files.pythonhosted.org/packages/59/c2/5e4078f2c251796c51ebc310f595618617a190ac260b0b6b98b60362c1b6/navigator_auth-1.0.0-cp311-cp311-win_amd64.whl", hash = "sha256:a02cb5c8bc4ba167cb3aca854e9558c0486f04044708178611a99caf3722afae", size = 1965436, upload-time = "2026-12-27T00:48:09.434Z" },
+    { url = "https://files.pythonhosted.org/packages/7b/08/729d2b8478a22c65e9b01a928681fb740001d864db3f229892f35fd0dd15/navigator_auth-1.0.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:62e7522d594185d269e3bf5b6d48ec1bcbc885e967689994cbf86cbefabc1071", size = 1731796, upload-time = "2026-12-27T00:48:10.493Z" },
+    { url = "https://files.pythonhosted.org/packages/04/1b/1c35b1f8f25ccc11e44c66691568cb95e148a6bb09cc9a6219151ea8da85/navigator_auth-1.0.0-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:4680421dedbc89a7e1e436a101abd4df950a84f1fcfefa7e5ced844eb43efa5e", size = 2794774, upload-time = "2026-12-27T00:48:11.911Z" },
+    { url = "https://files.pythonhosted.org/packages/59/db/c1778ea57d04a4c9b15642aeb61a31bfdd5532e5885e1d46d96a7101597b/navigator_auth-1.0.0-cp312-cp312-win_amd64.whl", hash = "sha256:e6fc8d42a748673c2cfd36321574b3de9bcff4d178a2c657ca6090a1ec09d82b", size = 1960363, upload-time = "2026-12-27T00:48:13.324Z" },
+    { url = "https://files.pythonhosted.org/packages/2d/c3/19fc8a8fe1b7a3838bba94afd50146bd3bb3a8203055c8b8c43d5aedee04/navigator_auth-1.0.0-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:1d56c400e9e04169b4ba5aefc4b186e8ec48c92659530b9ec7f63a29e4c519e4", size = 1728685, upload-time = "2026-12-27T00:48:14.559Z" },
+    { url = "https://files.pythonhosted.org/packages/0e/2c/12aea1d471656f45ebac46dd05996c36c5d0322cfc16b6faf9b58c40887e/navigator_auth-1.0.0-cp313-cp313-manylinux_2_28_x86_64.whl", hash = "sha256:9e391963ac28130b35fe98280f6d1e4c151848f3ae095108a2dbacdc48e2c03e", size = 2734325, upload-time = "2026-12-27T00:48:15.499Z" },
+    { url = "https://files.pythonhosted.org/packages/2b/67/ee127b543cbbb0731296f481b67666c82b9247d15a4fc125285ba187595f/navigator_auth-1.0.0-cp313-cp313-win_amd64.whl", hash = "sha256:e8aaa3080e964ba2613150675afd7fc10436620455158e100f277b04d50b7f6c", size = 1957986, upload-time = "2026-12-27T00:48:16.572Z" },
+    { url = "https://files.pythonhosted.org/packages/64/c2/430dfd82a8280bd4eaf316ae3aabd383b980eb70b06ef63cab16357f8642/navigator_auth-1.0.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:c07e24e2ad7a44cb557f89cc625a82235d135697a59eb93e244039378b5d9fbc", size = 1731744, upload-time = "2026-12-27T00:48:17.625Z" },
+    { url = "https://files.pythonhosted.org/packages/df/24/e1326f90084b52cb109983658122eb52828d600fc5d074794827083f5fe5/navigator_auth-1.0.0-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:f2af6f5fa961c6b96cd5431b4bc4307ec8a5a1940accb48f0bd342b23170ba58", size = 2725182, upload-time = "2026-12-27T00:48:18.74Z" },
+    { url = "https://files.pythonhosted.org/packages/aa/2a/45d84fa8339c94735b691b8dea75d12f8d7c0fc2b1244113210a3a449965/navigator_auth-1.0.0-cp314-cp314-win_amd64.whl", hash = "sha256:d244ce81423633bef6be63a01faceab257d5061fdf526b96fa27163f8fe026a6", size = 2002550, upload-time = "2026-12-27T00:48:19.816Z" },
+]
+
+[package.optional-dependencies]
+otel = [
+    { name = "opentelemetry-api" },
+    { name = "opentelemetry-exporter-otlp-proto-http" },
+    { name = "opentelemetry-sdk" },
+]
+
+[[package]]
+name = "navigator-eventbus"
+version = "0.4.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "aiohttp" },
+    { name = "asyncdb" },
+    { name = "navconfig", extra = ["default"] },
+    { name = "pydantic" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/08/08/3e717c046bdfd92c79b4ec17efab46ee1029c48a72ac4f8c5b7f17f0a5ab/navigator_eventbus-0.4.1.tar.gz", hash = "sha256:e9e0e4b18e9411fd5ff9312ed76d84b76e6dbdb3194006e94dc175f46eb15d68", size = 872833, upload-time = "2026-10-30T11:42:10.35Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0e/37/d4ff4597d666ce0e8a228089a0822ca574c58886f545beb089d6b8ef2844/navigator_eventbus-0.4.1-py3-none-any.whl", hash = "sha256:13a89c8fcf1c3bf12b7f0cc43d912b4e103b382f35681a0bd6fe3e033c85c700", size = 276534, upload-time = "2026-10-30T11:42:08.618Z" },
 ]
 
 [[package]]
 name = "navigator-session"
-version = "1.1.1"
+version = "1.2.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -5667,9 +5699,9 @@ dependencies = [
     { name = "python-datamodel" },
     { name = "redis" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ac/57/88f5b5c5f06eeca8c7a3bbab44566ebc9cba1d5a806a0771ab3404a7175f/navigator_session-1.1.1.tar.gz", hash = "sha256:391588ca53ec3e9afe63a4adf90effd64ad5d2cfb5b9b2c32043983713f4f003", size = 102519, upload-time = "2026-10-22T22:35:15.58Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f0/16/41d1c655a596f2f9bf9c2e2a3c47fd1d699289697a7d0cf369b77d5ba6f7/navigator_session-1.2.1.tar.gz", hash = "sha256:b055a62a9812783a5db9b4c186666cd0bf286296a86211db7ca46c76c735b75c", size = 110168, upload-time = "2026-12-23T23:51:17.957Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0f/96/d18fbd9b50e7e38e1c7bc49ba5452853932797a72031308668b5e8fca1bb/navigator_session-1.1.1-py3-none-any.whl", hash = "sha256:aab98281ac47394a41f686b40961ee720dcf13922ed41cde484fd5aed8f76b9c", size = 68064, upload-time = "2026-10-22T22:35:14.449Z" },
+    { url = "https://files.pythonhosted.org/packages/56/81/36707f47b6ed95657ffffd2158faaa754a97e1f42b9305e753b7f05a71c6/navigator_session-1.2.1-py3-none-any.whl", hash = "sha256:e8ed993333f81f0635faf96ba58636de5c4e29d6b30546b1f9c57d44f7e7279e", size = 69534, upload-time = "2026-12-23T23:51:16.824Z" },
 ]
 
 [[package]]
@@ -6066,41 +6098,114 @@ wheels = [
 
 [[package]]
 name = "opentelemetry-api"
-version = "1.45.2"
+version = "1.46.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/19/14/cf3a6b6448849656e1e5f4e2101f3988dc6789724050096aba1bc5ccf592/opentelemetry_api-1.45.2.tar.gz", hash = "sha256:d7b0008e21e5fd61cbe7a7f34ca3b6905a78ab677d9bc395e299359c75cda6b4", size = 73277, upload-time = "2026-10-29T17:29:37.888Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ce/34/4c10355ecd42186c1b6585ec1bb8515e7ea2b62aa271664feb60f723e9e1/opentelemetry_api-1.46.2.tar.gz", hash = "sha256:8d740299afccbd592fce4e3b37cb48f5f4719ed1ace5415b6e5db9654725ad16", size = 86882, upload-time = "2026-12-17T10:11:16.518Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a9/2d/610db864d7513158cebb8f36cc88e67e73bd6c7aa1905ef18d89e1281c81/opentelemetry_api-1.45.2-py3-none-any.whl", hash = "sha256:2cbd737377e710ee740d261c94e93fa0f08e6d037c18f17513cc0a2d94479a34", size = 60335, upload-time = "2026-10-29T17:29:06.955Z" },
+    { url = "https://files.pythonhosted.org/packages/df/7a/5fb1f2575720f2eede57a24fa0b30a44b12e38d3ca1ca1268a4df2b6475b/opentelemetry_api-1.46.2-py3-none-any.whl", hash = "sha256:fabde235081afc2c5a5203d5df75e15297720295c423a6258ac729b60d6ac15e", size = 66146, upload-time = "2026-12-17T10:10:55.957Z" },
+]
+
+[[package]]
+name = "opentelemetry-exporter-http-transport"
+version = "0.67b2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "opentelemetry-api" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c1/db/a5a34c9d3139ed5c5990215079b91bd1642e5deae952e67fb00cde82ff67/opentelemetry_exporter_http_transport-0.67b2.tar.gz", hash = "sha256:4760070e15a3ae62ecbd82f3ac0534237330afb88972935c271ddae44a762564", size = 15457, upload-time = "2026-12-17T10:11:17.824Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f3/d4/32dc545f8c6d6271adbd4664ddbb397e17eae70a28fae5a27e768ee26a82/opentelemetry_exporter_http_transport-0.67b2-py3-none-any.whl", hash = "sha256:028d48b43a204239f703361310256562f93632de60123f11c349c65376b74f99", size = 14539, upload-time = "2026-12-17T10:10:57.848Z" },
+]
+
+[package.optional-dependencies]
+requests = [
+    { name = "requests" },
+]
+
+[[package]]
+name = "opentelemetry-exporter-otlp-common"
+version = "0.67b2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "opentelemetry-sdk" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/1a/53/62f7f16e0b801a77891a7d8ab10b1b8514437b8b15ea19e4daba52b6e399/opentelemetry_exporter_otlp_common-0.67b2.tar.gz", hash = "sha256:a3e5404a721af0f3a4232f49c26113eaf5ead0bc3528672c92502dd0a9e799e8", size = 14528, upload-time = "2026-12-17T10:11:19.539Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d5/d5/b7cd91cac2a063d6d649f149a2d78d0aa9b38afc1af1f2e81ca12346cf59/opentelemetry_exporter_otlp_common-0.67b2-py3-none-any.whl", hash = "sha256:8be5c186b010caef4bc3713f8736d4c46cd08f9c9d2f0c9501a2776c65dfbde8", size = 12509, upload-time = "2026-12-17T10:11:00.511Z" },
+]
+
+[[package]]
+name = "opentelemetry-exporter-otlp-proto-common"
+version = "1.46.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "opentelemetry-proto" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c7/f5/029e9d2a91ac78150b93993550dbcd8c297458098480e7912ba131ed4083/opentelemetry_exporter_otlp_proto_common-1.46.2.tar.gz", hash = "sha256:c0ecdecc4b61d05e5c9de29f86f89eac295a0320b26caf36f39b0c032ac87fdd", size = 20040, upload-time = "2026-12-17T10:11:21.858Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/94/8b/f73e710d7240e99d8b983a7dc911cbacd614b94aecd344f67f13c605c398/opentelemetry_exporter_otlp_proto_common-1.46.2-py3-none-any.whl", hash = "sha256:7015dd787cf1bd9ae1fe6f3b4069162f080ecb3e13b487357d1fad8e6e3d552d", size = 15929, upload-time = "2026-12-17T10:11:03.397Z" },
+]
+
+[[package]]
+name = "opentelemetry-exporter-otlp-proto-http"
+version = "1.46.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "googleapis-common-protos" },
+    { name = "opentelemetry-api" },
+    { name = "opentelemetry-exporter-http-transport", extra = ["requests"] },
+    { name = "opentelemetry-exporter-otlp-common" },
+    { name = "opentelemetry-exporter-otlp-proto-common" },
+    { name = "opentelemetry-proto" },
+    { name = "opentelemetry-sdk" },
+    { name = "requests" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/b4/c3/4368ba3a0da31085a49d818cab9576049b6d1977f99f6268018a44addb4a/opentelemetry_exporter_otlp_proto_http-1.46.2.tar.gz", hash = "sha256:3fcceba18abd20c227250ec025c7f611f1db401a1f30707e6cabc903af8c9b6d", size = 29879, upload-time = "2026-12-17T10:11:22.913Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a4/a7/83c2c21df190b4b543d47f3cfa70e33692632a6c08aa225f1f4d13c942a9/opentelemetry_exporter_otlp_proto_http-1.46.2-py3-none-any.whl", hash = "sha256:3a1d6fe871a6977a0a1cef5c2d55015b6e3cea62b0ef8e761bd55ed25a999b13", size = 22870, upload-time = "2026-12-17T10:11:05.004Z" },
+]
+
+[[package]]
+name = "opentelemetry-proto"
+version = "1.46.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "protobuf" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ac/b1/35cee3bff8946309e55c4833ca71783e8fb0bfe51806434befa72e486a41/opentelemetry_proto-1.46.2.tar.gz", hash = "sha256:2e9a64b5c4ede462fd40fb652df83056ed2dd5b1f0635bc9558bb7363a39a3e9", size = 46498, upload-time = "2026-12-17T10:11:27.662Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/35/f2/07656f29a3b5a5b2377dc7bf2782c8b234313610473055897fac0b57571a/opentelemetry_proto-1.46.2-py3-none-any.whl", hash = "sha256:541730434c7e286b36add8f6cb9ec999e5ba9d005486e2542d5abe6cab540872", size = 72492, upload-time = "2026-12-17T10:11:12.074Z" },
 ]
 
 [[package]]
 name = "opentelemetry-sdk"
-version = "1.45.2"
+version = "1.46.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "opentelemetry-api" },
     { name = "opentelemetry-semantic-conventions" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7b/1a/74a21d4d6969fb8b432ac397e66112a8167a6deb267ea4559dbaf2fe91ef/opentelemetry_sdk-1.45.2.tar.gz", hash = "sha256:7eec4de13dd21ff3a1670dcb0e02079e692736f94d733dfdce5af461d884248d", size = 221705, upload-time = "2026-10-29T17:29:54.685Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9a/cc/44fc87fca6fb42087e4897e5cffa5064277b838b55e66a7cf1c6c9ccef0b/opentelemetry_sdk-1.46.2.tar.gz", hash = "sha256:b7d4f1089b9ffcd76a786c3531a9b781bfa546204828fb154d6b5900bf62c8da", size = 237381, upload-time = "2026-12-17T10:11:28.888Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9f/a5/9a3b793ef48245f2336a16beb2324c2397dbb3f987cd68942f77cca06156/opentelemetry_sdk-1.45.2-py3-none-any.whl", hash = "sha256:ff974ea70ee4f1d51e2ec152db37c2b626c7bf82bb3f7d86114fd8704e7199c6", size = 141756, upload-time = "2026-10-29T17:29:33.722Z" },
+    { url = "https://files.pythonhosted.org/packages/d6/c7/68a49e841ce753490b6ce27f3d7ff4d7826cbf720bc41207d5e6c6f097c9/opentelemetry_sdk-1.46.2-py3-none-any.whl", hash = "sha256:97eb8db96090b74ef5532ffff5fa3af44ab2ff1bdf5406dca74940b499860af6", size = 143543, upload-time = "2026-12-17T10:11:13.707Z" },
 ]
 
 [[package]]
 name = "opentelemetry-semantic-conventions"
-version = "0.66b2"
+version = "0.67b2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "opentelemetry-api" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/37/3f/50f95972b50e8e353f5b9342034c9cd17730f1956f009ce6a3fbbd89f9ce/opentelemetry_semantic_conventions-0.66b2.tar.gz", hash = "sha256:7da5f1a5dc4383eb66711d4d3d3e71824d9403ac1559fea021cc103c1a4c4976", size = 150246, upload-time = "2026-10-29T17:29:55.682Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c7/23/48b8eaade2d11e6e72631fa1c6fec657fb9599a31336e6e6b7585d08a7b7/opentelemetry_semantic_conventions-0.67b2.tar.gz", hash = "sha256:cdde2abfd9599c97a4bcf297a1554806e5b006f86e5213897ec6c14505bc4f90", size = 163098, upload-time = "2026-12-17T10:11:29.694Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/67/bd/6bf33ed31521c565931c037e9e81bac47c1acb000e850c6e24220e2a0c00/opentelemetry_semantic_conventions-0.66b2-py3-none-any.whl", hash = "sha256:4cbe61e5f9275d57ab31708446e7938ef4291ebbe6a7fca6f7a629c5acae87d8", size = 206280, upload-time = "2026-10-29T17:29:35.062Z" },
+    { url = "https://files.pythonhosted.org/packages/2b/49/509e73f2c0836283e7b10257b5d1bc700e932b0ed6cf260db4586509bc1d/opentelemetry_semantic_conventions-0.67b2-py3-none-any.whl", hash = "sha256:aae493a3c8c5947a905bc4ed4983b2a38d149f312e5cf43098bb697abcb3d8c5", size = 223063, upload-time = "2026-12-17T10:11:14.784Z" },
 ]
 
 [[package]]
@@ -8249,11 +8354,13 @@ dependencies = [
     { name = "matplotlib" },
     { name = "navconfig", extra = ["default", "uvloop"] },
     { name = "navigator-api", extra = ["locale", "uvloop"] },
-    { name = "navigator-auth" },
+    { name = "navigator-auth", extra = ["otel"] },
+    { name = "navigator-session" },
     { name = "nltk" },
     { name = "oauth2client" },
     { name = "odfpy" },
     { name = "odswriter" },
+    { name = "opentelemetry-api" },
     { name = "pandas" },
     { name = "pandas-bokeh" },
     { name = "phonenumbers" },
@@ -8407,13 +8514,15 @@ requires-dist = [
     { name = "msgraph-sdk", marker = "extra == 'sharepoint'", specifier = ">=1.0" },
     { name = "navconfig", extras = ["default", "uvloop"], specifier = ">=2.2.0" },
     { name = "navigator-api", extras = ["locale", "uvloop"], specifier = ">=2.12.22" },
-    { name = "navigator-auth", specifier = ">=0.15.8" },
+    { name = "navigator-auth", extras = ["otel"], specifier = ">=1.0.0,<2" },
+    { name = "navigator-session", specifier = ">=1.2.0" },
     { name = "nltk", specifier = ">=3.9.3" },
     { name = "numba", marker = "extra == 'analytics'", specifier = ">=0.57.0" },
     { name = "numpy", marker = "extra == 'analytics'", specifier = ">=2.0.0,<2.4" },
     { name = "oauth2client", specifier = ">=4.1.3" },
     { name = "odfpy", specifier = "==1.4.1" },
     { name = "odswriter", specifier = "==0.4.0" },
+    { name = "opentelemetry-api", specifier = ">=1.46.2,<2" },
     { name = "pandas", specifier = ">=3.0,<4" },
     { name = "pandas-bokeh", specifier = "==0.5.5" },
     { name = "pandas-eda", marker = "extra == 'analytics'", specifier = ">=1.2.0" },

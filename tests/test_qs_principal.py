@@ -71,6 +71,7 @@ async def test_no_principal_never_calls_core(monkeypatch):
     monkeypatch.setattr(enforcement, "enforce_principal", mock)
 
     qs = QS(raw_query="SELECT 1", tenant="client_a")
+    monkeypatch.setattr(qs.connection, "get_provider", _fake_get_provider)
     await qs.build_provider()
 
     mock.assert_not_awaited()

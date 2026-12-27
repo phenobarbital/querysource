@@ -327,9 +327,6 @@ class AbstractQuery(Connection):
             self._logger.error(
                 f"Error running post_cache function: {exc}"
             )
-        self._logger.notice(
-            f"QuerySource: Cached {cache_key} at {time.strftime('%X')}"
-        )
 
     def save_in_cache(
         self,
@@ -428,9 +425,6 @@ class AbstractQuery(Connection):
                     cache_key,
                     data,
                     self._timeout
-                )
-                self._logger.debug(
-                    f"Successfully Cached: {cache_key}"
                 )
         except asyncio.TimeoutError as err:
             self._logger.error(

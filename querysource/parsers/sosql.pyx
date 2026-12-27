@@ -208,8 +208,6 @@ cdef class SOQLParser(SQLParser):
         """Build a SOQL Query."""
         cdef str sql = self.query_raw
         self._connection = connection
-        self.logger.debug(f"RAW SQL is: {sql}")
-        self.logger.debug(f'Conditions ARE: {self.filter}')
         sql = await self.process_fields(sql)
         # add query options — run QS_FILTERS in executor
         for _, func in self.get_query_filters().items():

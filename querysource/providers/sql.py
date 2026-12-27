@@ -3,7 +3,6 @@ Basic SQL Provider (using asyncdb).
 
 Default QS database.
 """
-import hashlib
 from collections import defaultdict
 from collections.abc import Callable
 from typing import Any, Union
@@ -68,16 +67,6 @@ class sqlProvider(BaseProvider):
         "tablename", "schema", "database",
     })
 
-    @staticmethod
-    def _query_preview(query: object, max_chars: int = 220) -> str:
-        if not isinstance(query, str):
-            return str(query)
-        compact = " ".join(query.split())
-        digest = hashlib.sha1(compact.encode("utf-8")).hexdigest()[:10]
-        if len(compact) > max_chars:
-            compact = f"{compact[:max_chars]}..."
-        return f"len={len(query)} sha1={digest} sql={compact}"
-
     @classmethod
     def _needs_parser(cls, query: object) -> bool:
         if not isinstance(query, str):
@@ -121,7 +110,6 @@ class sqlProvider(BaseProvider):
             self._check_raw_placeholders(self._query, RAW_QUERY_REASON)
         elif qstype == 'query':
             self._query = query
-            self._logger.debug("= Query is:: %s", self._query_preview(self._query))
             # If query is already rendered and there are no parser placeholders,
             # skip parser path to avoid empty-condition parsing edge cases.
             if not self._conditions and not self._needs_parser(self._query):
@@ -131,7 +119,6 @@ class sqlProvider(BaseProvider):
             if kwargs['raw_query']:
                 try:
                     self._query = self.raw_query(self._query)
-                    self._logger.debug("= Query is:: %s", self._query_preview(self._query))
                 except Exception as err:
                     raise DriverError(
                         f'DB Error: {err}'

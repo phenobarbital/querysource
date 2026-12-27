@@ -86,9 +86,6 @@ cdef class InfluxParser(QueryParser):
     async def build_query(self, querylimit: int = None, offset: int = None):
         """Build Flux Query."""
         cdef str query = self.query_raw
-        self.logger.debug(f":: RAW QUERY: {query}")
-        self.logger.debug(f"FIELDS ARE {self.fields}")
-        self.logger.debug(f"Conditions ARE: {self.conditions}")
         query = await self.process_fields(query)
         # basic filtering:
         query = await self.filter_conditions(query)
@@ -105,7 +102,6 @@ cdef class InfluxParser(QueryParser):
         ## adding "Sort" at the end:
         query = f"{query} |> sort()"
         self.query_parsed = query
-        self.logger.debug(f": QUERY :: {query}")
         if self.query_parsed == '' or self.query_parsed is None:
             raise EmptySentence(
                 'QS Influx: no query to parse.'

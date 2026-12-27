@@ -7,7 +7,6 @@ from ..db_roles import DBRole
 from ..exceptions import QueryError, QueryException
 from ..interfaces.protected_tables import ensure_sql_writable
 from .base import BaseQuery
-from .query_log import log_raw_query
 from .readonly import ensure_read_only
 
 
@@ -93,7 +92,9 @@ class Executor(BaseQuery):
                     code=401
                 ) from ex
             except Exception as ex:
-                print(ex)
+                self._logger.warning("Executor connection check failed (%s)", type(ex).__name__)
+                if self._request is not None:
+                    self._request["qs_execution_error"] = True
         else:
             raise QueryError(
                 message=f'QS: Invalid Query Type {self._query!s}',
@@ -119,7 +120,7 @@ class Executor(BaseQuery):
             self._query = None
 
     def _guard_query(self, driver: str) -> None:
-        """Reject anything but reads, then log the query that is about to run.
+        """Reject anything but reads before connecting.
 
         Args:
             driver: Driver of the resolved connection.
@@ -134,14 +135,6 @@ class Executor(BaseQuery):
                 "queries/run rejected driver=%s datasource=%s reason=%s", driver, self._query.datasource, ex
             )
             raise
-        log_raw_query(
-            self._logger,
-            "queries/run",
-            self._query.query,
-            driver=driver,
-            datasource=self._query.datasource,
-            parameters=self._query.parameters,
-        )
 
     async def query(self):
         """query.
@@ -223,6 +216,8 @@ class Executor(BaseQuery):
                     except (TypeError, ValueError):
                         result = await db.query(self._query.query)
                     if error:
+                        if self._request is not None:
+                            self._request["qs_execution_error"] = True
                         state = f'With Errors: {error}'
             elif drv_type == 'external':
                 ## query DB external object.

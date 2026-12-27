@@ -56,15 +56,11 @@ class cassandraProvider(BaseProvider):
             if self._definition.is_raw is True:
                 self.is_raw = True
                 self._query = self._definition.query_raw
-                print(f"= CQL is:: {self._query}")
         else:
             self._query = kwargs['query_raw']
-            print('RAW QUERY: ', self._query)
-            print(kwargs)
             if kwargs['raw_query']:
                 try:
                     self._query = self.get_raw_query(self._query)
-                    print(f"= CQL is:: {self._query}")
                 except Exception as err:
                     raise DriverError(
                         f'Cassandra Error CQL: {err}'

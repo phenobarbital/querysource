@@ -475,9 +475,6 @@ cdef class SQLParser(AbstractParser):
         # FEAT-172: every format_map pass is done; turn brace sentinels back into braces.
         sql = restore_braces(sql)
         self.query_parsed = sql
-        self.logger.debug(
-            f": SQL :: {sql}"
-        )
         if self.query_parsed == '' or self.query_parsed is None:
             raise EmptySentence(
                 'QS SQL Error, no SQL query to parse.'

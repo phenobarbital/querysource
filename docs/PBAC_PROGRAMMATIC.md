@@ -224,9 +224,9 @@ Configuration flags:
 - `QS_DESCRIBE_EXECUTE_FALLBACK` (default `true`): when `false`, describe
   list/detail/columns stop accepting `slug:execute` as a fallback (see
   `docs/DESCRIBE_API.md`).
-- `QS_PBAC_STRICT_BOOT` (default `false`): when `true` and `QS_PBAC_ENABLED` is
-  on, a failed `setup_pbac()` raises `RuntimeError` from `QuerySource.setup()`
-  instead of logging a warning and running with enforcement off.
+- `QS_PBAC_ENABLED` and `QS_PBAC_STRICT_BOOT` both default to `true`.
+  A failed PBAC bootstrap raises `RuntimeError` from `QuerySource.setup()`.
+  See [API keys and HTTP query auditing](../policies/HARDENING.md#navigator-auth-100).
 
 ## Example: mapping an ai-parrot `PermissionContext`
 

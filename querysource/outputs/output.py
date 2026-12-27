@@ -156,10 +156,6 @@ class DataOutput:
             self.response_type = 'web'
         else:
             self.response_type = 'stream'
-        host = request.headers.get('HOST', None)
-        self.logger.debug(
-            f'QuerySource Output: host: {host!s} compression: {compression!s} status: {self._compression!s}'
-        )
         self.query = query
         self.format = ctype
         self.columns = []
@@ -272,9 +268,6 @@ class DataOutput:
 
     async def response(self):
         if self.query is not None:
-            self.logger.debug(
-                f'::: SENDING RESPONSE in format: {self.format!s}'
-            )
             ### before, making calculation of stats.
             wt = resolve_writer(self.format)
             writer = wt(

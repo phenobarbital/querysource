@@ -171,7 +171,6 @@ cdef class CQLParser(SQLParser):
     async def build_query(self, querylimit: int = None, offset: int = None):
         """Build a CQL Query."""
         cdef str cql = self.query_raw
-        self.logger.debug(f":: RAW CQL: {cql}")
         cql = await self.process_fields(cql)
         # add query options
         for _, func in self.get_query_filters().items():
@@ -204,7 +203,6 @@ cdef class CQLParser(SQLParser):
             # default null setters
             cql = cql.format_map(NullDefault())
         self.query_parsed = cql
-        self.logger.debug(f": CQL :: {cql}")
         if self.query_parsed == '' or self.query_parsed is None:
             raise EmptySentence(
                 'QS Cassandra: no CQL query to parse.'

@@ -771,9 +771,6 @@ class QueryHandler(AbstractHandler):
                 **output_args
             )
             total_time = time.monotonic() - started_at
-            self.logger.debug(
-                f'Query Duration: {total_time:.2f} seconds'
-            )
             response = await output.response()
             # Add X-Remote-Queries header if any queries ran remotely (FEAT-101).
             remote_queries = getattr(qs, '_remote_queries', [])

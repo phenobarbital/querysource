@@ -59,16 +59,14 @@ async def test_run_rejects_unparseable(client, fake_db):
     fake_db.connection.assert_not_called()
 
 
-async def test_run_select_logs_debug(client, fake_db, caplog):
+async def test_run_select_keeps_sql_and_parameters_private(client, fake_db, caplog):
     payload = {"query": "SELECT 1", "driver": "pg", "parameters": {"b": "s3cret"}}
     with caplog.at_level(logging.DEBUG, logger="QS.Executor"):
         resp = await client.post(URL, json=payload)
     assert resp.status == 200
     fake_db.query.assert_awaited_once_with("SELECT 1", b="s3cret")
-    records = [record for record in caplog.records if "queries/run driver=" in record.getMessage()]
-    assert len(records) == 1
-    assert "parameters=['b']" in records[0].getMessage()
-    assert "s3cret" not in records[0].getMessage()
+    assert "SELECT 1" not in caplog.text
+    assert "s3cret" not in caplog.text
 
 
 async def test_rejection_logs_warning_without_query(client, fake_db, caplog):

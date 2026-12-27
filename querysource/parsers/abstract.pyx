@@ -500,9 +500,6 @@ cdef class AbstractParser:
     cpdef str filtering_options(self, str sentence):
         """Add Filter Options."""
         if self.filter_options:
-            self.logger.notice(
-                f" == FILTER OPTION: {self.filter_options}"
-            )
             if self.filter:
                 self.filter = {**self.filter, **self.filter_options}
             else:
@@ -559,9 +556,6 @@ cdef class AbstractParser:
             if self._handle_keys(key, value, {}):
                 return None
             _type = self.cond_definition.get(key, None)
-            self.logger.debug(
-                f'SET conditions: {key} = {value} with type {_type}'
-            )
             if new_val := await self._get_operational_value(value, connection):
                 result = new_val
             else:

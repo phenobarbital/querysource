@@ -81,7 +81,7 @@ async def _build_qs(monkeypatch: pytest.MonkeyPatch, request: MagicMock, provide
         return "connection", provider
 
     qs.get_definition_repository = get_repository
-    qs.connection.get_provider = get_provider
+    monkeypatch.setattr(qs.connection, "get_provider", get_provider)
     return qs
 
 

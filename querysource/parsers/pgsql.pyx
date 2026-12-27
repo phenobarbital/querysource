@@ -659,9 +659,6 @@ cdef class pgSQLParser(SQLParser):
          Last Step: Build a SQL Query.
         """
         cdef str sql = self.query_raw
-        self.logger.notice(
-            f"RAW SQL is: {sql}"
-        )
         # check table and schema names:
         if '{schema}' in sql:
             sql = sql.format_map(
@@ -737,9 +734,6 @@ cdef class pgSQLParser(SQLParser):
         except ValueError:
             pass
         self.query_parsed = sql
-        self.logger.debug(
-            f":: SQL : {sql}"
-        )
         if self.query_parsed == '' or self.query_parsed is None:
             raise EmptySentence(
                 'PG SQL Error, no SQL query to parse.'
