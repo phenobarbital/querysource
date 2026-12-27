@@ -1,6 +1,13 @@
 Unreleased
 ==========
 
+Relaxed browser driver pins
+---------------------------
+
+- ``playwright`` moves from ``==1.52.0`` to ``>=1.60.0`` and ``selenium`` from
+  ``>=4.28.1`` to ``>=4.35.0``, so other packages can install newer versions.
+- Run ``playwright install`` after upgrading: each version needs its own browser builds.
+
 Separate PostgreSQL users per function (FEAT-187)
 -------------------------------------------------
 
