@@ -1,12 +1,51 @@
 Unreleased
 ==========
 
+5.4.0 (2026-12-27)
+==================
+
+Authentication and query access
+-------------------------------
+
+- **Breaking change.** QuerySource requires navigator-auth 1.0 and
+  navigator-session 1.2 or newer. Coordinate the authentication database
+  upgrade, configure independent ``AUTH_SECRET_KEY`` and ``AUTH_DEVICE_API_KEY``
+  secrets and reissue existing API keys. See ``policies/HARDENING.md``.
+- ``QS_PBAC_ENABLED`` and ``QS_PBAC_STRICT_BOOT`` now default to true.
+  Deploy the policy directory before starting QuerySource.
+- GET and POST on ``/api/v1/service/queries/{slug}`` accept ``X-API-KEY``
+  for individual stored queries in the default store. Policies and row
+  filters apply to the key owner. Query Executor and MultiQuery reject keys,
+  including requests for saved pipelines.
+- The literal ``service`` path takes precedence over tenant routing. Use
+  ``/api/v1/queries/service/{slug}`` for a tenant named ``service``.
+
+Query observability and compatibility
+-------------------------------------
+
+- HTTP execution logs now record an invocation and a final usage event
+  through the shared navigator-auth audit log. The event includes outcome,
+  duration, HTTP status and cache state. Removed raw query and parameter
+  dumps from the execution logs.
+- OpenTelemetry instruments report query counts and durations. See
+  ``docs/env.example`` for OTLP configuration.
+- Fixed browser service imports, exception handling and Selenium challenge
+  button lookup.
+- The deprecated ``loop=`` argument and ``h_filtering`` alias remain available
+  in this release.
+
+5.3.2 (2026-12-27)
+==================
+
 Relaxed browser driver pins
 ---------------------------
 
 - ``playwright`` moves from ``==1.52.0`` to ``>=1.60.0`` and ``selenium`` from
   ``>=4.28.1`` to ``>=4.35.0``, so other packages can install newer versions.
 - Run ``playwright install`` after upgrading: each version needs its own browser builds.
+
+5.3.1 (2026-12-24)
+==================
 
 Separate PostgreSQL users per function (FEAT-187)
 -------------------------------------------------
