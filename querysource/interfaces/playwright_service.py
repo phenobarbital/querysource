@@ -23,8 +23,8 @@ from ..conf import (
     OXYLABS_ENDPOINT,
     GOOGLE_SEARCH_ENGINE_ID,
 )
-from ..exceptions import NotSupported, TimeOutError, ComponentError
-from .http import ua, mobile_ua
+from ..exceptions import ConfigError, DriverError
+from .http import ua
 
 # A list of mobile device names (these should match keys from playwright.devices)
 mobile_devices = [
@@ -115,7 +115,7 @@ class PlaywrightService(ABC):
         elif el in ("tag", "tag name", "tagname", "tag_name"):
             return value
         else:
-            raise NotSupported(f"Playwright: Attribute {el} is not supported.")
+            raise ConfigError(f"Playwright: Attribute {el} is not supported.")
 
     def proxy_playwright(self, user: str, password: str, endpoint: str) -> dict:
         """Return a proxy configuration dictionary for Playwright."""
@@ -188,7 +188,7 @@ class PlaywrightService(ABC):
         Save a screenshot of the entire page or of a specific element if configured.
         """
         if not self.page:
-            raise ComponentError("No page available for screenshot.")
+            raise DriverError("No page available for screenshot.")
 
         # If you have defined a 'screenshot' attribute with a 'portion' selector,
         # capture that element only.
@@ -207,7 +207,7 @@ class PlaywrightService(ABC):
         Return a BeautifulSoup object for the current page content.
         """
         if not self.page:
-            raise ComponentError("No page available to retrieve content.")
+            raise DriverError("No page available to retrieve content.")
         content = await self.page.content()
         return BeautifulSoup(content, parser)
 
@@ -217,7 +217,7 @@ class PlaywrightService(ABC):
         for the current page content.
         """
         if not self.page:
-            raise ComponentError("No page available to retrieve content.")
+            raise DriverError("No page available to retrieve content.")
         content = await self.page.content()
         try:
             x = etree.fromstring(content)
@@ -279,7 +279,7 @@ class PlaywrightService(ABC):
                         self.logger.warning("Accept Cookies button not found.")
                 await self._execute_scroll()
                 return  # Exit after a successful navigation
-            except PlaywrightTimeoutError:
+            except PlaywrightTimeoutError as exc:
                 self.logger.warning(
                     f"Timeout occurred on attempt {attempt + 1}/{retries} for URL: {url}"
                 )
@@ -287,9 +287,11 @@ class PlaywrightService(ABC):
                 if attempt < retries:
                     await asyncio.sleep(backoff_delay)
                 else:
-                    raise TimeOutError(f"Timeout Error on URL {url} after {retries} attempts")
+                    raise TimeoutError(f"Timeout Error on URL {url} after {retries} attempts") from exc
+            except ConfigError:
+                raise
             except Exception as exc:
-                raise ComponentError(f"Error during page navigation: {exc}")
+                raise DriverError(f"Error during page navigation: {exc}") from exc
 
     async def search_google_cse(self, query: str, max_results: int = 5) -> list:
         """
