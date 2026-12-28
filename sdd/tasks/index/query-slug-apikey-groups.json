@@ -1,0 +1,162 @@
+{
+  "feature": "query-slug-apikey-groups",
+  "feature_id": "FEAT-190",
+  "spec": "sdd/specs/query-slug-apikey-groups.spec.md",
+  "type": "feature",
+  "base_branch": "dev",
+  "created_at": "2026-12-28T23:41:02Z",
+  "completed_at": null,
+  "parallel_semantics": "exclusive",
+  "validation_contract": "required",
+  "test_contract": {
+    "schema": 2,
+    "runners": [
+      {
+        "kind": "pytest",
+        "targets": [
+          "tests/test_api_key_groups.py",
+          "tests/tenants/test_api_key_groups_repository.py",
+          "tests/tenants/test_api_key_groups_postgres.py",
+          "tests/handlers/test_management_api_key_groups.py",
+          "tests/tenants/test_tenant_repository_writes.py",
+          "tests/tenants/test_run_as_repository_audit.py",
+          "tests/tenants/test_query_move.py",
+          "tests/tenants/test_tenant_management_writes.py",
+          "tests/handlers/test_management_pbac.py",
+          "tests/test_manager_scheduler_gate.py",
+          "tests/test_scheduler_sync_gate.py",
+          "tests/policies/test_default_policies_load.py"
+        ],
+        "settings": {
+          "markers": ""
+        },
+        "tiers": [
+          "task",
+          "merge",
+          "feature"
+        ]
+      }
+    ],
+    "digest": "sha256:a429ec1f689062810be181cd863462c8c93fbb32f99d03491129999dcbe4ed1d"
+  },
+  "tasks": [
+    {
+      "id": "TASK-994",
+      "slug": "api-key-group-rules",
+      "title": "Validate and preserve API-key groups",
+      "feature_id": "FEAT-190",
+      "feature": "query-slug-apikey-groups",
+      "spec": "sdd/specs/query-slug-apikey-groups.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [],
+      "parallel": true,
+      "parallelism_notes": "Independent of persistence changes. The public reader calls the app-provided repository through its mapping and can be tested with a double.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-994-api-key-group-rules.md"
+    },
+    {
+      "id": "TASK-995",
+      "slug": "api-key-grant-policies",
+      "title": "Ship grant policies and document safe activation",
+      "feature_id": "FEAT-190",
+      "feature": "query-slug-apikey-groups",
+      "spec": "sdd/specs/query-slug-apikey-groups.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [],
+      "parallel": true,
+      "parallelism_notes": "The shipped YAML and operator guide use the fixed §2 interfaces. A simulated host comparison and disposable SQL rehearsal need no new Python symbols.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-995-api-key-grant-policies.md"
+    },
+    {
+      "id": "TASK-996",
+      "slug": "atomic-api-key-grants",
+      "title": "Enforce grants in definition transactions and reads",
+      "feature_id": "FEAT-190",
+      "feature": "query-slug-apikey-groups",
+      "spec": "sdd/specs/query-slug-apikey-groups.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [
+        "TASK-994"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Use decode_attributes, resolve_api_key_groups, read_api_key_groups and strip_api_key_groups from TASK-994 in querysource/api_key_groups.py.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-996-atomic-api-key-grants.md"
+    },
+    {
+      "id": "TASK-997",
+      "slug": "legacy-grant-preservation",
+      "title": "Protect grants during legacy management writes",
+      "feature_id": "FEAT-190",
+      "feature": "query-slug-apikey-groups",
+      "spec": "sdd/specs/query-slug-apikey-groups.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [
+        "TASK-994"
+      ],
+      "parallel": true,
+      "parallelism_notes": "TASK-994 adds invalid_api_key_groups to OWNERSHIP_STATUS. This task establishes URL and body slug agreement and owns the legacy branches of QueryManager.patch, put and post.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-997-legacy-grant-preservation.md"
+    },
+    {
+      "id": "TASK-998",
+      "slug": "api-key-grant-postgres",
+      "title": "Prove concurrent grant writes and JSONB round trips",
+      "feature_id": "FEAT-190",
+      "feature": "query-slug-apikey-groups",
+      "spec": "sdd/specs/query-slug-apikey-groups.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [
+        "TASK-996"
+      ],
+      "parallel": true,
+      "parallelism_notes": "TASK-996 supplies DefinitionRepository.api_key_slugs, the write keywords and lock retry. Each test uses isolated tables and independent PostgreSQL connections. No shared DDL or conftest edits.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-998-api-key-grant-postgres.md"
+    },
+    {
+      "id": "TASK-999",
+      "slug": "management-api-key-grants",
+      "title": "Authorize repository-backed management writes",
+      "feature_id": "FEAT-190",
+      "feature": "query-slug-apikey-groups",
+      "spec": "sdd/specs/query-slug-apikey-groups.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [
+        "TASK-995",
+        "TASK-996",
+        "TASK-997"
+      ],
+      "parallel": true,
+      "parallelism_notes": "TASK-995 supplies policies/slugs.yaml for real evaluator tests. TASK-996 supplies api_key_groups_authorized on patch and upsert. TASK-997 establishes canonical slug handling and edits the same QueryManager methods in querysource/handlers/manager.py.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-999-management-api-key-grants.md"
+    }
+  ]
+}

@@ -42,7 +42,7 @@ policies, because it owns the evaluator (`app["policy_evaluator"]`) and its relo
 - G3: adding, replacing or clearing groups through a definition write requires a positive `slug:grant_apikey`
   decision on the target slug. The shipped policies allow the `superuser` group only.
 - G4: ordinary edits preserve grants, including edits concurrent with creation.
-- G5: a host gets every marked slug, by group, with one call and one SQL query.
+- G5: a host gets every eligible marked slug, by group, with one call and one SQL query.
 - G6: no schema migration.
 
 ### Non-Goals (explicitly out of scope)
@@ -126,13 +126,18 @@ on a move back to the default store. This is an explicit lifecycle rule under th
 Deleting a definition still removes the whole row. Neither operation transfers a grant to a replacement definition
 in storage. The host owns policy refresh after these operations.
 
-**Reading.** `get_api_key_slugs(app)` returns `{group: (slug, …)}` for the default store. It leaves out:
-
-- MultiQuery definitions, because the service route refuses them for keys;
-- slugs whose name contains a pattern character (`* ? [ ]`), because a host policy `slug:<name>` could match others;
-- malformed marks, written by SQL for example. Each is skipped with a warning and never opens anything.
+**Reading.** `get_api_key_slugs(app)` returns `{group: (slug, …)}` for the default store. Exclude MultiQuery
+definitions because the service route refuses them for keys. Skip each remaining row with one warning if
+its mark is malformed or its slug contains any of `* ? [ ] :`. Pattern characters could match other slugs.
+The route interprets a colon as a format separator, so a mark on `report:csv` must grant access to neither
+`report:csv` nor `report`. Skip the whole name without splitting or rewriting it. A separately marked
+`report` remains eligible. These exclusions apply on read and leave the write rules unchanged.
 
 A database failure raises, so the host can keep its last good policies instead of publishing an empty set.
+
+**First publication.** Older writers accept arbitrary attributes. A valid list alone cannot prove that a
+grant was authorized. Before publishing generated allows, complete the operator review in Module 4.
+This is a deployment step. The reader does no extra lookup and requires no schema migration.
 
 ### Component Diagram
 
@@ -215,6 +220,17 @@ slugs_by_group: dict[str, tuple[str, ...]] = await get_api_key_slugs(app)
 
 ## 3. Module Breakdown
 
+#### Necessity Ladder
+
+| Module | Rung | Reuses (evidence) | Serves | New code | Est. LOC |
+|---|---|---|---|---|---|
+| M1: mark rules | R7 | `TenantError` at `querysource/tenant_errors.py:22` and `json.loads`. Does NOT Exist `api_key_groups` (query: `rg api_key_groups querysource`) | G2, AC1–AC6 | Mark validation, resolution and host entry point | ~130 |
+| M2: repository | R7 | `_write_with_run_as` at `querysource/repositories/definitions.py:643` and PostgreSQL row locks. Does NOT Exist `api_key_slugs` (query: `rg 'def api_key_slugs' querysource/repositories`) | G3–G5, AC5, AC6, AC11–AC14 | Locked comparison, conflict retry, move stripping and grouped read | ~140 |
+| M3: management API | R7 | `enforce_request_pbac` at `querysource/auth/request_gate.py:65` and `tenant_error_response` at `querysource/handlers/query_stores.py:24`. Does NOT Exist `_legacy_update` (query: `rg 'def _legacy_update' querysource/handlers`) | G3, AC4, AC7, AC8, AC11, AC13 | Grant decision, handler wiring and selective legacy writes | ~110 |
+| M4: policies and docs | R7 | Existing policy format at `policies/slugs.yaml:24`. Does NOT Exist `slug:grant_apikey` (query: `rg slug:grant_apikey policies`) | AC7, AC10 | Two policy entries and operator guidance | ~20 |
+
+Totals: 4 modules — reuse 0 · stdlib/platform 0 · dependency 0 · single change 0 · new 4 · deferred 0 · est. new LOC 400
+
 #### Delegation-eligible modules
 
 | Module | Eligible? | Decided patterns / exact contracts | Why not (if no) |
@@ -225,7 +241,7 @@ slugs_by_group: dict[str, tuple[str, ...]] = await get_api_key_slugs(app)
 | M4: policies and docs | yes | policy text fixed below | — |
 
 ### Module 1: Mark rules
-- **Path**: `querysource/api_key_groups.py` (new), `querysource/tenant_errors.py`
+- **Path**: `querysource/api_key_groups.py` (new), `querysource/tenant_errors.py`, `tests/test_api_key_groups.py` (new)
 - **Responsibility**: constants, validation, normalisation, the keep/replace/remove decision, and the host entry point.
 - **Depends on**: nothing in this spec. It must not import `querysource.repositories`, which imports this module.
 - **Interface Skeleton**:
@@ -274,7 +290,8 @@ slugs_by_group: dict[str, tuple[str, ...]] = await get_api_key_slugs(app)
   ```
 
 ### Module 2: Repository
-- **Path**: `querysource/repositories/definitions.py`
+- **Path**: `querysource/repositories/definitions.py`, `tests/tenants/test_api_key_groups_repository.py` (new),
+  `tests/tenants/test_api_key_groups_postgres.py` (new)
 - **Responsibility**: apply the rules inside the write transaction and read the marked slugs.
 - **Depends on**: Module 1.
 - **Interface Skeleton**:
@@ -283,7 +300,8 @@ slugs_by_group: dict[str, tuple[str, ...]] = await get_api_key_slugs(app)
   async def api_key_slugs(self, store: QueryStore) -> dict[str, tuple[str, ...]]:
       """Return {group: sorted slugs} of the store's marked single queries, with one SELECT.
 
-      Skips provider 'multi', slugs containing * ? [ ] and malformed marks (one warning each).
+      Exclude provider 'multi'. Warn once per skipped row with a malformed mark or a slug
+      containing a pattern character or colon. Never derive a base slug from a format suffix.
       """
 
   async def create(self, store: QueryStore, data: Mapping[str, Any], *, actor: int | None = None,
@@ -326,10 +344,11 @@ slugs_by_group: dict[str, tuple[str, ...]] = await get_api_key_slugs(app)
     columns. A mark alone must not prevent a move to a table without `attributes`. Preserve the compatibility
     checks for every other value and compare the insert against the stripped projection. Warn only after commit.
   - The SELECT filters on `attributes->'api_key_groups' IS NOT NULL` and `provider IS DISTINCT FROM 'multi'`. Table
-    names go through `_qualified_table`.
+    names go through `_qualified_table`. Apply the §2 exclusions to the stored slug before grouping.
 
 ### Module 3: Management API
-- **Path**: `querysource/handlers/manager.py`
+- **Path**: `querysource/handlers/manager.py`, `tests/handlers/test_management_pbac.py`,
+  `tests/handlers/test_management_api_key_groups.py` (new)
 - **Responsibility**: enforce identity, grants, legacy write safety and error bodies in `patch`, `put` and `post`.
 - **Depends on**: Modules 1 and 2.
 - **Interface Skeleton**:
@@ -365,10 +384,16 @@ slugs_by_group: dict[str, tuple[str, ...]] = await get_api_key_slugs(app)
     columns, `quote_identifier` and bound parameters. Keep server-managed timestamps and existing field
     validation. A payload with no mutable fields reads the row without issuing an empty UPDATE. Keep legacy
     create-on-miss for PUT/POST and 404 on a missing PATCH. Never write back attributes read earlier.
+  - In `test_manager_write_allowed_with_manage`, keep the registry absent to exercise legacy PATCH.
+    For PATCH alone, set `pool.fetch_one_handler` to the existing `fixture_slug` row with the updated
+    description. Assert HTTP 200, the returned slug and description, and a bound UPDATE on that slug.
+    Keep the other verbs and denial cases independent. Test the missing-row 404 separately with an
+    authorized editor, the same request and no returned row. Assert the UPDATE ran so a PBAC denial
+    cannot satisfy that test.
 
 ### Module 4: Policies and documentation
 - **Path**: `policies/slugs.yaml`, `policies/HARDENING.md`, `docs/PBAC_PROGRAMMATIC.md`,
-  `docs/API_KEY_GROUPS.md` (new), `CHANGES.rst`
+  `docs/API_KEY_GROUPS.md` (new), `CHANGES.rst`, `tests/policies/test_default_policies_load.py`
 - **Responsibility**: ship the default permission and explain it to operators and host applications.
 - **Depends on**: nothing; it documents the contracts fixed here.
 - **Interface Skeleton** (shipped policy entries for `policies/slugs.yaml:24`):
@@ -423,14 +448,54 @@ slugs_by_group: dict[str, tuple[str, ...]] = await get_api_key_slugs(app)
   This example belongs only in the host documentation. A successful empty read removes all generated allows
   and retains the deny. On failure keep the last good policies, or keep the deny alone on first load. Document
   that removal, moves and slug reuse require a host refresh to invalidate old permits.
-- **Operator bulk load**. Show the following example for a default store at `public.queries`. Operators must use
-  their actual configured default table.
+- **First publication and rolling upgrades**. Put this checklist in `docs/API_KEY_GROUPS.md` and link it
+  from `policies/HARDENING.md`. Use the configured default table in both SQL examples.
+  1. Keep generated allows disabled. Retain the host's existing restrictions or install the API-key
+     execution deny alone on a new deployment. Install both grant policies in every active policy
+     directory, including custom ones. Verify that an admin is denied and a superuser is allowed.
+  2. Upgrade or drain every old writer and finish its in-flight writes. Pause direct imports and other
+     unguarded writes through review and first publication. An audit during a mixed rollout is insufficient.
+  3. Inventory all existing marks, including ones the reader skips. A superuser must explicitly approve
+     each retained slug and group set. Clear unapproved or malformed entries while preserving other
+     attributes. Record the decisions and repeat the inventory to verify the final state.
+
+     ```sql
+     SELECT query_slug, attributes->'api_key_groups' AS api_key_groups
+     FROM public.queries
+     WHERE jsonb_typeof(attributes) = 'object' AND attributes ? 'api_key_groups'
+     ORDER BY query_slug;
+     ```
+
+  4. Compare the first successful `get_api_key_slugs(app)` result with the approved eligible pairs.
+     Publish only after they agree. If review is incomplete, a read fails or the lists differ, keep
+     generated allows disabled. If an old writer returns, disable generated allows and repeat the
+     review before reactivation. Otherwise, follow the reload rules above.
+- **Operator bulk load**. Use only for approved targets. This statement replaces existing marks and
+  bypasses the permission check and log line. It initializes SQL NULL as an object and preserves other
+  object keys. JSON null, strings, numbers, booleans and arrays stay untouched. The result reports every
+  requested slug, including missing and skipped rows. Review those rows separately before publication.
+
   ```sql
-  UPDATE public.queries
-  SET attributes = jsonb_set(COALESCE(attributes, '{}'::jsonb), '{api_key_groups}', '["report_readers"]'::jsonb)
-  WHERE query_slug = ANY(ARRAY['sales_by_store', 'store_locations']);
+  WITH requested(slug) AS (
+      VALUES ('sales_by_store'), ('store_locations')
+  ), updated AS (
+      UPDATE public.queries AS q
+      SET attributes = jsonb_set(
+          COALESCE(q.attributes, '{}'::jsonb), '{api_key_groups}', '["report_readers"]'::jsonb
+      )
+      FROM requested AS r
+      WHERE q.query_slug = r.slug
+        AND (q.attributes IS NULL OR jsonb_typeof(q.attributes) = 'object')
+      RETURNING q.query_slug
+  )
+  SELECT r.slug, CASE WHEN u.query_slug IS NOT NULL THEN 'updated'
+                      WHEN q.query_slug IS NULL THEN 'missing'
+                      ELSE 'skipped' END AS status
+  FROM requested AS r
+  LEFT JOIN updated AS u ON u.query_slug = r.slug
+  LEFT JOIN public.queries AS q ON q.query_slug = r.slug
+  ORDER BY r.slug;
   ```
-  It must say that this statement replaces existing marks and bypasses the permission check and the log line.
 
 ---
 
@@ -457,8 +522,11 @@ slugs_by_group: dict[str, tuple[str, ...]] = await get_api_key_slugs(app)
 | `test_missing_patch_lock` | M2 | no row means 404 and no UPDATE, a row with NULL attributes remains editable |
 | `test_upsert_conflict_rechecks` | M2 | re-lock the winner, recompute from original input, rollback on forbidden clear or lost winner |
 | `test_grant_change_logging` | M2 | one log after commit, none on rollback, no duplicated run-as audit on retry |
-| `test_api_key_slugs` | M2 | grouping, order, malformed marks and pattern slugs skipped, one SELECT |
+| `test_api_key_slugs` | M2 | grouping, order, one SELECT, exclude multi, warn once per malformed or pattern row |
+| `test_api_key_slugs_skips_format_suffixes` | M2 | skip `report:csv`, `:csv` and `report:x:y` with one warning each. No derived grant on `report`. A separate `report` row contributes only its own groups |
 | `test_move_drops_mark` | M2 | both directions, mark-only attributes on a narrow destination, other incompatibilities still roll back |
+| `test_legacy_update_columns` | M3 | only supplied mutable columns are bound, never attributes or identity. No mutable fields means SELECT only |
+| `test_apikey_grant_policies` | M4 | `slugs.yaml` denies above `admin_full_access` and allows only `superuser` above that deny |
 
 ### Integration Tests
 
@@ -472,10 +540,12 @@ slugs_by_group: dict[str, tuple[str, ...]] = await get_api_key_slugs(app)
 | `test_grant_requires_active_pbac` | disabled or failed bootstrap denies changes with 403 but permits identical sets when management is allowed. A missing evaluator with an active guardian preserves the management 404 |
 | `test_legacy_fallback_refuses_attributes` | each missing dependency and verb, with null, empty object, unrelated keys, object JSON or explicit mark, returns JSON 400 before acquisition |
 | `test_legacy_edit_preserves_grant` | omitted attributes never appear in an update assignment, concurrent grant survives, insert and edit statuses unchanged |
+| `test_manager_write_allowed_with_manage` | existing legacy PATCH returns 200 and the updated row for an authorized editor |
+| `test_legacy_patch_missing_with_manage` | authorized PATCH on a missing row reaches SQL and returns 404. A PBAC denial returns 404 without SQL |
 | `test_management_group_error_json` | on all verbs parse 400 and 403 as JSON, assert exact error_code and actionable message, no other field persisted or jobs synced |
 | `test_concurrent_marked_insert` | two PostgreSQL connections force a missed lock before a marked insert. PATCH returns 404, ordinary upsert preserves the grant, unauthorized clear rolls back with 403 |
 | `test_mark_jsonb_round_trip` | create, upsert and PATCH using object JSON and mappings. Verify JSONB object type, one-SELECT host read, preservation and removal. A pre-existing scalar cannot become a grant on edit |
-| `test_apikey_grant_policies` | `slugs.yaml`: deny above `admin_full_access`, allow above the deny, `superuser` only |
+| Operator upgrade rehearsal (M4) | run the documented inventory and bulk SQL on disposable PostgreSQL and verify the first-publication checklist below |
 
 ### Validation Contract
 
@@ -489,6 +559,8 @@ tests:
 - tests/tenants/test_query_move.py
 - tests/tenants/test_tenant_management_writes.py
 - tests/handlers/test_management_pbac.py
+- tests/test_manager_scheduler_gate.py
+- tests/test_scheduler_sync_gate.py
 - tests/policies/test_default_policies_load.py
 markers: none
 
@@ -506,6 +578,16 @@ final row, created flag where applicable and absence of partial edits. For the r
 `jsonb_typeof(attributes) = 'object'` and call `get_api_key_slugs(app)` after every commit, including a write
 that omits the mark. Run these tests with asyncdb against PostgreSQL before claiming concurrency or JSONB coverage.
 
+For the M4 rehearsal, seed an old admin-written mark, an approved mark, a malformed mark and a marked
+MultiQuery. Verify the inventory includes all four. Keep publication blocked while an old writer remains
+or any entry awaits review. Clear the unapproved entries and compare the eligible pairs with the expected
+list. Exercise a failed read and a mismatch before the successful comparison. Use a simulated host decision
+for this documentation check. Host policy generation stays out of scope.
+
+Expand the bulk example's `VALUES` list to cover SQL NULL, an object with a scheduler and old groups, JSON null, a string,
+a number, a boolean, an array and a missing slug. Expect two updates, five skips and one missing result.
+Verify the scheduler and each skipped value survive unchanged. Record the SQL results with the M4 validation.
+
 ---
 
 ## 5. Acceptance Criteria
@@ -517,20 +599,27 @@ that omits the mark. Run these tests with asyncdb against PostgreSQL before clai
 - [ ] AC4: invalid attributes or a malformed mark answer 400 without persistence. All three verbs return
       `application/json` with `error_code` and an actionable `message` for both new errors.
 - [ ] AC5: a non-empty mark on a store other than the default one answers 400, and moving a definition drops its mark.
-- [ ] AC6: `get_api_key_slugs(app)` returns the marked single queries by group with one SELECT, skips malformed marks, and
-      raises when the store cannot be read.
+- [ ] AC6: `get_api_key_slugs(app)` groups eligible single queries with one SELECT and raises on store failure.
+      It warns once per skipped row with a malformed mark or a slug containing any of `* ? [ ] :`.
+      A format suffix never creates a grant on the base slug.
 - [ ] AC7: with shipped policies only `superuser` may grant. Disabled PBAC and bootstrap failure cannot authorize
       a changed mark. Without an evaluator an active management gate still denies access with 404.
-- [ ] AC8: scheduler and run-as behaviour is unchanged: the existing tests in the Validation Contract pass.
+- [ ] AC8: scheduler authorization, job sync and run-as behaviour remain unchanged. The Validation Contract
+      includes and passes both scheduler gate suites and the run-as audit tests.
 - [ ] AC9: `ruff check` passes on the changed files.
 - [ ] AC10: `docs/API_KEY_GROUPS.md`, `policies/HARDENING.md`, `docs/PBAC_PROGRAMMATIC.md` and `CHANGES.rst` are updated.
       Host examples require navigator-auth ≥ 1.1.0 and scope both execution rules to API keys and `slug:execute`.
+      The documented upgrade rehearsal verifies all old writers are drained or upgraded and every retained
+      mark is approved before first publication. The bulk SQL updates only objects and SQL NULL, preserves
+      unrelated keys and reports skipped and missing targets on PostgreSQL.
 - [ ] AC11: a path-only POST succeeds. A path/body or repository identity mismatch fails with 400 before any
       mutation. The authorized slug, locked slug, persisted slug and audit target agree.
 - [ ] AC12: two-connection PostgreSQL tests prove a missed PATCH lock cannot modify a later insert, and a losing
       upsert rechecks the winning row. No lost grant, partial edit or duplicate run-as audit is possible on retry.
 - [ ] AC13: if either app dependency is missing, all three verbs reject supplied `attributes` with JSON 400 before
       acquiring a connection. Legacy updates that omit the field cannot overwrite a concurrent grant.
+      Authorized legacy PATCH returns 200 with the updated row or 404 after a missing-row UPDATE.
+      A management denial still returns 404 before SQL.
 - [ ] AC14: real PostgreSQL tests show marked mapping and JSON-text writes persist JSONB objects and appear in
       the host read. An ordinary edit preserves the grant and an authorized clear removes it.
 
@@ -538,7 +627,7 @@ that omits the mark. Run these tests with asyncdb against PostgreSQL before clai
 
 ## 6. Codebase Contract
 
-> Verified against `29959672` on 2026-12-28. Re-run `grep -Fc` on every anchor before using it.
+> Verified against `4800ca85` on 2026-12-29. Re-run `grep -Fc` on every anchor before using it.
 
 ### Verified Imports
 
@@ -607,7 +696,13 @@ Facts the design relies on:
   evaluator is missing under an active guardian. Explicitly check availability before the grant call.
 - `app["qs_tenant_registry"]` and `app["qs_definition_repository"]` are set by `QuerySource.qs_start` (`querysource/services.py:553–564`).
 - `TenantQueryHandler.service_query` (`querysource/handlers/tenant.py:277`) serves the default store, and `query` refuses
-  MultiQuery for keys.
+  MultiQuery for keys. `_prepare` (:207–212) authorizes and loads the part before the first colon.
+  `QueryService.query` (`querysource/handlers/service.py:187–191`) parses the suffix as a format.
+- Before FEAT-190, `querysource/handlers/manager.py:545–584` and `querysource/repositories/definitions.py:565–570`
+  allow a manager to persist arbitrary attributes. Existing lists have no record of grant authorization.
+- `tests/handlers/test_management_pbac.py:76–92,179–191` wires a repository without a registry.
+  `FakeConn.fetch_one` returns `pool.fetch_one_handler`, initially None, and records SQL and parameters
+  (`tests/handlers/conftest.py:67–73,103–109`). Seed only the successful PATCH case.
 
 ### Integration Points
 
@@ -621,7 +716,9 @@ Facts the design relies on:
 
 ### Does NOT Exist (Anti-Hallucination)
 
-- ~~`attributes.api_key_groups`~~, ~~`slug:grant_apikey`~~ and ~~`querysource.api_key_groups`~~ — created by this feature.
+- The code has no reserved `api_key_groups` key, `slug:grant_apikey` policy or `querysource.api_key_groups`
+  module. An existing JSONB object can already contain the key.
+- `DefinitionRepository.api_key_slugs` and `QueryManager._legacy_update` are new in this feature.
 - ~~A merge of `attributes` on write~~ — `patch` and `upsert` replace the column.
 - ~~A per-slug grant table in QuerySource~~ — per-slug session rules, if any, belong to the host.
 - ~~A policy reload hook in QuerySource~~ — the host owns the reload.
@@ -629,7 +726,7 @@ Facts the design relies on:
 
 ### Edit Sites (Blueprint Anchors)
 
-Verified against: `29959672`
+Verified against: `4800ca85`
 
 | File | Action | Verbatim anchor line | Verified at | Occurrences |
 |---|---|---|---|---|
@@ -660,6 +757,7 @@ Verified against: `29959672`
 | `tests/tenants/test_api_key_groups_repository.py` | CREATE | — | — | — |
 | `tests/tenants/test_api_key_groups_postgres.py` | CREATE | — | — | — |
 | `tests/handlers/test_management_api_key_groups.py` | CREATE | — | — | — |
+| `tests/handlers/test_management_pbac.py` | MODIFY | `async def test_manager_write_allowed_with_manage(pbac_env, method):` | `:179` | 1 |
 | `tests/policies/test_default_policies_load.py` | MODIFY | `def test_slugs_management_closed_by_default():` | `:97` | 1 |
 
 For repeated anchors in `definitions.py`, edit the calls beginning `row = await self._write_with_run_as(`
@@ -739,8 +837,8 @@ Status: skipped (no accepted exploration document; `reviewer` is `none` in `sdd/
 
 ### Review follow-up
 
-Revision 0.2 addresses the following specification findings. Implementation and execution of the new tests
-remain feature work.
+Revisions 0.2 and 0.4 address the following specification findings. Implementation and execution of the
+new feature tests remain feature work.
 
 | Ledger issue | Revised requirement | Acceptance criteria |
 |---|---|---|
@@ -750,6 +848,11 @@ remain feature work.
 | `issue:2b77e0ffee6e` | Require an active PBAC decision for grant changes | AC2, AC7 |
 | `issue:f8a1bc86b32f` | Bind objects and verify the host read against PostgreSQL | AC6, AC14 |
 | `issue:b7ae8fab0006` | Serialize both management errors as JSON | AC4 |
+| `issue:0d42edd58c7b` | Drain old writers and review stored marks before first publication | AC10 |
+| `issue:c78325b67dae` | Seed legacy PATCH success, distinguish a missing row and include both scheduler suites | AC8, AC13 |
+
+Revision 0.4 also excludes colon-containing slugs from generated grants (AC6) and guards the operator
+bulk update against non-object JSONB values (AC10).
 
 ---
 
@@ -768,3 +871,4 @@ remain feature work.
 | 0.1 | 2026-12-28 | Jesus Lara (drafted with Claude) | Initial draft |
 | 0.2 | 2026-12-28 | Codex | Applied review findings on identity, concurrent writes, legacy edits, PBAC, JSONB, error responses and host guidance |
 | 0.3 | 2026-12-28 | Jesus Lara (recorded with Claude) | Resolved the open questions and approved the spec |
+| 0.4 | 2026-12-29 | Codex | Added rollout checks, safe bulk SQL, literal slug filtering and legacy PATCH and scheduler coverage |
