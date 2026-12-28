@@ -1,7 +1,7 @@
 import asyncio
 import json
 import logging
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from importlib import import_module
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -68,6 +68,29 @@ _HOOKS_LOCATION_ERROR = "hooks are only supported on PostgreSQL 'queries' entrie
 def _declares_hooks(cfg: object) -> bool:
     """True when a source entry dict carries a ``pre-hook`` or ``post-hook`` key."""
     return isinstance(cfg, dict) and any(key in cfg for key in HOOK_KEYS)
+
+
+#: Keys that decide which query runs, where and as whom. Only the pipeline entry may set them.
+RESERVED_CONDITION_KEYS: frozenset[str] = frozenset(
+    {"slug", "tenant", "query", "driver", "datasource", "remote", "worker", *HOOK_KEYS}
+)
+
+
+def _reject_reserved_conditions(name: str, conditions: object) -> None:
+    """Refuse request conditions that would redefine a pipeline entry.
+
+    Args:
+        name: The entry alias, used in the error message.
+        conditions: The request conditions for that entry; non-dict values are ignored.
+
+    Raises:
+        DriverError: When any reserved key is present.
+    """
+    if not isinstance(conditions, dict):
+        return
+    reserved = sorted(RESERVED_CONDITION_KEYS & conditions.keys())
+    if reserved:
+        raise DriverError(f"{name}: {', '.join(reserved)} cannot be passed as request conditions")
 
 
 def classify_output_error(exc: BaseException) -> str | None:
@@ -244,6 +267,7 @@ class MultiQS(BaseQuery):
             definition: "LoadedDefinition | None" = None,
             principal: "QSPrincipal | None" = None,
             identity_context: "SourceIdentityContext | None" = None,
+            authorize: "Callable[[dict, dict, dict], Awaitable[None]] | None" = None,
             **kwargs
     ):
         super().__init__(
@@ -288,6 +312,9 @@ class MultiQS(BaseQuery):
         self._user_session = user_session
         # FEAT-159: delegated-credential context resolved by sources' prepare() on this loop.
         self._identity_context = identity_context
+        # Awaited with the loaded (queries, files, options) before any source starts;
+        # it raises to refuse the whole run. The HTTP handler sets it for stored slugs.
+        self._authorize = authorize
         # FEAT-101: track names of queries dispatched to remote qworker.
         self._remote_queries: list = []
 
@@ -570,18 +597,21 @@ class MultiQS(BaseQuery):
                     if isinstance(self._conditions, dict)
                     else {}
                 )
-                if _declares_hooks(slug_conditions):
-                    raise DriverError(
-                        "'pre-hook'/'post-hook' cannot be passed as request conditions"
-                    )
+                _reject_reserved_conditions(self.slug, slug_conditions)
                 self._queries = {
                     self.slug: {"slug": self.slug, **slug_conditions}
                 }
                 if isinstance(self._conditions, dict):
                     self._conditions.clear()
                 self._options = {}
+                # A slug request never takes files or sources from the body.
+                self._files = {}
+                self._sources = []
 
         await self._preflight_principal()
+        if self._authorize is not None:
+            # Same objects that run below: nothing is re-read between check and use.
+            await self._authorize(self._queries or {}, self._files or {}, self._options or {})
 
         # Cheap request-shape guardrail runs before any DB-backed preflight
         # work: a request with too many sources must fail fast on a local
@@ -673,12 +703,9 @@ class MultiQS(BaseQuery):
         if self._queries:
             for name, query in self._queries.items():
                 conditions = self._conditions.pop(name, {})
-                # FEAT-157: hook SQL only from the pipeline entry, never from request
-                # conditions; popped BEFORE the merge so it never reaches QueryObject.
-                if _declares_hooks(conditions):
-                    raise DriverError(
-                        f"{name}: 'pre-hook'/'post-hook' cannot be passed as request conditions"
-                    )
+                # Identity, dispatch and hook keys (FEAT-157) come only from the pipeline
+                # entry; hooks are popped BEFORE the merge so they never reach QueryObject.
+                _reject_reserved_conditions(name, conditions)
                 query = dict(query)  # do not mutate self._queries (gate re-scans it)
                 pre_hook, post_hook = pop_hooks(query)
                 # those conditions be applied to the query
