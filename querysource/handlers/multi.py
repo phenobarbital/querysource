@@ -1,3 +1,4 @@
+import functools
 import json
 import time
 import traceback
@@ -25,6 +26,21 @@ from ..queries.multi.operators import Filter, GroupBy
 from ..tenant_errors import TenantError
 from ..tenants import QueryIdentity
 from .abstract import AbstractHandler
+
+
+def _has_raw_child(queries: object) -> bool:
+    """Tell whether any pipeline entry carries inline SQL instead of a stored slug.
+
+    Args:
+        queries: The ``queries`` mapping of a pipeline; other types count as empty.
+
+    Returns:
+        True when at least one entry has ``query`` and no ``slug``.
+    """
+    return isinstance(queries, dict) and any(
+        isinstance(cfg, dict) and "query" in cfg and not cfg.get("slug")
+        for cfg in queries.values()
+    )
 
 
 class QueryHandler(AbstractHandler):
@@ -203,6 +219,42 @@ class QueryHandler(AbstractHandler):
                     tenant or "default",
                 )
                 raise
+
+    async def _authorize_pipeline(
+        self, request: web.Request, queries: dict, files: dict, options: dict
+    ) -> None:
+        """Check every resource of a loaded stored pipeline before it runs.
+
+        ``MultiQS`` awaits it with the definition it is about to execute, so the
+        decision covers the stored children and not only the request body.
+
+        Args:
+            request: The current aiohttp web request.
+            queries: The ``queries`` mapping of the pipeline.
+            files: The ``files`` mapping of the pipeline.
+            options: The remaining pipeline options, ``Output`` included.
+
+        Raises:
+            web.HTTPNotFound: When any component is denied.
+        """
+        slugs = [
+            cfg["slug"] for cfg in queries.values()
+            if isinstance(cfg, dict) and cfg.get("slug")
+        ]
+        has_raw = _has_raw_child(queries)
+        await self._preflight_multiquery(
+            request,
+            slugs=slugs,
+            files=list(files),
+            has_raw_query=has_raw,
+            write_access=bool(
+                _output_step_names(options.get("Output")) & WRITE_DESTINATIONS
+                or any(_declares_hooks(cfg) for cfg in queries.values())
+            ),
+        )
+        await self._preflight_multiquery_owned(
+            request, slugs=slugs, files=list(files), has_raw_query=has_raw
+        )
 
     async def columns(self, request: web.Request) -> web.StreamResponse:
         """Column inspection for a stored multi definition.
@@ -471,10 +523,12 @@ class QueryHandler(AbstractHandler):
         ) or bool(
             isinstance(options, dict) and options.get('query') and
             not _queries and not _files and not slug
-        )
+        ) or _has_raw_child(_queries)
         await self._preflight_multiquery(
             request,
-            slugs=list((_queries or {}).keys()),
+            # A stored slug is checked here, before its definition is loaded; its
+            # children are checked by _authorize_pipeline once MultiQS has them.
+            slugs=[slug] if slug else list((_queries or {}).keys()),
             files=list((_files or {}).keys()),
             has_raw_query=_has_raw,
             write_access=bool(
@@ -493,7 +547,7 @@ class QueryHandler(AbstractHandler):
         # `slug` key) has no stored definition to own-check at all —
         # skipped here exactly like `_preflight_multiquery`'s own existing
         # "files/raw actions preserve existing behavior" convention.
-        _owned_slugs = [
+        _owned_slugs = [slug] if slug else [
             cfg["slug"]
             for cfg in (_queries or {}).values()
             if isinstance(cfg, dict) and cfg.get("slug")
@@ -524,9 +578,13 @@ class QueryHandler(AbstractHandler):
             identity_context=SourceIdentityContext.from_request(request, _user_session),
             tenant=_tenant,
             definition=request.get('qs_definition'),
+            authorize=functools.partial(self._authorize_pipeline, request) if slug else None,
         )
         try:
             result, options = await qs.query()
+        except web.HTTPException:
+            # A PBAC denial from _authorize_pipeline keeps its own status (404).
+            raise
         except DataNotFound as dnf:
             total_time = time.monotonic() - started_at
             _remote_queries_on_err = getattr(qs, '_remote_queries', [])
