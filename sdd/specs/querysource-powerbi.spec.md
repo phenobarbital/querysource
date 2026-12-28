@@ -753,9 +753,14 @@ with `QS_POWERBI_E2E=1`. Fail on missing prerequisites in that mode. The SDK tes
 customer gateway's scheduled refresh are separate evidence for AC15. Neither an offline pass
 nor a skipped live test establishes gateway support.
 
-### Validation Contract
+### Required server tests for feature acceptance
 
-tests:
+The current task index covers only TASK-979. The following eight server suites are required for
+FEAT-188 and have no task owners yet. When indexing their implementing modules, move each path
+into the Validation Contract below and regenerate the cached contract. The SDD graph requires
+each test path to exist or be declared by a task. Keep feature acceptance open until all eight
+suites are in the contract and pass alongside the gateway and regression tests.
+
 - tests/odata/test_errors.py
 - tests/odata/test_parser.py
 - tests/odata/test_edm.py
@@ -764,6 +769,10 @@ tests:
 - tests/odata/test_payload.py
 - tests/handlers/test_odata_service.py
 - tests/auth/test_odata_credentials.py
+
+### Validation Contract
+
+tests:
 - tests/e2e/test_powerbi_gateway_oauth.py
 - tests/qsurl/test_core.py
 - tests/qsurl/test_docs.py
@@ -832,7 +841,8 @@ def sales_schema() -> EntitySchema:
   evidence of folded options, incremental date filtering, final row count and pass/fail for each.
   Test gateway `TestConnection`, a refresh after access-token expiry and refusal after revocation.
   Record unsupported combinations explicitly. Claim support only for paths with successful evidence.
-- [ ] `ruff check` passes on every touched file; the Validation Contract passes.
+- [ ] `ruff check` passes on every touched Python file. The Validation Contract includes all eight
+  required server suites, the gateway test and the existing regression tests. All pass.
 
 ---
 
