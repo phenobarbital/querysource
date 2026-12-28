@@ -1,11 +1,11 @@
 # HOTFIX-multiquery-preflight-2: Authorise stored pipelines before execution over HTTP
 
 **Brief**: `sdd/briefs/multiquery-preflight.brief.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: HOTFIX-multiquery-preflight-1
-**Assigned-to**: unassigned
+**Assigned-to**: claude-code
 
 ---
 
@@ -135,15 +135,15 @@ In `query`:
 
 ## Acceptance Criteria
 
-- [ ] v3, denied parent: 404, and `MultiQS` is never built.
-- [ ] Allowed parent with one denied child, file, raw or write grant: 404, and no source starts.
-- [ ] Everything allowed: same result as before.
-- [ ] Stored `TableDelete`, `ExecuteSQL` and hooks each require `datasource:use` on `pg_admin`.
-- [ ] Inline raw child requires `raw_query:execute`.
-- [ ] Denial answers 404, not 500.
-- [ ] No `app["security"]`: no checks. Scheduler `MultiQS(slug=...)`: unchanged.
-- [ ] The tests fail without the change.
-- [ ] `ruff check` is clean on the three files.
+- [x] v3, denied parent: 404, and `MultiQS` is never built.
+- [x] Allowed parent with one denied child, file, raw or write grant: 404, and no source starts.
+- [x] Everything allowed: same result as before.
+- [x] Stored `TableDelete`, `ExecuteSQL` and hooks each require `datasource:use` on `pg_admin`.
+- [x] Inline raw child requires `raw_query:execute`.
+- [x] Denial answers 404, not 500.
+- [x] No `app["security"]`: no checks. Scheduler `MultiQS(slug=...)`: unchanged.
+- [x] The tests fail without the change.
+- [x] `ruff check` is clean on the three files.
 
 ## Validation Commands
 
@@ -160,3 +160,7 @@ In `query`:
 Build the handler as `tests/test_multiquery_hooks_gate_http.py` does (`QueryHandler.__new__` with mocks), but do not
 mock the preflights: use a guardian whose `filter_resources` denies chosen names. Use a real `MultiQS` with a
 preloaded definition and a patched `ThreadQuery` to prove that nothing starts.
+
+## Completion Note
+
+Parent slug checked before its definition is loaded; `MultiQS` awaits `authorize` with the loaded pipeline before any source starts; inline raw children now need `raw_query:execute`; denials keep their 404. 17 tests on the production v3 routes with the real navigator-auth evaluator; 10 fail against the previous code. Granted runs are verified up to dispatch, not against a real database. Full suite: the same 12 failures with and without the change (parquet S3/GCS, qsurl perf, semantic wiring, OTLP export, mixed offsets). ruff clean.

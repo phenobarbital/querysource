@@ -1,7 +1,7 @@
 import asyncio
 import json
 import logging
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from importlib import import_module
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -267,6 +267,7 @@ class MultiQS(BaseQuery):
             definition: "LoadedDefinition | None" = None,
             principal: "QSPrincipal | None" = None,
             identity_context: "SourceIdentityContext | None" = None,
+            authorize: "Callable[[dict, dict, dict], Awaitable[None]] | None" = None,
             **kwargs
     ):
         super().__init__(
@@ -311,6 +312,9 @@ class MultiQS(BaseQuery):
         self._user_session = user_session
         # FEAT-159: delegated-credential context resolved by sources' prepare() on this loop.
         self._identity_context = identity_context
+        # Awaited with the loaded (queries, files, options) before any source starts;
+        # it raises to refuse the whole run. The HTTP handler sets it for stored slugs.
+        self._authorize = authorize
         # FEAT-101: track names of queries dispatched to remote qworker.
         self._remote_queries: list = []
 
@@ -605,6 +609,9 @@ class MultiQS(BaseQuery):
                 self._sources = []
 
         await self._preflight_principal()
+        if self._authorize is not None:
+            # Same objects that run below: nothing is re-read between check and use.
+            await self._authorize(self._queries or {}, self._files or {}, self._options or {})
 
         # Cheap request-shape guardrail runs before any DB-backed preflight
         # work: a request with too many sources must fail fast on a local
