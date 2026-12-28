@@ -650,7 +650,9 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
   ```
 
 ### Module 12: Gateway connector
-- **Path**: `connectors/powerbi/QuerySource.pq`, `connectors/powerbi/README.md`
+- **Task**: TASK-979 — Develop the gateway OAuth connector and its end-to-end test.
+- **Path**: `connectors/powerbi/QuerySource.pq`, `connectors/powerbi/README.md`,
+  `tests/e2e/test_powerbi_gateway_oauth.py`
 - **Responsibility**: a Power Query custom connector that wraps `OData.Feed` on the endpoint and signs
   in against the navigator-auth OAuth2 server (authorization code + PKCE, refresh). For customers
   outside Entra. Refresh in the Service needs an on-premises data gateway installed by the customer.
@@ -730,6 +732,7 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
 | `test_odata_basic_key` / `test_odata_entra_bearer` | real companion NA-1/NA-2, including Basic with an empty username and no cookie fallback |
 | `test_odata_entra_subject` | deny reused UPN with a different object, wrong tenant, disabled user, missing subject and unlinked identities |
 | `test_odata_oauth_user` | NA-5 bearer resolves the consenting user with no cookie, rejects expired or revoked credentials per issuer policy |
+| `test_powerbi_gateway_oauth` | TASK-979 exercises the built connector through PQTest against the deployed OData service. Check TestConnection, scoped rows across pages, token renewal and refusal after revocation |
 | `test_odata_direct_visibility` | prime cache as A, deny B outside the program with broad PBAC and with PBAC off for bearer, no prepare/probe on program denial |
 | `test_odata_resource_denial` | datasource or driver deny hides both discovery entries and returns 404 before schema prepare or data execution |
 | `test_odata_raw_excluded` | real raw PostgreSQL definition with declared columns absent from discovery and direct URL, no execution |
@@ -745,6 +748,11 @@ Run identity and challenge logic with simulated request state in every build. On
 integration cases may skip for missing NA capabilities on the baseline. A coordinated release must
 run those cases against the pinned companion with zero capability skips.
 
+TASK-979 runs fixture and result checks offline. Its live test runs only when explicitly selected
+with `QS_POWERBI_E2E=1`. Fail on missing prerequisites in that mode. The SDK test and the
+customer gateway's scheduled refresh are separate evidence for AC15. Neither an offline pass
+nor a skipped live test establishes gateway support.
+
 ### Validation Contract
 
 tests:
@@ -756,6 +764,7 @@ tests:
 - tests/odata/test_payload.py
 - tests/handlers/test_odata_service.py
 - tests/auth/test_odata_credentials.py
+- tests/e2e/test_powerbi_gateway_oauth.py
 - tests/qsurl/test_core.py
 - tests/qsurl/test_docs.py
 - tests/qsurl/test_qs_residual.py
@@ -1005,6 +1014,7 @@ Verified against: `50abed0b`
 | `querysource/handlers/odata.py` | CREATE | — | — | — |
 | `connectors/powerbi/QuerySource.pq` | CREATE | — | — | — |
 | `connectors/powerbi/README.md` | CREATE | — | — | — |
+| `tests/e2e/test_powerbi_gateway_oauth.py` | CREATE | — | — | — |
 | `docs/ODATA.md` | CREATE | — | — | — |
 | `tests/odata/__init__.py`, `tests/odata/corpus.json`, `tests/odata/test_{errors,parser,edm,schema,csdl,payload}.py` | CREATE | — | — | — |
 | `tests/handlers/test_odata_service.py` | CREATE | — | — | — |
@@ -1160,7 +1170,7 @@ for credential setup. The Service may ignore query options when checking credent
   Verify that each partition sends both filter bounds, the SQL provider applies them before paging,
   and a boundary row appears once. If folding fails, test the physical timestamp with matching
   offset-aware bounds. A locally filtered full download fails this check.
-- [ ] **Spike 4 — gateway OAuth.** Build and install the M12 package, verify `TestConnection`,
+- [ ] **Spike 4 — gateway OAuth (TASK-979).** Build and install the M12 package, verify `TestConnection`,
   refresh after access-token expiry, then revoke the grant and verify that renewal fails.
 
 ### External decisions
@@ -1223,3 +1233,4 @@ open until §4 and §5 pass.
 | 0.1 | 2026-12-28 | Jesus Lara | Initial draft from `sdd/proposals/querysource-powerbi.proposal.md` |
 | 0.2 | 2026-12-28 | Codex | Applied review R1–R8, expanded validation and specified gateway refresh evidence. |
 | 0.3 | 2026-12-28 | Codex | Verified key lifecycle, retained explicit exposure and separated refresh decisions from live trials and deployment inputs. |
+| 0.4 | 2026-12-28 | Codex | Assigned gateway OAuth and end-to-end testing to TASK-979 and included the test in feature validation. |
