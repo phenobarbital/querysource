@@ -282,7 +282,7 @@ sdd/state/.intake/
 
 # >>> parrot sdd (managed) >>>
 # SDD feature worktrees (parrot sdd worktree ensure)
-.claude/worktrees/
+/.parrot/worktrees/
 # parrot's local state (ledger index, wiki store), ignored as parrot claude|codex|google install do
 .parrot/
 # Claude Code per-user settings (personal permissions written by parrot claude install)
@@ -294,6 +294,11 @@ env/**/.env
 /logs/
 # parrot runtime output (OUTPUT_DIR at the project root: generated charts, files)
 /outputs/
+# SDD staging (promoted into sdd/state/<FEAT-ID>/ or pruned)
+sdd/state/.brief/
+sdd/state/.intake/
+sdd/state/.design_research/
+sdd/state/.contributions/
 # <<< parrot sdd (managed) <<<
 
 # Local artifacts (data dumps, reports, run logs)

@@ -5,10 +5,11 @@ description: Code review a completed SDD task against acceptance criteria, code 
 
 # SDD Code Review
 
-## Full procedure and Codex adaptations
+## Full procedure and host adaptations
 
 Before executing, read the [full sdd-codereview procedure](../../../.claude/commands/sdd-codereview.md)
-and the [Codex adaptation contract](../../../docs/sdd/CODEX.md#codex-adaptation-contract).
+and your host's adaptation contract: the [Codex adaptation contract](../../../docs/sdd/CODEX.md#codex-adaptation-contract)
+on Codex, or the [Antigravity adaptation contract](../../../docs/sdd/AGY.md#antigravity-adaptation-contract) on Google Antigravity (`agy`).
 Follow the full procedure for details omitted from this summary. The adaptation
 contract and the Codex-specific instructions below override Claude runtime syntax
 and legacy shell examples; retain all workflow gates and evidence requirements.
@@ -32,6 +33,7 @@ Reads the task file from `sdd/tasks/completed/`, loads all referenced source fil
 - Verify the chain of thought and code anchors: check actual files, classes, methods, and line ranges.
 - Treat reviewer second-opinions as advisory: confirm, reject, or escalate each finding.
 - Never report an unverifiable claim as a finding.
+- Reuse review is independent: inspect the diff before the implementer's verdict; cite both the existing candidate and the changed location (file:line) with a behavioral comparison and a smaller remedy; a partial match with different safety semantics is not a finding; never reject solely by LOC; then compare assessments and request missing proof.
 
 ## Workflow
 
