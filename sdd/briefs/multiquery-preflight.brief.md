@@ -2,7 +2,7 @@
 kind: brief
 slug: multiquery-preflight
 key: multiquery-preflight
-base_branch: main
+base_branch: dev
 source:
   type: text
   ref: sdd/state/FEAT-189/findings (F002, F003, F004, F006), on dev
@@ -14,8 +14,7 @@ created: '2026-12-28'
 
 # Brief: Authorise stored MultiQuery pipelines before running them
 
-> **Public repository.** This branch describes an unfixed vulnerability. Do not push it, or open its PR, until the
-> fix is implemented on it and ready to release.
+> **Public repository.** The fix is implemented on this branch. Release it soon after the PR is public.
 
 ## Problem
 
@@ -84,7 +83,7 @@ Behaviour changes to announce:
   A client using one of these names as a filter must change it.
 
 With `policies/baseline.yaml` loaded, any authenticated user still passes; check the production policies first.
-After release, merge `main` back into `dev`.
+The PR targets `dev` (owner decision, 2026-12-28); `main` stays unfixed until `dev` is released.
 
 ## Validation commands
 

@@ -3,7 +3,7 @@
   "feature_id": "BRIEF-multiquery-preflight",
   "spec": "sdd/briefs/multiquery-preflight.brief.md",
   "type": "brief",
-  "base_branch": "main",
+  "base_branch": "dev",
   "created_at": "2026-12-28",
   "completed_at": "2026-12-28T17:18:35Z",
   "parallel_semantics": "exclusive",
