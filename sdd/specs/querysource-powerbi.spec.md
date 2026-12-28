@@ -111,6 +111,7 @@ Decisions carried from the proposal Q&A:
 - **U3** — reuse navigator-auth user-bound keys. Access is determined by the owner, route opt-in,
   PBAC and row filters. Keys have no individual OAuth scopes. Replace a key by issuing a new one,
   updating the Power BI credential, verifying refresh, then revoking the old key. See §8 for evidence.
+  navigator-auth FEAT-144 adds a rotation call (successor plus grace period) for the same procedure.
 - **U4** — an Entra caller must have an existing Navigator user with a verified Azure identity.
   Resolve only by the immutable pair `(tid, oid)`. UPN is display information. The review in §9
   supersedes the proposal's fallback while retaining the original answer in §8.
@@ -264,6 +265,7 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
 
 | Module | Eligible? | Decided patterns / exact contracts | Why not (if no) |
 |---|---|---|---|
+| M0: Power BI spike | no | — | needs the deployed host, the Entra registration and a person operating Power BI |
 | M1: errors | yes | class, kinds, status map and envelope fixed below | — |
 | M2: parser | yes | grammar scope, IR output and rewrites fixed below; corpus-driven tests | — |
 | M3: edm | yes | type table and serialisation rules fixed below | — |
@@ -277,6 +279,27 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
 | M11: BigQuery describe_columns | no | — | BigQuery schema call must be chosen after reading the driver (unverified, §6) |
 | M12: gateway connector | no | — | requires the OAuth client registration and gateway validation with navigator-auth |
 | M13: docs | yes | pages listed below | — |
+
+### Module 0: Power BI spike (blocking, runs first)
+- **Path**: `scripts/odata_spike/server.py`, `scripts/odata_spike/README.md`, `sdd/state/FEAT-188/spike-results.md`
+- **Responsibility**: answer spikes 1–3 of §8 with a real Power BI before Module 7 and the date
+  rewrite of Module 2 are built. A standalone aiohttp app with synthetic rows and no QuerySource
+  imports: service document, `$metadata`, one entity set with `created_at` (`Edm.DateTimeOffset`) and
+  `created_at_date` (`Edm.Date`), and `@odata.nextLink` over two pages. It accepts one key read from the
+  environment as the Basic password, answers an empty bearer with the tenant-specific challenge, and
+  logs the query options of every request plus the claims `aud`, `tid`, `scp`, `appid` of a received
+  bearer. It never verifies or stores a token, never logs the key, is not registered in
+  `QuerySource.setup` and serves no real data.
+- **Procedure** (README, run by the owner): deploy on the environment's public HTTPS host with the
+  injected host and tenant values, then record in `spike-results.md`, for Desktop, on-demand refresh
+  and scheduled refresh: spike 1 (Basic through the gateway, then without one), spike 2 (same-tenant
+  Organizational account; a second tenant only as an exploratory note), spike 3 (the folded `$filter`
+  text for incremental windows on `created_at_date` and on `created_at`).
+- **Outcome rules**: write each result into §8 and into the affected module before its task starts.
+  Spike 1 without a gateway failing changes documentation only. Spike 2 failing in the same tenant
+  stops Module 7's Entra transport until the registration is corrected. Spike 3 decides whether
+  Module 2 keeps the `_date` rewrite or filters the physical timestamp.
+- **Depends on**: none. Spike 4 stays with TASK-979, after Module 12 can be built.
 
 ### Module 1: OData errors
 - **Path**: `querysource/odata/errors.py`, `querysource/odata/__init__.py`
@@ -509,7 +532,7 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
 - **Path**: `querysource/odata/credentials.py`
 - **Responsibility**: turn the request state left by navigator-auth into the session QS reads, and emit
   the Power BI challenge.
-- **Depends on**: Module 1 and navigator-auth request-state contract (NA-1, NA-2, NA-5)
+- **Depends on**: Module 0 (spike results), Module 1 and navigator-auth request-state contract (NA-1, NA-2, NA-5)
 - **Rules**:
   - Match only `/odata` or paths beginning with `/odata/`. For every method, reject any decoded
     `apikey` query parameter (including blank and repeated values) with `403` before challenge,
@@ -841,6 +864,8 @@ def sales_schema() -> EntitySchema:
   evidence of folded options, incremental date filtering, final row count and pass/fail for each.
   Test gateway `TestConnection`, a refresh after access-token expiry and refusal after revocation.
   Record unsupported combinations explicitly. Claim support only for paths with successful evidence.
+- [ ] AC16: `sdd/state/FEAT-188/spike-results.md` records spikes 1–3 from the Module 0 endpoint, and §8 and
+  the affected modules reflect them, before the tasks of Module 7 and of the Module 2 date rewrite start.
 - [ ] `ruff check` passes on every touched Python file. The Validation Contract includes all eight
   required server suites, the gateway test and the existing regression tests. All pass.
 
@@ -1012,6 +1037,7 @@ Verified against: `50abed0b`
 
 | File | Action | Verbatim anchor line | Verified at | Occurrences |
 |---|---|---|---|---|
+| `scripts/odata_spike/server.py`, `scripts/odata_spike/README.md`, `sdd/state/FEAT-188/spike-results.md` | CREATE | — | — | — |
 | `querysource/odata/__init__.py` | CREATE | — | — | — |
 | `querysource/odata/errors.py` | CREATE | — | — | — |
 | `querysource/odata/grammar.lark` | CREATE | — | — | — |
@@ -1102,13 +1128,15 @@ No new dependency is added.
 
 - **Isolation**: one feature worktree for the spec; each task gets its own sub-worktree.
 - **Module dependency graph**:
+  - M7 → M0 and M2 → M0 (the spike results fix the credential transports and the date rewrite).
+    M0 needs a person; its task is not delegated and is the first one scheduled.
   - M2 → M1 (raises `ODataError`), M2 → M4 (`EntitySchema` type)
   - M4 → M1, M4 → M3 (`edm_type`)
   - M5 → M4, M6 → M3, M6 → M4, M7 → M1 (authentication error envelopes)
   - M9 → M1, M2, M4, M5, M6, M7, M8
   - M10 → M7, M9
   - M12 → M9; M13 → M9, M10, M11, M12
-  - M1, M3, M8 and M11 have no logical dependencies on one another. Serialize edits to shared
+  - M0, M1, M3, M8 and M11 have no logical dependencies on one another. Serialize edits to shared
     files. M2, M5 and M6 can run concurrently once M4 exists.
 - **Shared files**: `querysource/providers/bigquery.py` (M8 capability line, M11 method);
   `querysource/odata/__init__.py` (M1 creates, later modules add exports).
@@ -1149,12 +1177,14 @@ Omitted: the decision audit is not configured in this repository.
   and revocation. Neither offers in-place rotation or per-key scopes (§6). A new key receives a new
   device ID and lasts 90–730 days, default 180. Update any policy tied to that ID during replacement.
   OAuth refresh-token rotation in M12 is independent of API-key replacement.
+  Expiration already exists (`duration_days`, `expires_at`). Rotation is added by navigator-auth FEAT-144
+  (`POST /api/v1/api_keys/{device_id}/rotate`: successor plus grace period). Per-key scopes stay out.
 - [x] **Exposure policy.** Retain the approved explicit opt-in in §2. Program membership alone never
   publishes a slug. Enforce the identical rule for both documents and direct reads (AC1).
 - [x] **Basic refresh baseline.** The [OData Feed connector documentation](https://learn.microsoft.com/en-us/power-query/connectors/odata-feed)
   marks Basic as requiring a gateway. Use that configuration for the Service target. F093 records
   reports of gateway-free refresh, which remain an additional trial.
-- [x] **Entra tenant boundary.** Target same-tenant Service refresh. Microsoft excludes multitenant
+- [x] **Entra tenant boundary.** Target same-tenant Service refresh (owner: "si, single tenant por ahora"). Microsoft excludes multitenant
   OAuth2 connections from [Power BI Service refresh support](https://learn.microsoft.com/en-us/power-bi/connect-data/refresh-troubleshooting-refresh-scenarios#refresh-fails-when-updating-data-from-sources-that-use-microsoft-entra-id-oauth).
   Classify second-tenant results as exploratory, even if a particular setup succeeds.
 - [x] **Incremental windows.** Keep case-sensitive `RangeStart` and `RangeEnd` as Date/Time parameters.
@@ -1166,6 +1196,10 @@ Omitted: the decision audit is not configured in this repository.
   consenting user. A client-credentials token cannot stand in for that user.
 
 ### Live validation for AC15
+
+Spikes 1–3 run first, against the Module 0 endpoint, and block Module 7 and the date rewrite of
+Module 2 (owner decision: "adelantarlos"). They are repeated against the finished endpoint for AC15.
+Spike 4 needs the built connector and stays with TASK-979.
 
 These trials require a deployed endpoint and a Power BI environment. Record separate results for
 Desktop, on-demand refresh and scheduled refresh, including failed attempts. Use the service root
@@ -1185,12 +1219,17 @@ for credential setup. The Service may ignore query options when checking credent
 
 ### External decisions
 
-- [ ] **Deployment owner.** Supply the verified public HTTPS host and owning Entra tenant for each
-  environment. Derive `ODATA_RESOURCE_URI` from the service root and configure the tenant-specific
-  challenge. The sample host in §2 is illustrative. — *Owner: Jesus Lara*
-- [ ] **Companion API.** Confirm the released Entra mechanism constant and route opt-in markers
-  for Basic and Entra. Neither inspected version exports them. Bind them in Module 7 and verify
-  AC13 against the pinned release. — *Owner: navigator-auth spec*
+- [x] **Deployment owner.** — *Resolved by the owner*: estan en el ENV inyectados. The public host and
+  the owning Entra tenant are injected through each environment's variables; no value is recorded in
+  this spec. Module 10 reads them through navconfig, derives `ODATA_RESOURCE_URI` from the service
+  root and fails startup when `ODATA_ENABLED` is true and either is missing. The sample host in §2 is
+  illustrative.
+- [ ] **Companion API.** Specified in navigator-auth FEAT-144
+  (`sdd/specs/entra-resource-bearer-apikey-rotation.spec.md` in that repository): markers
+  `allow_basic_apikeys` and `allow_entra_bearer` in `navigator_auth.decorators`, constant
+  `AUTH_MECHANISM_ENTRA` in `navigator_auth.conf`, claims in `request["entra_claims"]`. That spec is a
+  draft: bind the names in Module 7 only against the pinned release and verify AC13 there.
+  — *Owner: navigator-auth FEAT-144*
 
 ---
 
@@ -1244,3 +1283,4 @@ open until §4 and §5 pass.
 | 0.2 | 2026-12-28 | Codex | Applied review R1–R8, expanded validation and specified gateway refresh evidence. |
 | 0.3 | 2026-12-28 | Codex | Verified key lifecycle, retained explicit exposure and separated refresh decisions from live trials and deployment inputs. |
 | 0.4 | 2026-12-28 | Codex | Assigned gateway OAuth and end-to-end testing to TASK-979 and included the test in feature validation. |
+| 0.5 | 2026-12-28 | Jesus Lara | Owner decisions: spikes 1–3 first (Module 0), single tenant, environment-injected host and tenant, key rotation through navigator-auth FEAT-144. |
