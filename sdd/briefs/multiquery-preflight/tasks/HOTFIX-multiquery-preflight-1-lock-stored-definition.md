@@ -1,11 +1,11 @@
 # HOTFIX-multiquery-preflight-1: Lock the stored definition against request input
 
 **Brief**: `sdd/briefs/multiquery-preflight.brief.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: S (< 2h)
 **Depends-on**: none
-**Assigned-to**: unassigned
+**Assigned-to**: claude-code
 
 ---
 
@@ -102,12 +102,12 @@ At line 573 call `_reject_reserved_conditions(self.slug, slug_conditions)`; at l
 
 ## Acceptance Criteria
 
-- [ ] Every reserved key is rejected in both merge points, and no `ThreadQuery` is created.
-- [ ] Ordinary conditions still reach the child.
-- [ ] A plain slug with `files` and `sources` in the body runs only the slug.
-- [ ] A stored child that defines `remote` and `worker` still runs remotely.
-- [ ] The tests fail without the change.
-- [ ] `ruff check querysource/queries/multi/__init__.py tests/test_multiqs_reserved_conditions.py` is clean.
+- [x] Every reserved key is rejected in both merge points, and no `ThreadQuery` is created.
+- [x] Ordinary conditions still reach the child.
+- [x] A plain slug with `files` and `sources` in the body runs only the slug.
+- [x] A stored child that defines `remote` and `worker` still runs remotely.
+- [x] The tests fail without the change.
+- [x] `ruff check querysource/queries/multi/__init__.py tests/test_multiqs_reserved_conditions.py` is clean.
 
 ## Validation Commands
 
@@ -119,3 +119,7 @@ At line 573 call `_reject_reserved_conditions(self.slug, slug_conditions)`; at l
 
 Follow `tests/test_multiqs_source_hooks.py` (`captured` and `_repo` helpers). Parametrise over
 `RESERVED_CONDITION_KEYS` for: a plain slug, a stored slug child and a stored raw child.
+
+## Completion Note
+
+Reserved keys are rejected at both merge points, and a plain slug ignores `files` and `sources` from the body. 30 new tests; 22 fail against the previous code (hook keys were already rejected). Related suites pass and ruff is clean on both files.
