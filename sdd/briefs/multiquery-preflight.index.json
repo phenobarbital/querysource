@@ -1,0 +1,54 @@
+{
+  "feature": "multiquery-preflight",
+  "feature_id": "BRIEF-multiquery-preflight",
+  "spec": "sdd/briefs/multiquery-preflight.brief.md",
+  "type": "brief",
+  "base_branch": "main",
+  "created_at": "2026-12-28",
+  "completed_at": null,
+  "parallel_semantics": "exclusive",
+  "validation_contract": "required",
+  "review_profile": "full",
+  "ledger_issues": [],
+  "claim_actor": null,
+  "tasks": [
+    {
+      "id": "HOTFIX-multiquery-preflight-1",
+      "slug": "lock-stored-definition",
+      "title": "Lock the stored definition against request input",
+      "feature_id": "BRIEF-multiquery-preflight",
+      "feature": "multiquery-preflight",
+      "spec": "sdd/briefs/multiquery-preflight.brief.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "S",
+      "depends_on": [],
+      "parallel": false,
+      "parallelism_notes": "Shares querysource/queries/multi/__init__.py with task 2",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/briefs/multiquery-preflight/tasks/HOTFIX-multiquery-preflight-1-lock-stored-definition.md"
+    },
+    {
+      "id": "HOTFIX-multiquery-preflight-2",
+      "slug": "http-preflight",
+      "title": "Authorise stored pipelines before execution over HTTP",
+      "feature_id": "BRIEF-multiquery-preflight",
+      "feature": "multiquery-preflight",
+      "spec": "sdd/briefs/multiquery-preflight.brief.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [
+        "HOTFIX-multiquery-preflight-1"
+      ],
+      "parallel": false,
+      "parallelism_notes": "Runs after task 1",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/briefs/multiquery-preflight/tasks/HOTFIX-multiquery-preflight-2-http-preflight.md"
+    }
+  ]
+}
