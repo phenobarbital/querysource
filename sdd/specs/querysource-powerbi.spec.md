@@ -55,7 +55,8 @@ gateway the customer installs).
 
 - Write operations, `$batch`, `$expand` / navigation properties, `$apply`, `$search`, DirectQuery.
 - `$count=true` and `/{EntitySet}/$count`: answered with `501`. Power Query does not emit them (F086).
-- Multi-query slugs, tenant stores other than the default one, and non-SQL providers.
+- Multi-query slugs, raw SQL definitions (`is_raw=True`), non-default stores and non-SQL providers.
+- Snapshot isolation across HTTP requests. Paging guarantees apply to an unchanged result set.
 - Slugs with mandatory parameters as OData function imports: they do not appear in the Power BI
   navigator (F089). A parameterised slug is exposed only when its placeholders have defaults.
 - The "Web API" credential of Power BI: its documented transport is a URL parameter and it is reported as
@@ -83,15 +84,18 @@ holds the protocol code; nothing in it touches a database driver.
 
 Request flow for `GET /odata/{EntitySet}?$filter=…`:
 
-1. `odata_challenge_middleware` (outermost): no usable credential → `401` + challenge, without calling
-   downstream.
-2. navigator-auth authenticates the request (session, Navigator bearer, API key, and — after the
-   companion release — Entra bearer and Basic-transported key).
-3. `query_middleware` audits the call (operation `odata`).
-4. `ODataService.entity_set`: seed `request["user_session"]` from the credential → resolve entity set to
-   slug → PBAC `slug:execute` → load the cached `EntitySchema` → `parse_query_options` → IR →
-   `resolve_capabilities` → `split` → `QS(residual=plan)` → PBAC `datasource:use` / `driver:use` →
-   `query.query(output_format="iter")` → `build_collection_response`.
+1. An outer `query_middleware` instance observes only the matched entity route. It wraps every outcome,
+   including a refusal before slug resolution. Other OData routes pass through without usage events.
+2. `odata_challenge_middleware` rejects URL keys first, then challenges absent credentials and empty
+   bearers. It normalises downstream authentication errors, including returned responses.
+3. navigator-auth verifies the credential. The handler binds one existing user's identity and session.
+4. Resolve the name against eligible default-store definitions, enforce program membership and
+   `slug:execute`, and bind the authorized definition revision to the request. Check datasource and driver
+   permissions before schema cache access, prepare or dry-run. Discovery uses these same checks per set.
+5. Parse options against that schema, rewrite virtual properties, complete the ordering and compute the
+   page window. Run `resolve_capabilities` → `split` → `QS(residual=plan)` with that same definition.
+   Check the actual execution provider against the authorized datasource and driver before
+   `query.query(output_format="iter")`. Build the OData collection only on success.
 
 The handler builds its own responses. `DataOutput` is not used: it answers an empty result with 204,
 hard-codes `Content-Type` and has a non-OData error envelope (F008).
@@ -104,16 +108,19 @@ Decisions carried from the proposal Q&A:
 - **U2** — the Entra verifier, the Basic-transported key and the JWKS cache fix land in navigator-auth,
   in a release coordinated with this one (contract below).
 - **U3** — API keys are the navigator-auth 1.x keys; no credential store is added in QuerySource.
-- **U4** — an Entra caller maps by `oid` (fallback UPN) to an existing navigator user with an Azure
-  identity. An unknown user is refused; there is no per-tenant service identity.
+- **U4** — an Entra caller must have an existing Navigator user with a verified Azure identity.
+  Resolve only by the immutable pair `(tid, oid)`. UPN is display information. The review in §9
+  supersedes the proposal's fallback while retaining the original answer in §8.
 - **U5** — SQL drivers, PostgreSQL and BigQuery included; declared schema where prepare gives no types.
 
 Decisions taken in this spec:
 
 - **Opt-in exposure.** A slug is an entity set only when `attributes["odata"]["enabled"]` is true.
   `$metadata` must describe every listed slug, and a prepare per visible slug does not scale.
-- **Synthetic key.** Every entity type has `__rowid` (`Edm.Int64`, non-null): the row's position in the
-  filtered, ordered result (offset + index). A declared `key` replaces it.
+- **Stable identity and ordering.** A declared `key` is preferred. A slug without one must declare
+  `stable_order`, a unique tuple of non-null source properties. It gets an import-only `__rowid`
+  (`Edm.Int64`, non-null) equal to the zero-based absolute position in the filtered, ordered result.
+  The position is calculated after ordering and cannot order the source itself.
 - **Responses are OData 4.0** (`OData-Version: 4.0`, `odata.metadata=minimal`, `@odata.`-prefixed control
   information).
 - **Partition column.** A slug may declare `partition_column`; `$metadata` then also exposes
@@ -121,7 +128,7 @@ Decisions taken in this spec:
 
 ### Component Diagram
 ```
-Power BI ──HTTP──→ odata_challenge_middleware ──→ navigator-auth ──→ query_middleware
+Power BI ──HTTP──→ query_middleware ──→ odata_challenge_middleware ──→ navigator-auth
                                                                           │
                                                                     ODataService (QSUrlService)
                           ┌───────────────┬───────────────┬───────────────┼────────────────┐
@@ -140,7 +147,7 @@ Power BI ──HTTP──→ odata_challenge_middleware ──→ navigator-auth
 | `QS` | uses | `residual=` plan; `query(output_format="iter")` returns `(rows, error)` |
 | `provider.describe_columns` | uses + extends | typed columns; new override on `bigqueryProvider` |
 | `resolve_principal`, `build_program_predicate`, `filter_visible` | uses | service document scope |
-| `query_middleware` | modifies | new operation `odata`; Basic-transported key gate |
+| `query_middleware` | modifies | outer usage audit for `odata`, late slug resolution and route-specific credential checks |
 | `QuerySource.setup` | modifies | routes, middleware registration |
 | navigator-auth pipeline | depends on | request state: `AUTH_MECHANISM_KEY`, `userdata`, `authenticated` |
 
@@ -151,11 +158,16 @@ Not implemented by this spec's tasks. The names below are **proposed**; the comp
 
 | ID | Required behaviour | Today |
 |---|---|---|
-| NA-1 | On a handler that opts in, an API key sent as the password of `Authorization: Basic` (any or empty user) is accepted with the same result as the `X-API-KEY` header: `request[AUTH_MECHANISM_KEY] == AUTH_MECHANISM_APIKEY`, `request["userdata"]`, `request["authenticated"] is True` | `APIKeyAuth.get_payload` reads the header or `?apikey=` only (`backends/api.py:92-97`) |
-| NA-2 | On a handler that opts in, a bearer issued by Entra for the resource app is verified (signature by JWKS, `aud`, `iss` by token version, `tid` allow-list, `scp`, `appid`/`azp`) and mapped by `oid`/UPN to an existing user; request state as NA-1 with a new mechanism value (proposed `"entra"`) | `AzureAuth.verify_external_token` rejects that audience (`backends/azure.py:595`); reusable base `ExternalAuth._verify_jwt` (`backends/external.py:1500`) |
+| NA-1 | On a handler that opts in, an API key sent as the password of `Authorization: Basic` (any or empty user) is accepted with the same result as the `X-API-KEY` header: `request[AUTH_MECHANISM_KEY] == AUTH_MECHANISM_APIKEY`, `request["userdata"]`, `request["authenticated"] is True` | `APIKeyAuth.get_payload` has no Basic key transport (`backends/api.py:88-97`) |
+| NA-2 | On a handler that opts in, a bearer issued by Entra for the resource app is verified (signature by JWKS, `aud`, `iss` by token version, `tid` allow-list, `scp`, `appid`/`azp`) and mapped by verified `(tid, oid)` to exactly one active user; request state as NA-1 with a new mechanism value (proposed `"entra"`) | `AzureAuth.verify_external_token` rejects that audience (`backends/azure.py:595`); reusable base `ExternalAuth._verify_jwt` (`backends/external.py:1500`) |
 | NA-3 | Settings for NA-2: resource audience(s), allowed tenants, required scope, accepted client app ids | none (`conf.py:448-450` has login settings only) |
 | NA-4 | JWKS fetched without blocking the loop, cached with TTL, refetched on an unknown `kid` | `jwksutils.get_jwks` (`backends/jwksutils.py:95`) |
 | NA-5 | Access tokens of the navigator-auth OAuth2 server authenticate `/odata` requests as the user who consented | expected to work through the bearer path of the main pipeline; to be confirmed by a test in Module 9 |
+
+NA-2 requires delegated access. Reject missing, ambiguous, disabled or unlinked subjects and mismatched
+tenant/object pairs with `401`, even when a UPN matches. No automatic linking or fallback to another
+credential on failure. Use the registered resource URI for v1 audiences and the API client ID for v2.
+See [Microsoft's claims validation guidance](https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation).
 
 Until the companion release is pinned, the endpoint works with the two credentials navigator-auth
 already delivers: a Navigator bearer and the `X-API-KEY` header.
@@ -163,8 +175,9 @@ already delivers: a Navigator bearer and the `X-API-KEY` header.
 ### Data Models
 ```python
 # querysource/odata/schema.py
-@dataclass(frozen=True)
-class EdmProperty:
+from pydantic import BaseModel
+
+class EdmProperty(BaseModel, frozen=True):
     name: str            # OData SimpleIdentifier
     column: str          # source column
     edm_type: str        # "Edm.String", "Edm.Int64", ...
@@ -173,18 +186,19 @@ class EdmProperty:
     scale: int | None = None
     virtual: bool = False   # __rowid and <partition>_date
 
-@dataclass(frozen=True)
-class EntitySchema:
+class EntitySchema(BaseModel, frozen=True):
     entity_set: str      # OData name
     slug: str
     properties: tuple[EdmProperty, ...]
     key: tuple[str, ...]
+    stable_order: tuple[str, ...]  # ordered source properties, defaults to the declared key
     partition_column: str | None
+    timezone: str = "UTC"         # validated IANA zone
+    revision: str                 # LoadedDefinition.revision
     source: Literal["declared", "prepare"]
 
 # querysource/odata/credentials.py
-@dataclass(frozen=True)
-class ODataIdentity:
+class ODataIdentity(BaseModel, frozen=True):
     mechanism: str       # "apikey" | "entra" | "bearer" | "cookie"
     user_id: int | str
     claims: Mapping[str, Any]
@@ -195,7 +209,8 @@ Declared schema on a slug (`QueryModel.attributes`, jsonb — no migration):
 {"odata": {"enabled": true, "name": "Sales", "key": ["sale_id"], "partition_column": "created_at",
            "timezone": "UTC",
            "columns": [{"name": "sale_id", "type": "Edm.Int64", "nullable": false},
-                       {"name": "amount", "type": "Edm.Decimal", "precision": 18, "scale": 4}]}}
+                       {"name": "amount", "type": "Edm.Decimal", "precision": 18, "scale": 4},
+                       {"name": "created_at", "type": "Edm.DateTimeOffset", "precision": 6}]}}
 ```
 
 ### New Public Interfaces
@@ -220,11 +235,18 @@ Settings (`querysource/conf.py`, navconfig):
 | Key | Default | Meaning |
 |---|---|---|
 | `ODATA_ENABLED` | `False` | registers the routes and the challenge middleware |
-| `ODATA_BASE_URL` | none | public base URL used in `@odata.context` and `@odata.nextLink`; must equal the Application ID URI |
+| `ODATA_BASE_URL` | none | public HTTPS service root including the route prefix, e.g. `https://api.example.com/odata` |
+| `ODATA_RESOURCE_URI` | derived | HTTPS origin of that root, e.g. `https://api.example.com`, used for Entra registration |
 | `ODATA_AUTHORIZATION_URI` | none | value of `authorization_uri` in the challenge, e.g. `https://login.microsoftonline.com/<tenant>/oauth2/authorize` |
 | `ODATA_PAGE_SIZE` | `5000` | rows per page |
 | `ODATA_SCHEMA_CACHE_TTL` | `900` | seconds an `EntitySchema` is cached |
 | `ODATA_NAMESPACE` | `QuerySource` | CSDL schema namespace |
+
+With OData enabled, validate these settings at startup. Require a public service root and an HTTPS
+authorization URI. Reject userinfo, query strings, fragments, an inconsistent resource override and
+non-positive page sizes. Normalize a trailing slash once. Use configured public URLs for all links,
+including behind a proxy. Never copy a request Host or forwarded header into a link.
+[Power Query derives its resource from the origin](https://learn.microsoft.com/en-us/power-query/connector-authentication#supported-workflow).
 
 ---
 
@@ -245,7 +267,7 @@ Settings (`querysource/conf.py`, navconfig):
 | M9: handler | yes | step order fixed in §2 Overview | — |
 | M10: wiring | yes | anchors in §6 Edit Sites | — |
 | M11: BigQuery describe_columns | no | — | BigQuery schema call must be chosen after reading the driver (unverified, §6) |
-| M12: gateway connector | no | — | needs the spike item 4 result and the OAuth client registration decided with navigator-auth |
+| M12: gateway connector | no | — | requires the OAuth client registration and gateway validation with navigator-auth |
 | M13: docs | yes | pages listed below | — |
 
 ### Module 1: OData errors
@@ -257,6 +279,7 @@ Settings (`querysource/conf.py`, navconfig):
   # querysource/odata/errors.py  (new)
   ERROR_STATUS: dict[str, int] = {
       "parse": 400, "unsupported": 501, "cost": 400, "not_found": 404, "schema": 500,
+      "unauthorized": 401, "forbidden": 403, "execution": 500,
   }
 
   class ODataError(QueryException):  # QueryException verified: querysource/exceptions.py (imported at handlers/qsurl.py:11)
@@ -276,7 +299,7 @@ Settings (`querysource/conf.py`, navconfig):
 - **Path**: `querysource/odata/grammar.lark`, `querysource/odata/parser.py`
 - **Responsibility**: compile `$select`, `$filter`, `$orderby`, `$top`, `$skip`, `$skiptoken`, `$count`, `$format` into the
   qsurl IR dict. Property names are validated against the `EntitySchema` and translated to source columns.
-- **Depends on**: Module 1, Module 4 (types only)
+- **Depends on**: Module 1, Module 4 (schema types)
 - **Rules**:
   - Operators `eq ne gt ge lt le` → `== != > >= < <=`; `and` / `or` / `not` and parentheses → IR tree.
   - `x eq null` / `x ne null` → `is_null` / `not_null`. `x in (a,b)` → `==` with a list value.
@@ -291,6 +314,14 @@ Settings (`querysource/conf.py`, navconfig):
     in the slug's declared time zone.
   - `$count=true`, `$expand`, `$apply`, `$search`, any other function, arithmetic and lambda operators →
     `ODataError("unsupported")`. Unknown property → `ODataError("parse")`.
+  - Reject duplicate system options, negative or non-integer windows and malformed tokens with `parse`.
+    A top-level `not` must be wrapped in `and` so the splitter preserves it. Keep a null check
+    separate when collapsing equality lists. Preserve the requested property names for the response.
+  - Project the real partition column when its virtual date is selected. Derive dates in the configured
+    zone, computing each midnight independently across daylight-saving changes. For an `Edm.Date`
+    source use date bounds directly. Never send virtual identifiers to SQL. Translate date ordering to
+    the real column only when equivalent, otherwise evaluate on derived dates before paging.
+    Reject filtering or ordering on positional `__rowid` with `unsupported`.
   - Query options without `$` are ignored. The filter root is always `null`, `{"and": […]}` or `{"or": […]}`
     (a single leaf is wrapped in `and`), as the IR contract requires.
 - **Interface Skeleton**:
@@ -347,20 +378,42 @@ Settings (`querysource/conf.py`, navconfig):
 - **Responsibility**: list the entity sets a caller may see and resolve each `EntitySchema`.
 - **Depends on**: Module 1, Module 3, `querysource.auth.slug_visibility`
 - **Rules**:
-  - Candidates: definitions of the default store with `attributes.odata.enabled` true, filtered by
-    `build_program_predicate` and `filter_visible` for the caller.
+  - Use one lookup path for discovery, metadata and direct reads. Build the default-store candidate
+    map from enabled, single, parser-backed SQL definitions. Exclude raw SQL even with declared columns,
+    multi-query definitions and other providers. Verify the actual provider supports the parser path.
+    Raw SQL bypasses conditions at `querysource/providers/sql.py:143-145`.
+  - Resolve the principal for each request. Apply `build_program_predicate` with bound arguments,
+    including deny-all, following `QueryDescribe._load_visible`. Intersect with `filter_visible` for
+    `slug:execute` without a fallback. Direct reads also call `_enforce_slug_execute` before probing.
+    A broad PBAC grant or disabled PBAC never bypasses the program check. Keyed requests still require PBAC.
+  - Use the same authorized `LoadedDefinition` for schema and execution. Check its current exposure,
+    program, provider kind and revision on each request. At provider resolution check
+    `datasource:use` and `driver:use` before any cache read, prepare, dry-run or data access.
+    A denied set is omitted from both discovery documents. Direct access yields the same OData
+    `404` as an unknown set. A cached schema never grants access.
   - Entity-set name: `attributes.odata.name`, else the slug with every character outside `[A-Za-z0-9_]`
     replaced by `_` and a leading digit prefixed with `_`. Two slugs with the same name: both are
-    dropped from the listing and logged at warning level (never a silent pick).
+    dropped from the default-store name map before caller filtering, logged once and unreachable by URL.
+    Validate overrides, CSDL property names and source identifiers. Omit schemas with duplicate or
+    reserved virtual property names or invalid identifiers.
   - Properties: `attributes.odata.columns` when present (source `declared`); else
     `provider.describe_columns()` under `QS_DESCRIBE_COLUMNS_TIMEOUT`, accepted only when every column has a
     type (source `prepare`). Otherwise the slug is not exposed and the reason is logged.
   - A slug whose rendered query keeps unresolved non-reserved placeholders is not exposed (same test as
     `QueryDescribe.columns`).
-  - `__rowid` is appended unless `key` is declared; `<partition>_date` is appended when
-    `partition_column` names an `Edm.DateTimeOffset` or `Edm.Date` property.
-  - Cache: in-process, keyed by slug + definition `updated_at` when available, TTL
-    `ODATA_SCHEMA_CACHE_TTL`. The cache holds schemas only; visibility is evaluated per request.
+  - Validate a non-empty declared `key` or, if absent, a non-empty `stable_order`. The chosen tuple
+    must reference distinct, non-null, sortable physical properties whose combination uniquely
+    identifies a row. When prepare returns only names and types, the declaration asserts non-nullability.
+    Emit these properties as non-nullable in CSDL. Reject explicit nullable conflicts. The publisher
+    must verify uniqueness and non-nullability against the source before enabling the set.
+    Do not scan the data during discovery. Omit invalid or missing declarations and
+    warn with the slug and reason. Append `__rowid` only for `stable_order` without a key.
+  - Append `<partition>_date` only for a valid date or timestamp property with a valid time zone.
+    Reject an invalid partition configuration at schema resolution.
+  - Cache only the resulting schema for `ODATA_SCHEMA_CACHE_TTL` by store, slug and
+    `LoadedDefinition.revision`. For prepared schemas include the caller and credential profile if the
+    visible columns can vary. Bypass caching when the relevant scope cannot be identified.
+    Never cache a visibility decision or an authorization failure.
 - **Interface Skeleton**:
   ```python
   # querysource/odata/schema.py  (new)
@@ -372,10 +425,11 @@ Settings (`querysource/conf.py`, navconfig):
           Uses resolve_principal / build_program_predicate / filter_visible.
           # verified: querysource/auth/slug_visibility.py:100, :184, :259
           """
-      async def get(self, request: web.Request, entity_set: str) -> EntitySchema:
-          """Schema for one entity set. Raises ODataError("not_found") when unknown or not exposed.
-          Does NOT authorise: the handler enforces slug:execute."""
-      async def _describe(self, request: web.Request, slug: str) -> list[dict]:
+      async def resolve_definition(self, request: web.Request, session: Any, entity_set: str) -> LoadedDefinition:
+          """Apply eligibility, collision, program and slug checks. Hide denied or absent sets with 404."""
+      async def get(self, request: web.Request, definition: LoadedDefinition) -> EntitySchema:
+          """After provider authorization, return the schema for this revision or raise not_found."""
+      async def _describe(self, request: web.Request, definition: LoadedDefinition) -> list[dict]:
           """[{name, type}] via QS(...).build_provider() + provider.describe_columns().
           # verified: querysource/handlers/describe.py:315-329, querysource/providers/abstract.py:307
           """
@@ -407,14 +461,21 @@ Settings (`querysource/conf.py`, navconfig):
 - **Depends on**: Module 3, Module 4
 - **Rules**:
   - Context: `{base}/$metadata#{EntitySet}`; with `$select`: `{base}/$metadata#{EntitySet}(a,b)`.
-  - Paging: the handler asks for `page_size + 1` rows at `offset = $skip + token_offset`; a surplus row means
-    another page. `$top` caps the total across pages.
-  - `@odata.nextLink` = the request URL with the same query options, `$skip`/`$top` preserved and
-    `$skiptoken` replaced. Token: base64url of `{"o": <rows already returned>, "h": <sha256 of the
-    canonical $filter|$orderby|$select|$top|$skip>[:16]}`. A token whose hash does not match the request
-    → `ODataError("parse")`.
-  - When `$orderby` is absent and the schema has a declared key, the key is used as the sort, so pages
-    are stable. Without a declared key the order is the provider's; the docs state the limitation.
+  - Before `split`, append missing key columns (or the declared `stable_order` tuple for a synthetic
+    key) ascending after the client's sort. Keep explicit directions. A missing sort uses the entire
+    tuple. Retain all sort and derivation inputs internally until paging finishes, then emit only the
+    requested properties. Use the same total order in SQL and residual evaluation.
+  - For `o` rows already emitted (initially zero), use offset `$skip + o`. Let `n` be the smaller of
+    page size and remaining `$top - o`, or page size without `$top`. Return an empty page without
+    executing SQL for `$top=0`. Request `n + 1` rows, emit at most `n` and continue only if a surplus
+    exists and the total cap allows it. Advance by rows emitted, excluding the lookahead.
+  - Build `@odata.nextLink` from the configured service root, the resolved entity name and the original
+    supported system options. Preserve `$skip` and `$top`, replace `$skiptoken` and drop unknown options
+    and credentials. Encode base64url JSON with `o` and a fingerprint of a canonical structured tuple
+    of entity name, definition revision, effective order and original query options excluding the token.
+    Use SHA-256 for mismatch detection only. Reject malformed, mismatched, non-positive, out-of-range or
+    exhausted offsets with `parse`. Always reauthorize and reapply row filters on every continuation.
+    Repeated reads guarantee complete, duplicate-free pages for a fixed dataset and caller scope.
   - Headers: `Content-Type: application/json;odata.metadata=minimal;charset=utf-8`, `OData-Version: 4.0`.
   - An empty result is `200` with `"value": []`.
 - **Interface Skeleton**:
@@ -424,8 +485,10 @@ Settings (`querysource/conf.py`, navconfig):
   ODATA_HEADERS: dict[str, str] = {"OData-Version": "4.0"}
 
   def context_url(base_url: str, schema: EntitySchema, select: Sequence[str] | None) -> str: ...
-  def encode_skiptoken(returned: int, query: Mapping[str, str]) -> str: ...
-  def decode_skiptoken(token: str, query: Mapping[str, str]) -> int:
+  def encode_skiptoken(returned: int, schema: EntitySchema, query: Mapping[str, str],
+                       order: Sequence[tuple[str, bool]]) -> str: ...
+  def decode_skiptoken(token: str, schema: EntitySchema, query: Mapping[str, str],
+                       order: Sequence[tuple[str, bool]]) -> int:
       """Rows already returned. Raises ODataError("parse") on a malformed or mismatched token."""
   def build_collection(rows: Sequence[Mapping[str, Any]], schema: EntitySchema, *, base_url: str,
                        select: Sequence[str] | None, first_rowid: int, next_link: str | None) -> dict:
@@ -438,18 +501,25 @@ Settings (`querysource/conf.py`, navconfig):
 - **Path**: `querysource/odata/credentials.py`
 - **Responsibility**: turn the request state left by navigator-auth into the session QS reads, and emit
   the Power BI challenge.
-- **Depends on**: navigator-auth request-state contract (NA-1, NA-2)
+- **Depends on**: Module 1 and navigator-auth request-state contract (NA-1, NA-2, NA-5)
 - **Rules**:
-  - Challenge: a request under the OData prefix with no `X-API-KEY`, no session cookie and an
-    `Authorization` header that is absent, or `Bearer` with an empty token → `401`,
-    `WWW-Authenticate: Bearer authorization_uri="<ODATA_AUTHORIZATION_URI>"`, OData error body. Any `401`
-    raised downstream for an OData path gets the same header (it replaces navigator-auth's).
+  - Match only `/odata` or paths beginning with `/odata/`. For every method, reject any decoded
+    `apikey` query parameter (including blank and repeated values) with `403` before challenge,
+    authentication or handler dispatch, even with a valid cookie, header or bearer. Do not log its value.
+  - Otherwise, absent credentials or an empty Bearer probe produce `401` with
+    `WWW-Authenticate: Bearer authorization_uri="<ODATA_AUTHORIZATION_URI>"`. Reject duplicate or empty
+    key headers. Replace the challenge on both raised and returned `401` responses. Preserve the status
+    for other failures. Use a client-safe OData error envelope and version header for all refusals.
+  - Require a verified mechanism and an active Navigator user on every route. Never accept an
+    IP/host-only authorization or fall back to a cookie when an explicit credential fails.
+    For API keys require the verified key mechanism, authenticated flag and owner claims. Accept Basic
+    only via NA-1 on the three opted-in handlers. Reject a key on any other handler.
   - Identity: for a key (`AUTH_MECHANISM_APIKEY`) or an Entra bearer, seed `request["user_session"]`
     exactly as `TenantQueryHandler.service_query` does, never loading a cookie session. For a
-    Navigator bearer or cookie the existing session lookup applies.
+    cookie use the existing session lookup. A Navigator bearer must use the authenticated
+    token owner's session or verified NA-5 claims, even in the presence of another user's cookie.
   - A keyed request needs PBAC enabled (`app["security"]` and `app["policy_evaluator"]`), as on the
     existing key route; otherwise `403`.
-  - `?apikey=` stays rejected (`query_middleware`).
 - **Interface Skeleton**:
   ```python
   # querysource/odata/credentials.py  (new)
@@ -463,8 +533,7 @@ Settings (`querysource/conf.py`, navconfig):
 
   @web.middleware
   async def odata_challenge_middleware(request: web.Request, handler: Handler) -> web.StreamResponse:
-      """Outermost for /odata: 401 + challenge when has_credentials() is False; adds the header to any
-      downstream HTTPUnauthorized."""
+      """Inside audit and before auth, reject URL keys, issue challenges and normalize refusals."""
 
   def bind_identity(request: web.Request) -> ODataIdentity:
       """Read request[AUTH_MECHANISM_KEY], request["userdata"], request["authenticated"]
@@ -473,9 +542,13 @@ Settings (`querysource/conf.py`, navconfig):
   ```
 
 ### Module 8: Range pushdown
-- **Path**: `querysource/qsurl/translate.py` (modify)
+- **Path**: `querysource/qsurl/{translate,capabilities}.py`, `querysource/providers/{pg,bigquery}.py` (modify)
 - **Responsibility**: push a bounded range on one column instead of sending the second bound to memory.
 - **Depends on**: none
+- **Capability contract**: keep `ALL` in Rust declaration order ending in `DISTINCT`. Keep `BASE`
+  and IR `requires` unchanged. Allow `RANGE` only in provider declarations through `validate`.
+  Preserve rejection of unknown capabilities. Update both exact provider expectations in
+  `test_provider_capabilities.py` and add a provider-only validation case to `test_core.py`.
 - **Rule**: in `_split_filter`, when a pushable comparison leaf (`<`, `<=`, `>`, `>=`) arrives for a column
   whose pushed value is already a comparison dict, and the new operator is not in it, merge it:
   `{"created_at": {">=": a, "<": b}}`. Any other duplicate key stays residual, as today. The merge is
@@ -484,8 +557,11 @@ Settings (`querysource/conf.py`, navconfig):
   `is_comparison_dict`). qsurl gains the same behaviour for those providers.
 - **Interface Skeleton**:
   ```python
-  # querysource/qsurl/capabilities.py  (modifies :22-28)
-  RANGE = "range"   # appended after DISTINCT and to ALL; not part of BASE
+  # verified: querysource/qsurl/capabilities.py:22-44
+  RANGE = "range"
+  PROVIDER_ONLY: frozenset[str] = frozenset({RANGE})
+  def validate(caps: frozenset[str]) -> frozenset[str]:
+      """Accept the union of ALL and PROVIDER_ONLY. Reject every other token."""
 
   # querysource/qsurl/translate.py  (modifies :76)
   def _split_filter(node: dict | None, capabilities: frozenset[str]) -> tuple[dict, dict | None]:
@@ -500,6 +576,13 @@ Settings (`querysource/conf.py`, navconfig):
 - **Path**: `querysource/handlers/odata.py`
 - **Responsibility**: the four routes; step order as in §2 Overview.
 - **Depends on**: Modules 1–8
+- **Authorization**: bind the identity before discovery or lookup. For entity reads, use
+  `resolve_definition` then `_enforce_slug_execute`. Set `request["qs_definition"]` to that LoadedDefinition
+  and `request["qs_odata_slug"]` to its canonical slug. Use an authorized provider for schema resolution.
+  Pass the same definition to `get_source`. Close every probe and execution resource on all paths.
+- **Execution**: handle both exceptions and the returned `(rows, error)`. Only `DataNotFound` or
+  successful zero rows produce an empty collection. Map unexpected provider failures to a sanitized
+  `500` with code `execution` and log the cause internally. Never serialize partial rows on failure.
 - **Notes**: every `ODataError`, `QSUrlError` and PBAC `404` leaves as an OData error body with
   `OData-Version: 4.0`. `DataNotFound` from `QS` is an empty page, not an error. The residual row cap
   (`QSURL_MAX_RESIDUAL_ROWS`) surfaces as `400` with code `cost`.
@@ -526,15 +609,24 @@ Settings (`querysource/conf.py`, navconfig):
 - **Responsibility**: routes, middlewares, settings, package data, audit.
 - **Depends on**: Module 7, Module 9
 - **Rules**:
-  - Routes and the challenge middleware are registered only when `ODATA_ENABLED`; the literal
+  - Register the routes and both OData middleware instances only when `ODATA_ENABLED`. Register the literal
     `/odata/$metadata` before `/odata/{entity_set}`.
-  - `odata_challenge_middleware` is inserted at index 0 of `app.middlewares`. A test with the real
-    navigator-auth middleware proves it runs first (pattern of `tests/auth/test_service_apikey.py`).
-  - `query_middleware` map gains `odata.entity_set: "odata"`. Its key gate treats a key that
-    navigator-auth accepted from Basic like the header: allowed only on `__allow_apikeys__` handlers.
-  - The audit slug for OData is the resolved slug, not the entity-set name: the handler stores it in
-    `request["qs_odata_slug"]` and `observe` prefers it.
+  - Insert one OData-only `query_middleware({odata.entity_set: "odata"})` at index 0 and
+    `odata_challenge_middleware` immediately inside it, before navigator-auth. Keep the existing
+    execution map unchanged. Verify the final application order using real middleware.
+  - For operation `odata`, the outer observer owns timing and finalization only. Leave credential
+    checks to Module 7 and navigator-auth. Keep the original key gate for every other operation.
+    Discovery, metadata and count pass through the observer without generating usage events.
+  - In the observer's `finally`, read and sanitize `request.get("qs_odata_slug")` with `_identifier`.
+    Emit exactly one terminal event for a matched entity request, including raised and returned
+    failures and cancellation. Use `-` when no canonical slug was authorized. Never resolve a slug
+    solely for auditing. Keep credentials, raw URLs, literal filters and unverified entity names out
+    of logs. For AC15 expose only option names and pushdown flags in debug diagnostics.
   - `"querysource.odata" = ["*.lark"]` in `[tool.setuptools.package-data]`.
+- **Interface Skeleton**: preserve `QuerySource.setup` and the existing
+  `query_middleware(operations: Mapping[Handler, str])` signature
+  (verified at `querysource/queries/query_log.py:90`). Add
+  `validate_odata_settings() -> None` in `querysource/conf.py` for the startup checks in §2.
 
 ### Module 11: BigQuery typed columns
 - **Path**: `querysource/providers/bigquery.py`
@@ -554,13 +646,25 @@ Settings (`querysource/conf.py`, navconfig):
 - **Responsibility**: a Power Query custom connector that wraps `OData.Feed` on the endpoint and signs
   in against the navigator-auth OAuth2 server (authorization code + PKCE, refresh). For customers
   outside Entra. Refresh in the Service needs an on-premises data gateway installed by the customer.
-- **Depends on**: Module 9, NA-5, spike item 4
+- **Depends on**: Module 9 and NA-5. Spike 4 validates the connector after it can be built.
+- **Interface Skeleton**: shared `QuerySource.Contents(serviceRoot as Uri.Type) as table` calls
+  `OData.Feed` at the validated HTTPS service root. The data source kind declares OAuth
+  `StartLogin`, `FinishLogin`, `Refresh` and `TestConnection(dataSourcePath) as list`. The latter
+  returns the shared function name and matching root argument, and propagates invalid credentials.
+  Use a registered public client, validate OAuth state, retain the PKCE verifier only for that login,
+  and honor rotated refresh tokens. Never embed a client secret or log tokens.
+- **Delivery**: document reproducible build and installation of the `.mez`, callback registration,
+  gateway administrator setup, credential renewal and revocation. Verify on the customer's gateway.
+  [Microsoft's gateway guide](https://learn.microsoft.com/en-us/power-query/handling-gateway-support)
+  requires `TestConnection` for scheduled refresh and describes the OAuth administrator limitation.
 
 ### Module 13: Documentation
-- **Path**: `docs/ODATA.md`, `docs/env.example`, `CHANGES.rst`
+- **Path**: `docs/ODATA.md`, `docs/QSURL.md`, `docs/env.example`, `CHANGES.rst`
 - **Responsibility**: endpoint reference; how to expose a slug; Power BI setup for each credential;
-  Entra app registration (Application ID URI = `ODATA_BASE_URL`, scope `user_impersonation`,
-  pre-authorised client IDs); incremental refresh with the `_date` column; limits.
+  Entra app registration (Application ID URI = `ODATA_RESOURCE_URI`, scope `user_impersonation`,
+  pre-authorised client IDs), tenant-bound account linking, incremental refresh with the `_date`
+  column, raw SQL exclusion, unique ordering and limits during concurrent writes. Update the QSURL
+  provider capability table and duplicate-condition rule. Include a working example for each key mode.
 - **Depends on**: Modules 9–12
 
 ---
@@ -593,7 +697,12 @@ Settings (`querysource/conf.py`, navconfig):
 | `test_bind_identity_apikey` | M7 | seeds `user_session`; PBAC disabled → 403 |
 | `test_range_merge` | M8 | two comparisons merged with `range`; residual without it |
 | `test_range_enables_window_pushdown` | M8 | `_limit`/`_offset` in conditions for a date range on pg capabilities |
-| `test_bigquery_describe_columns` | M11 | typed list from a stubbed dry-run |
+| `test_bigquery_describe_columns` | M11 | typed list from a stubbed dry-run, no execute or result fetch |
+| `test_range_is_provider_only` | M8 | validate accepts range, rejects unknown, Rust order and IR requires unchanged |
+| `test_odata_base_urls` | M10 | public path prefix survives link generation, origin has no path, invalid configuration fails startup |
+| `test_odata_schema_eligibility` | M4 | reject missing order, nullable/missing key fields, invalid zone, virtual collisions and unresolved parameters |
+| `test_odata_virtual_projection` | M2/M6 | select the date alone, cover daylight-saving boundaries, hide physical inputs and never push virtual names |
+| `test_odata_token_scope` | M6 | reject malformed, negative, exhausted, wrong entity and stale revision tokens |
 
 ### Integration Tests
 | Test | Description |
@@ -606,7 +715,23 @@ Settings (`querysource/conf.py`, navconfig):
 | `test_odata_apikey_header_real_middleware` | real navigator-auth middleware: `X-API-KEY` works, `?apikey=` is 403, audit record written with the slug |
 | `test_odata_challenge_runs_before_auth` | real navigator-auth middleware: unauthenticated → 401 with `authorization_uri` |
 | `test_odata_routes_registered` | extends `tests/test_route_registration.py`; absent when `ODATA_ENABLED` is false |
-| `test_odata_basic_key` / `test_odata_entra_bearer` | skipped unless the installed navigator-auth provides NA-1 / NA-2 |
+| `test_odata_basic_key` / `test_odata_entra_bearer` | real companion NA-1/NA-2, including Basic with an empty username and no cookie fallback |
+| `test_odata_entra_subject` | deny reused UPN with a different object, wrong tenant, disabled user, missing subject and unlinked identities |
+| `test_odata_oauth_user` | NA-5 bearer resolves the consenting user with no cookie, rejects expired or revoked credentials per issuer policy |
+| `test_odata_direct_visibility` | prime cache as A, deny B outside the program with broad PBAC and with PBAC off for bearer, no prepare/probe on program denial |
+| `test_odata_resource_denial` | datasource or driver deny hides both discovery entries and returns 404 before schema prepare or data execution |
+| `test_odata_raw_excluded` | real raw PostgreSQL definition with declared columns absent from discovery and direct URL, no execution |
+| `test_odata_url_key_rejected` | 403 before auth across all routes, blank/duplicate values, alone and with cookie, header or bearer |
+| `test_odata_usage_outcomes` | one event per entity request for success, 401, 403, 404, parser error, execution failure and cancellation, safe slug fallback |
+| `test_odata_ordered_pages` | tied sort values crossing pages with composite key or stable_order, SQL and residual paths, projection excluding keys, zero top, skip, exact final page and no leaked credentials |
+| `test_odata_reauthorize_continuation` | revoke access between pages, assert 404 before query, reject changed definition revision |
+| `test_odata_user_filtering` | two users, cache hit and miss, absent or conflicting client filter never broadens server scope |
+| `test_odata_residual_and_errors` | residual parity below cap, cost 400 above cap, returned and raised failures, empty success, correct envelope and challenge |
+| `test_odata_range_sql` | real PostgreSQL and BigQuery parsers render both bounds and window, compare against bounded residual results |
+
+Run identity and challenge logic with simulated request state in every build. Only live companion
+integration cases may skip for missing NA capabilities on the baseline. A coordinated release must
+run those cases against the pinned companion with zero capability skips.
 
 ### Validation Contract
 
@@ -619,6 +744,11 @@ tests:
 - tests/odata/test_payload.py
 - tests/handlers/test_odata_service.py
 - tests/auth/test_odata_credentials.py
+- tests/qsurl/test_core.py
+- tests/qsurl/test_docs.py
+- tests/qsurl/test_qs_residual.py
+- tests/qsurl/test_residual.py
+- tests/providers/test_user_filter_guard.py
 - tests/qsurl/test_translate.py
 - tests/qsurl/test_provider_capabilities.py
 - tests/handlers/test_qsurl_service.py
@@ -640,47 +770,59 @@ def sales_schema() -> EntitySchema:
 
 ## 5. Acceptance Criteria
 
-- [ ] AC1: `GET /odata/` lists only exposed slugs the caller may execute; `GET /odata/$metadata` is valid CSDL
-  with a key on every entity type.
-- [ ] AC2: `GET /odata/{EntitySet}` with `$select`, `$filter` (every operator in Module 2), `$orderby`, `$top`,
-  `$skip` returns the same rows as the equivalent qsurl request.
-- [ ] AC3: responses carry `OData-Version: 4.0`; an empty result is `200` with `"value": []`; errors use
-  the OData envelope.
-- [ ] AC4: a result larger than `ODATA_PAGE_SIZE` is served in pages linked by `@odata.nextLink`; following
-  the links returns every row once.
-- [ ] AC5: on PostgreSQL and BigQuery capabilities, `c ge A and c lt B` produces one pushed comparison
-  dict and `_limit` / `_offset` in the conditions; existing qsurl tests still pass.
-- [ ] AC6: an expression the provider cannot run is evaluated in memory; above
-  `QSURL_MAX_RESIDUAL_ROWS` the answer is `400` with code `cost`. `$count`, `$expand`, `$apply` → `501`.
-- [ ] AC7: an unauthenticated request to any `/odata` path gets `401` with
-  `WWW-Authenticate: Bearer authorization_uri="…"`.
-- [ ] AC8: `X-API-KEY` works on the three GET routes and nowhere new; `?apikey=` is `403`; a PBAC deny is
-  `404`; `user_filtering` slugs apply their server-side predicate regardless of `$filter`.
-- [ ] AC9: every entity-set request writes one `querysource.query.usage` record with operation `odata`
-  and the slug.
-- [ ] AC10: with `ODATA_ENABLED` false no `/odata` route and no challenge middleware exist; existing
-  routes and their tests are unchanged.
+- [ ] AC1: discovery and valid CSDL contain exactly the eligible, authorized sets. A direct name,
+  including one cached for another principal, must pass the same program, slug, datasource and driver
+  checks. Unknown and denied sets return indistinguishable `404` envelopes.
+- [ ] AC2: supported options match equivalent qsurl rows with the same effective order. Raw,
+  multi-query, non-SQL and unresolved definitions are absent and unreachable. Virtual projections
+  preserve date semantics without exposing hidden source columns.
+- [ ] AC3: responses carry `OData-Version: 4.0`. Empty results return `200` with `"value": []`.
+  Errors, including authentication and provider failures, use client-safe OData envelopes.
+- [ ] AC4: following links over an unchanged result returns every requested row once, including ties,
+  composite keys, synthetic keys, projections, `$skip` and total `$top`. Sets lacking a unique order
+  are excluded. Each page rechecks scope. Mismatched or stale tokens return `400`.
+- [ ] AC5: PostgreSQL and BigQuery render both range bounds with the window. Unsupported providers
+  retain the residual bound and window. Provider-only `range` leaves Rust order and IR unchanged.
+  All qsurl contract tests pass, including the updated exact provider sets.
+- [ ] AC6: unpushable supported operations run in memory. Above `QSURL_MAX_RESIDUAL_ROWS` the
+  answer is `400` with code `cost`. Unsupported operations from Module 2 return `501`.
+- [ ] AC7: after the URL-key check, absent or invalid authentication and empty Bearer probes on
+  OData paths yield `401` with `WWW-Authenticate: Bearer authorization_uri="…"`. Raised and
+  returned authentication failures have the same challenge. Other prefixes are unaffected.
+- [ ] AC8: verified header keys work on the three opted-in read handlers only. Any `?apikey=`
+  parameter produces `403` before authentication, even with other credentials. Keys require PBAC.
+  PBAC denies yield `404`. Server-side row filters apply on every page, including cache hits.
+- [ ] AC9: each matched entity request produces one `querysource.query.usage` event with operation
+  `odata`, terminal outcome and the authorized slug or `-` if unresolved. No credential appears in
+  logs, errors or generated links. Discovery and metadata produce no execution records.
+- [ ] AC10: with `ODATA_ENABLED` false no `/odata` route or OData middleware exists. Existing routes
+  retain their authentication, audit behavior and passing regression tests.
 - [ ] AC11: timestamps are serialised with an explicit offset, decimals never in exponent form.
 - [ ] AC12: BigQuery slugs get typed `$metadata` without executing the query.
-- [ ] AC13: with the companion navigator-auth release installed, an API key as Basic password and an
-  Entra bearer for the resource app both authenticate; the two gated tests run and pass.
-- [ ] AC14: `docs/ODATA.md` and the connector README exist; `CHANGES.rst` has the entry.
-- [ ] AC15 (manual, from the brief): Power BI Desktop loads an entity set with each credential, and a
-  scheduled refresh in the Power BI Service succeeds; the folded `$select` + `$filter` is visible in the
-  server log. Whether Basic and Organizational account refresh without a gateway is recorded as the
-  spike result (§8).
+- [ ] AC13: with the pinned companion, Basic keys, delegated Entra tokens mapped by `(tid, oid)`
+  and Navigator OAuth tokens authenticate as their actual owners. Reject unmatched identities
+  regardless of UPN. Verify the origin resource separately from public service links. Run NA-1,
+  NA-2 and NA-5 integration cases without skips before claiming support.
+- [ ] AC14: endpoint, environment, QSURL, release and connector documentation cover both key modes,
+  excluded definitions and the setup in Modules 12–13. Build the `.mez` from its documented inputs.
+- [ ] AC15 (manual): record Desktop import and scheduled Service refresh separately for Basic,
+  Organizational account and Navigator OAuth. Record tenant, gateway mode, client version, redacted
+  evidence of folded options, incremental date filtering, final row count and pass/fail for each.
+  Test gateway `TestConnection`, a refresh after access-token expiry and refusal after revocation.
+  Record unsupported combinations explicitly. Claim support only for paths with successful evidence.
 - [ ] `ruff check` passes on every touched file; the Validation Contract passes.
 
 ---
 
 ## 6. Codebase Contract
 
-> Verified against commit `e9dc0bd7` (branch `dev`). navigator-auth lines are from the sibling checkout
+> Verified against commit `50abed0b` (branch `dev`). navigator-auth lines are from the sibling checkout
 > `../navigator-auth` (branch `dev`, version 1.1.0); QuerySource has 1.0.0 installed — re-check there.
 
 ### Verified Imports
 ```python
 from aiohttp import web
+from querysource.tenants import LoadedDefinition                 # verified: querysource/tenants.py:53-58
 from navigator_auth.conf import AUTH_MECHANISM_APIKEY, AUTH_MECHANISM_KEY, AUTH_SESSION_OBJECT  # verified: querysource/handlers/tenant.py:12
 from navigator_auth.decorators import allow_apikeys            # verified: querysource/handlers/tenant.py:13
 from querysource.auth import ResourceType                       # verified: querysource/auth/__init__.py:17
@@ -762,7 +904,7 @@ async def filter_visible(...)                                                # l
 async def can_access(...)                                                    # line 329
 
 # querysource/auth/request_gate.py
-def get_request_session(request, *, logger, session_getter=None) -> SessionData | None:   # line 27 (memoizes request['user_session'])
+async def get_request_session(request, *, logger, session_getter=None) -> SessionData | None:   # line 27 (memoizes request['user_session'])
 async def enforce_request_pbac(request, resource_type, resource_name, action, *, logger,
                                session_resolver=None, allow_sessionless=None) -> None:    # line 65
 
@@ -808,7 +950,10 @@ def is_comparison_dict(value: dict) -> bool:                                 # l
 | `SchemaResolver._describe` | `provider.describe_columns` | awaited under timeout | `querysource/handlers/describe.py:320-329` |
 | `bind_identity` | `request["user_session"]` seed | dict assignment | `querysource/handlers/tenant.py:299-304` |
 | routes | `QuerySource.setup` | `self.app.router.add_get` | `querysource/services.py:204-206` |
-| audit | `query_middleware({...})` | map entry | `querysource/services.py:458-469` |
+| audit | `query_middleware({...})` | separate outer OData observer, defer slug selection to finally | `querysource/services.py:458-469`, `querysource/queries/query_log.py:94-124` |
+| authorization | `QueryDescribe._load_visible` | reuse program predicate logic, require execute | `querysource/handlers/describe.py:104-152` |
+| definition | `LoadedDefinition` | reuse authorized identity and revision at probe and execution | `querysource/tenants.py:53-58`, `querysource/queries/qs.py:231-253` |
+| raw exclusion | `sqlProvider.prepare_connection` | reject definitions that skip parser conditions | `querysource/providers/sql.py:102-106,143-145` |
 
 ### Does NOT Exist (Anti-Hallucination)
 - ~~any OData code in QuerySource~~ (`querysource/odata/`, `handlers/odata.py`, `tests/odata/`) — to be created (F001)
@@ -829,7 +974,7 @@ def is_comparison_dict(value: dict) -> bool:                                 # l
 
 ### Edit Sites (Blueprint Anchors)
 
-Verified against: `e9dc0bd7`
+Verified against: `50abed0b`
 
 | File | Action | Verbatim anchor line | Verified at | Occurrences |
 |---|---|---|---|---|
@@ -850,17 +995,25 @@ Verified against: `e9dc0bd7`
 | `tests/handlers/test_odata_service.py` | CREATE | — | — | — |
 | `tests/auth/test_odata_credentials.py` | CREATE | — | — | — |
 | `querysource/services.py` | MODIFY | `qsurl = QSUrlService()` | `services.py:204` | 1 |
-| `querysource/services.py` | MODIFY | `qsurl.query: "qsurl",` | `services.py:465` | 1 |
+| `querysource/services.py` | MODIFY | `self.app.middlewares.append(query_middleware({` | `services.py:458` | 1 |
 | `querysource/handlers/__init__.py` | MODIFY | `from .qsurl import QSUrlService` | `__init__.py:11` | 1 |
 | `querysource/qsurl/translate.py` | MODIFY | `def _split_filter(node: dict \| None, capabilities: frozenset[str]) -> tuple[dict, dict \| None]:` | `translate.py:76` | 1 |
 | `querysource/qsurl/capabilities.py` | MODIFY | `DISTINCT = "distinct"` | `capabilities.py:22` | 1 |
+| `querysource/qsurl/capabilities.py` | MODIFY | `unknown = caps - set(ALL)` | `capabilities.py:44` | 1 |
 | `querysource/providers/pg.py` | MODIFY | `capabilities = sqlProvider.capabilities \| {qsurl_caps.TEXT_MATCH}` | `pg.py:27` | 1 |
 | `querysource/providers/bigquery.py` | MODIFY | `capabilities = sqlProvider.capabilities \| {qsurl_caps.TEXT_MATCH}` | `bigquery.py:28` | 1 |
 | `querysource/queries/query_log.py` | MODIFY | `keys = request.headers.getall("X-API-KEY", [])` | `query_log.py:107` | 1 |
+| `querysource/queries/query_log.py` | MODIFY | `await _finish(request, operation, slug, status, monotonic() - started)` | `query_log.py:123` | 1 |
 | `querysource/conf.py` | MODIFY | `QSURL_MAX_RESIDUAL_ROWS = config.getint("QSURL_MAX_RESIDUAL_ROWS", fallback=50000)` | `conf.py:417` | 1 |
 | `pyproject.toml` | MODIFY | `"querysource.qsurl" = ["*.so", "*.pyd", "*.lark"]` | `pyproject.toml:232` | 1 |
-| `docs/QSURL.md` | MODIFY | (unverified — check before use): provider capability table, add `range` | `docs/QSURL.md:173-180` | — |
-| `docs/env.example`, `CHANGES.rst` | MODIFY | append | end of file | — |
+| `tests/qsurl/test_core.py` | MODIFY | `def test_all_is_rust_declaration_order():` | `test_core.py:13` | 1 |
+| `tests/qsurl/test_provider_capabilities.py` | MODIFY | `def test_capability_sets(cls, expected, scan):` | `test_provider_capabilities.py:50` | 1 |
+| `tests/qsurl/test_translate.py` | MODIFY | `def test_duplicate_key_goes_residual():` | `test_translate.py:86` | 1 |
+| `tests/test_query_log.py` | MODIFY | `async def test_broken_audit_preserves_result() -> None:` | `test_query_log.py:67` | 1 |
+| `tests/test_route_registration.py` | MODIFY | `class TestRoutesRegisteredInApp:` | `test_route_registration.py:234` | 1 |
+| `docs/QSURL.md` | MODIFY | ``unsupported operator, a second condition on an already-used column, `regex`,`` | `docs/QSURL.md:169` | 1 |
+| `docs/env.example` | MODIFY | `SALESFORCE_PASSWORD=` | `docs/env.example:95` | 1 |
+| `CHANGES.rst` | MODIFY | `Unreleased` | `CHANGES.rst:1` | 1 |
 
 ---
 
@@ -880,22 +1033,22 @@ Verified against: `e9dc0bd7`
   only, or through the custom connector.
 - **Organizational account against a third-party resource in the Service, multi-tenant and B2B guests
   are outside documented support** (F097, F098).
-- **The Application ID URI must equal `ODATA_BASE_URL`** on a verified domain; staging and production
-  need separate registrations (F095).
-- **Do not rely on 400/501 to make Power Query fall back** (F084): only `$count`, `$expand`, `$apply` and
-  unknown functions are refused.
+- **Resource registration.** Register the verified HTTPS origin in `ODATA_RESOURCE_URI` separately
+  for staging and production. Keep the public path in `ODATA_BASE_URL` for context and continuation links.
+- **Folding.** Power Query may stop after an unsupported response (F084). Test the exact emitted
+  expressions, qualify the supported subset and run supported residual work under the cost guard.
 - **Paging without pushdown re-runs the query per page.** On mysql/sqlserver (no sort/limit/offset
   pushdown) every page fetches the pushdown result again; the QS cache softens it. Document it.
 - **`__rowid` is positional**, stable only for a fixed filter and order. It is a key for Power BI's
   import mode, not an identifier to store.
-- **Middleware order.** The challenge must wrap navigator-auth's middleware; if the host application
-  sets up authentication after QuerySource, index 0 may not be outermost. The real-middleware test
-  guards it.
+- **Middleware order.** Verify the final chain in the host app. Entity usage wraps challenge, which
+  wraps authentication. Cover both early responses and exceptions without duplicate usage events.
 - **navigator-auth OAuth2 and middleware code changed heavily in late December 2026** (F066, F067):
   pin the companion release explicitly.
 - **Incremental refresh typing is unverified** (F090): the `_date` column is the documented shape; the
   spike confirms it.
-- **Schema cache staleness**: a changed query keeps the old schema for up to `ODATA_SCHEMA_CACHE_TTL`.
+- **Schema changes.** Changing the definition revision invalidates reuse immediately. TTL bounds drift
+  from source-side schema changes that leave the stored definition unchanged.
 - **Multi-key comparison dicts**: `is_comparison_dict` accepts them; the task for Module 8 must confirm
   the pgsql and bigquery parsers render both bounds before enabling `range`.
 
@@ -916,16 +1069,19 @@ No new dependency is added.
 - **Module dependency graph**:
   - M2 → M1 (raises `ODataError`), M2 → M4 (`EntitySchema` type)
   - M4 → M1, M4 → M3 (`edm_type`)
-  - M5 → M4; M6 → M3, M6 → M4
+  - M5 → M4, M6 → M3, M6 → M4, M7 → M1 (authentication error envelopes)
   - M9 → M1, M2, M4, M5, M6, M7, M8
   - M10 → M7, M9
   - M12 → M9; M13 → M9, M10, M11, M12
-  - No edge between M1, M3, M7, M8, M11: they run concurrently. M2, M5, M6 run concurrently once M4 exists.
+  - M1, M3, M8 and M11 have no logical dependencies on one another. Serialize edits to shared
+    files. M2, M5 and M6 can run concurrently once M4 exists.
 - **Shared files**: `querysource/providers/bigquery.py` (M8 capability line, M11 method);
   `querysource/odata/__init__.py` (M1 creates, later modules add exports).
 - **Exclusive resources**: none. No Cython or Rust source changes, so no extension rebuild.
-- **Cross-feature dependencies**: the navigator-auth companion spec (NA-1 … NA-5) gates AC13 and the two
-  skipped tests only. Everything else merges independently.
+- **Cross-feature dependencies**: NA-1 through NA-4 gate the coordinated Basic/Entra tests.
+  NA-5 gates the gateway connector and OAuth identity test. Verify the pinned release before AC13
+  and the corresponding live AC15 runs. Baseline tests for the existing header and bearer remain
+  mandatory. Record live outcomes separately from deterministic CI evidence.
 
 ---
 
@@ -945,6 +1101,8 @@ Omitted: the decision audit is not configured in this repository.
 - [x] May this feature change navigator-auth? — *Resolved in proposal*: si, podemos modificar navigator-auth debe ser una release coordinada
 - [x] Is the navigator-auth 1.0 API-key model acceptable? — *Resolved in proposal*: Si, usaremos api Keys, actualmente las API keys en version 1.0 ya tiene key rotation y creo que scopes
 - [x] How is an Entra caller mapped to authorisation? — *Resolved in proposal*: b) oid/UPN, usuario de navigator con identity en azure
+  - Review amendment R1 retains the existing linked Navigator account and requires `(tid, oid)`.
+    UPN is for display only.
 - [x] Which slugs does the first phase expose? — *Resolved in proposal*: b) drivers SQL, incluir postgres y bigquery
 - [x] Spike item 4, custom connector against navigator-auth through a gateway, is in scope — *Resolved in proposal review*: correcto
 - [ ] Do navigator-auth API keys already have rotation and scopes? The `../navigator-auth` checkout (dev,
@@ -954,27 +1112,54 @@ Omitted: the decision audit is not configured in this repository.
 - [ ] Spike 2: does Organizational account refresh in the Service against this resource, same tenant
   and a second tenant? — *Owner: spike*
 - [ ] Spike 3: does a `Date.From(RangeStart)` filter on the `_date` column fold? — *Owner: spike*
-- [ ] Which public host and tenant own the resource app registration (`ODATA_BASE_URL`)? — *Owner: Jesus Lara*
-- [ ] Opt-in exposure (`attributes.odata.enabled`) was decided in this spec, not in the proposal. Confirm,
-  or switch to exposing every visible SQL slug. — *Owner: Jesus Lara*
+- [ ] Spike 4: does the packaged connector validate credentials and refresh through the customer
+  gateway after token expiry? — *Owner: spike*
+- [ ] Which public host and tenant own the resource app registration (`ODATA_RESOURCE_URI`)? — *Owner: Jesus Lara*
+- [ ] Confirm the current opt-in exposure policy (`attributes.odata.enabled`). Until explicitly
+  changed, Module 4 applies it to both discovery and execution. — *Owner: Jesus Lara*
 - [ ] Final names of the navigator-auth contract (mechanism value for Entra, opt-in marker for Basic
-  keys and Entra bearers). Fixed by the companion spec; only Module 7 depends on them. — *Owner: navigator-auth spec*
+  keys and Entra bearers). Module 7 encapsulates these integration details for Module 9. — *Owner: navigator-auth spec*
 
 ---
 
 ## 9. Design Research Cross-Check
 
-Status: skipped (exploration document status is `review`, not `accepted`; `reviewer` is `none` in `sdd/config.json`)
+Pre-draft research was skipped because the proposal was in review and the configured reviewer was
+`none`. The subsequent specification review included an independent read-only cross-check.
 
-| # | Suggestion (kind) | Disposition | Reason | Landed in |
+### Review findings and design assessment
+
+Review of `50abed0b` on 2026-12-28. All eight findings are confirmed and addressed in revision 0.2.
+Each row records the design change and the evidence required from implementation. Acceptance remains
+open until §4 and §5 pass.
+
+| Ref | Severity and ledger issue | Finding and resolution | Modules and acceptance | Regression evidence required |
 |---|---|---|---|---|
+| R1 | Critical · `issue:2df3f117a392` | A recycled UPN could select a different owner. Require a verified tenant and object pair. | NA-2, M7, AC13 | `test_odata_entra_subject` |
+| R2 | Critical · `issue:45525b816ccb` | Direct reads lacked the program check. Share eligibility and authorization before cached schema access. | M4, M9, AC1, AC8 | `test_odata_direct_visibility`, `test_odata_resource_denial` |
+| R3 | Major · `issue:c20a9aa2ebb6` | The application URI included the service path. Separate the HTTPS origin from the public root. | M10, M13, AC13 | `test_odata_base_urls` |
+| R4 | Major · `issue:786562906646` | Discovery could bypass URL key rejection. Reject the parameter first across the prefix. | M7, M10, AC7, AC8 | `test_odata_url_key_rejected` |
+| R5 | Major · `issue:306fd1695b4a` | Raw SQL skipped pushed operations. Exclude it from discovery and execution. | M4, M9, AC2 | `test_odata_raw_excluded` |
+| R6 | Major · `issue:9a5aa2ddf78b` | Ties and unspecified order could repeat rows. Complete every sort with a unique tuple. | M2, M4, M6, AC4 | `test_odata_ordered_pages` |
+| R7 | Major · `issue:c60b3300bb28` | Early refusals escaped observation. Wrap the challenge and record a safe unresolved slug. | M7, M10, AC9 | `test_odata_usage_outcomes` |
+| R8 | Major · `issue:879e5e0ecc01` | Adding range to the IR conflicted with three tests. Separate provider flags and extend the exact provider expectations. | M8, AC5 | `test_range_is_provider_only`, `test_odata_range_sql` |
+
+### Remaining feature validation
+
+- **Query semantics and errors (AC2, AC3, AC6, AC11).** Compare pushed and in-memory results,
+  including virtual projections, time zones, decimal formatting, empty results and failures.
+- **Deployment (AC10, AC12, AC14).** Verify disabled routes and middleware, a typed BigQuery
+  dry-run without execution, and documented connector packaging.
+- **Identity and refresh (AC13, AC15).** The companion release and the four live spikes remain
+  external dependencies. Record each result in the connector README with the tested versions,
+  environment and date. A skipped case provides no evidence of support.
 
 ---
 
 ## 10. Documentation
 
 - **Policy**: `none`. The repository has no `wiki/` tree. Module 13 delivers `docs/ODATA.md`,
-  `connectors/powerbi/README.md` and the `CHANGES.rst` entry.
+  `docs/QSURL.md`, `docs/env.example`, `connectors/powerbi/README.md` and the `CHANGES.rst` entry.
 - **API modules**: `querysource.odata`, `querysource.handlers.odata`
 
 ---
@@ -984,3 +1169,4 @@ Status: skipped (exploration document status is `review`, not `accepted`; `revie
 | Version | Date | Author | Change |
 |---|---|---|---|
 | 0.1 | 2026-12-28 | Jesus Lara | Initial draft from `sdd/proposals/querysource-powerbi.proposal.md` |
+| 0.2 | 2026-12-28 | Codex | Applied review R1–R8, expanded validation and specified gateway refresh evidence. |
