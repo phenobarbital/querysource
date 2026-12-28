@@ -1,0 +1,941 @@
+{
+  "schema_version": "1.0",
+  "mode_hint": "enrichment",
+  "rationale": "Additive verbs ('construir', 'exponer', 'soporte', 'definir un Gateway') -> feature-shaped. Named entities: OData v4, Power BI/Power Query, Entra ID, navigator-auth (Azure backend), API keys, query slugs, Gateway. The brief already fixes decisions and lists codebase tasks (section 5) and research questions (section 6); the plan covers each one.",
+  "queries": [
+    {
+      "id": "Q001",
+      "intent": "Slug HTTP handler: how /api/v2/services/queries/{slug} resolves slug → QS → conditions (brief §5.1).",
+      "type": "wiki_page",
+      "priority": 0,
+      "params": {
+        "page_id": "querysource::file:querysource/handlers/service.py"
+      },
+      "lane": "wiki"
+    },
+    {
+      "id": "Q002",
+      "intent": "qsurl handler as the precedent for a URL front-end compiling to the IR (brief §3).",
+      "type": "wiki_page",
+      "priority": 0,
+      "params": {
+        "page_id": "querysource::file:querysource/handlers/qsurl.py"
+      },
+      "lane": "wiki"
+    },
+    {
+      "id": "Q003",
+      "intent": "IR split into pushdown conditions + in-memory ResidualPlan (brief §5.4/5.5).",
+      "type": "wiki_page",
+      "priority": 0,
+      "params": {
+        "page_id": "querysource::sym:querysource/qsurl/translate.py#split"
+      },
+      "lane": "wiki"
+    },
+    {
+      "id": "Q004",
+      "intent": "Neighbours of the qsurl handler: capabilities, residual, plan, parser.",
+      "type": "wiki_related",
+      "priority": 0,
+      "params": {
+        "page_id": "querysource::file:querysource/handlers/qsurl.py"
+      },
+      "lane": "wiki"
+    },
+    {
+      "id": "Q005",
+      "intent": "Output writers registry and resolve_writer — where an OData JSON serializer fits (brief §5.2).",
+      "type": "wiki_page",
+      "priority": 0,
+      "params": {
+        "page_id": "querysource::file:querysource/outputs/output.py"
+      },
+      "lane": "wiki"
+    },
+    {
+      "id": "Q006",
+      "intent": "Per-slug column/type metadata: describe API and dataset info (brief §5.3).",
+      "type": "wiki_query",
+      "priority": 0,
+      "params": {
+        "question": "describe query columns dtypes handler"
+      },
+      "lane": "wiki"
+    },
+    {
+      "id": "Q007",
+      "intent": "Per-tenant queries doc: tenant/program model for credential → allowed slugs (brief §5.6).",
+      "type": "wiki_page",
+      "priority": 0,
+      "params": {
+        "page_id": "querysource::file:docs/PER_TENANT_QUERIES.md"
+      },
+      "lane": "wiki"
+    },
+    {
+      "id": "Q008",
+      "intent": "API-key boundary tests with real navigator-auth middleware + PBAC (commit 62850062).",
+      "type": "wiki_page",
+      "priority": 0,
+      "params": {
+        "page_id": "querysource::file:tests/auth/test_service_apikey.py"
+      },
+      "lane": "wiki"
+    },
+    {
+      "id": "Q009",
+      "intent": "Slug visibility / principal resolution / user filter injection in querysource.auth.",
+      "type": "wiki_query",
+      "priority": 0,
+      "params": {
+        "question": "slug_visibility principal request_gate user_filter"
+      },
+      "lane": "wiki"
+    },
+    {
+      "id": "Q010",
+      "intent": "Row limits / cost guards / pagination on query execution (brief §5.8).",
+      "type": "wiki_query",
+      "priority": 0,
+      "params": {
+        "question": "pagination limit offset max rows query execution"
+      },
+      "lane": "wiki"
+    },
+    {
+      "id": "Q011",
+      "intent": "AzureAuth.verify_external_token: does the Azure backend validate inbound Bearer tokens (brief §5.7).",
+      "type": "wiki_page",
+      "priority": 0,
+      "params": {
+        "page_id": "navauth::sym:navigator_auth/backends/azure.py#AzureAuth.verify_external_token",
+        "ns": "navauth"
+      },
+      "lane": "wiki"
+    },
+    {
+      "id": "Q012",
+      "intent": "Unified middleware token strategies (JWT / API key / others) and how to plug a new one.",
+      "type": "wiki_page",
+      "priority": 0,
+      "params": {
+        "page_id": "navauth::file:navigator_auth/middlewares/strategies.py",
+        "ns": "navauth"
+      },
+      "lane": "wiki"
+    },
+    {
+      "id": "Q013",
+      "intent": "ExternalAuth.verify_external_token contract + shared JWT/JWKS helpers.",
+      "type": "wiki_page",
+      "priority": 0,
+      "params": {
+        "page_id": "navauth::file:sdd/tasks/completed/TASK-048-external-verify-abstract.md",
+        "ns": "navauth"
+      },
+      "lane": "wiki"
+    },
+    {
+      "id": "Q014",
+      "intent": "navigator-auth as OAuth2 authorization server (auth code, device, client credentials) — candidate \"gateway\" for non-Entra clients.",
+      "type": "wiki_page",
+      "priority": 0,
+      "params": {
+        "page_id": "navauth::file:documentation/oauth.md",
+        "ns": "navauth"
+      },
+      "lane": "wiki"
+    },
+    {
+      "id": "Q015",
+      "intent": "OAuth2 discovery documents (RFC 8414 / RFC 9728 protected-resource metadata).",
+      "type": "wiki_page",
+      "priority": 0,
+      "params": {
+        "page_id": "navauth::file:navigator_auth/backends/oauth2/metadata.py",
+        "ns": "navauth"
+      },
+      "lane": "wiki"
+    },
+    {
+      "id": "Q016",
+      "intent": "Spec \"disallow authentication using API keys\": current API-key semantics and restrictions.",
+      "type": "wiki_page",
+      "priority": 0,
+      "params": {
+        "page_id": "navauth::file:sdd/specs/disallow-auth-using-apikeys.spec.md",
+        "ns": "navauth"
+      },
+      "lane": "wiki"
+    },
+    {
+      "id": "Q017",
+      "intent": "Basic auth header handling and WWW-Authenticate challenges in navigator-auth.",
+      "type": "wiki_query",
+      "priority": 0,
+      "params": {
+        "question": "WWW-Authenticate challenge basic authorization header",
+        "ns": "navauth"
+      },
+      "lane": "wiki"
+    },
+    {
+      "id": "Q018",
+      "intent": "Token exchange (external IdP token → Navigator session) and multi-tenant Azure config.",
+      "type": "wiki_query",
+      "priority": 0,
+      "params": {
+        "question": "token exchange azure tenant multi-tenant issuer",
+        "ns": "navauth"
+      },
+      "lane": "wiki"
+    },
+    {
+      "id": "Q019",
+      "intent": "Prove absence/presence of any prior OData work.",
+      "type": "grep",
+      "priority": 1,
+      "params": {
+        "pattern": "odata|\\$metadata|csdl",
+        "path": "querysource/ docs/ sdd/ tests/",
+        "case_sensitive": false,
+        "max_results": 30
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q020",
+      "intent": "Route registration for query services (where a new /odata/ route family is mounted).",
+      "type": "grep",
+      "priority": 1,
+      "params": {
+        "pattern": "add_(get|post|route|view)\\(|router\\.add",
+        "path": "querysource/services.py querysource/handlers/",
+        "case_sensitive": true,
+        "max_results": 60
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q021",
+      "intent": "Slug execution handler: conditions merge, format negotiation, auth gates.",
+      "type": "read",
+      "priority": 1,
+      "params": {
+        "path": "querysource/handlers/service.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q022",
+      "intent": "qsurl handler: full pipeline URL → IR → split → QS → residual → output.",
+      "type": "read",
+      "priority": 1,
+      "params": {
+        "path": "querysource/handlers/qsurl.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q023",
+      "intent": "IR → conditions/ResidualPlan translation; filter tree shape (and/or/not).",
+      "type": "read",
+      "priority": 1,
+      "params": {
+        "path": "querysource/qsurl/translate.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q024",
+      "intent": "Per-driver pushdown capabilities table.",
+      "type": "read",
+      "priority": 1,
+      "params": {
+        "path": "querysource/qsurl/capabilities.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q025",
+      "intent": "Residual (dataframe) application of filters/sort/limit.",
+      "type": "read",
+      "priority": 1,
+      "params": {
+        "path": "querysource/qsurl/residual.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q026",
+      "intent": "IR plan model (dataclasses for filter leaves, sort, paging).",
+      "type": "read",
+      "priority": 2,
+      "params": {
+        "path": "querysource/qsurl/plan.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q027",
+      "intent": "qsurl grammar: operator vocabulary to map from OData $filter.",
+      "type": "read",
+      "priority": 2,
+      "params": {
+        "path": "querysource/qsurl/grammar.lark"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q028",
+      "intent": "qsurl public doc (IR contract, limits).",
+      "type": "read",
+      "priority": 2,
+      "params": {
+        "path": "docs/QSURL.md"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q029",
+      "intent": "Output dispatch: DataOutput / resolve_writer / content types.",
+      "type": "read",
+      "priority": 1,
+      "params": {
+        "path": "querysource/outputs/output.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q030",
+      "intent": "List writers to find the JSON writer to model the OData serializer on.",
+      "type": "tree",
+      "priority": 2,
+      "params": {
+        "path": "querysource/outputs/writers",
+        "max_depth": 2
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q031",
+      "intent": "AbstractHandler: format(), auth helpers, common response helpers.",
+      "type": "read",
+      "priority": 2,
+      "params": {
+        "path": "querysource/handlers/abstract.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q032",
+      "intent": "Describe handler: is there per-slug column/type metadata to build $metadata from.",
+      "type": "read",
+      "priority": 1,
+      "params": {
+        "path": "querysource/handlers/describe.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q033",
+      "intent": "Describe query engine (column introspection).",
+      "type": "read",
+      "priority": 2,
+      "params": {
+        "path": "querysource/queries/describe.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q034",
+      "intent": "Query definition model: fields declared on a slug (attributes, cond_definition, dtypes).",
+      "type": "read",
+      "priority": 2,
+      "params": {
+        "path": "querysource/models.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q035",
+      "intent": "Tenant models (tenant/program/store).",
+      "type": "read",
+      "priority": 2,
+      "params": {
+        "path": "querysource/tenant_models.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q036",
+      "intent": "Tenant resolution logic.",
+      "type": "read",
+      "priority": 2,
+      "params": {
+        "path": "querysource/tenants.py",
+        "lines": "1-200"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q037",
+      "intent": "Principal resolution from request (user / api key / tenant).",
+      "type": "read",
+      "priority": 1,
+      "params": {
+        "path": "querysource/auth/principal.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q038",
+      "intent": "Slug visibility: which slugs a principal may list (service document filter).",
+      "type": "read",
+      "priority": 1,
+      "params": {
+        "path": "querysource/auth/slug_visibility.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q039",
+      "intent": "Request gate: per-request authn/authz enforcement and API-key scoping.",
+      "type": "read",
+      "priority": 1,
+      "params": {
+        "path": "querysource/auth/request_gate.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q040",
+      "intent": "Server-side user filter injection (never trust inbound $filter).",
+      "type": "read",
+      "priority": 2,
+      "params": {
+        "path": "querysource/auth/user_filter.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q041",
+      "intent": "Credentials module (API key scoping to stored queries).",
+      "type": "read",
+      "priority": 2,
+      "params": {
+        "path": "querysource/auth/credentials.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q042",
+      "intent": "PBAC enforcement glue.",
+      "type": "read",
+      "priority": 3,
+      "params": {
+        "path": "querysource/auth/enforcement.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q043",
+      "intent": "Auth/navigator-auth settings consumed by QuerySource (backends, exclude lists, AZURE_*).",
+      "type": "grep",
+      "priority": 2,
+      "params": {
+        "pattern": "AUTH|AZURE|API_KEY|APIKEY|exclude",
+        "path": "querysource/conf.py",
+        "case_sensitive": true,
+        "max_results": 60
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q044",
+      "intent": "How handlers require auth today (decorators / session lookups).",
+      "type": "grep",
+      "priority": 2,
+      "params": {
+        "pattern": "@(is_authenticated|user_session|allowed_|apikey_required)|get_session\\(|AuthHandler",
+        "path": "querysource/handlers/ querysource/services.py",
+        "case_sensitive": true,
+        "max_results": 40
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q045",
+      "intent": "Row limits, max rows, timeouts and pagination guards.",
+      "type": "grep",
+      "priority": 2,
+      "params": {
+        "pattern": "max_rows|MAX_ROWS|querylimit|_limit|pagesize|page_size|QUERY_TIMEOUT",
+        "path": "querysource/",
+        "case_sensitive": false,
+        "max_results": 40
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q046",
+      "intent": "Shared pagination helper for handlers.",
+      "type": "read",
+      "priority": 3,
+      "params": {
+        "path": "querysource/handlers/_pagination.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q047",
+      "intent": "dtype / column-type inference helpers (pandas → declared types).",
+      "type": "grep",
+      "priority": 3,
+      "params": {
+        "pattern": "dtypes|infer_objects|convert_dtypes|column_types|get_columns",
+        "path": "querysource/",
+        "case_sensitive": true,
+        "max_results": 40
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q048",
+      "intent": "Filter operator doc (existing operator vocabulary).",
+      "type": "read",
+      "priority": 3,
+      "params": {
+        "path": "docs/FILTER_OPERATORS.md"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q049",
+      "intent": "Describe API doc.",
+      "type": "read",
+      "priority": 3,
+      "params": {
+        "path": "docs/DESCRIBE_API.md"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q050",
+      "intent": "Existing tests for qsurl + auth to mirror for OData.",
+      "type": "glob",
+      "priority": 3,
+      "params": {
+        "pattern": "tests/**/test_*qsurl*.py tests/auth/*.py tests/handlers/*.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q051",
+      "intent": "QuerySource dependency pin on navigator-auth and any XML/JWT libs.",
+      "type": "grep",
+      "priority": 3,
+      "params": {
+        "pattern": "navigator-auth|navigator-api|lxml|pyjwt|PyJWT|lark|orjson",
+        "path": "pyproject.toml",
+        "case_sensitive": false,
+        "max_results": 20
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q052",
+      "intent": "Azure backend: login flow, authority/tenant config, verify_external_token, audience checks.",
+      "type": "read",
+      "priority": 1,
+      "params": {
+        "path": "../navigator-auth/navigator_auth/backends/azure.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q053",
+      "intent": "verify_external_token contract and JWKS helper surface in ExternalAuth.",
+      "type": "grep",
+      "priority": 1,
+      "params": {
+        "pattern": "def verify_external_token|def _verify_jwt|jwks|def get_jwks|PyJWKClient",
+        "path": "../navigator-auth/navigator_auth/backends/",
+        "case_sensitive": true,
+        "max_results": 40
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q054",
+      "intent": "JWKS utilities.",
+      "type": "read",
+      "priority": 2,
+      "params": {
+        "path": "../navigator-auth/navigator_auth/backends/jwksutils.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q055",
+      "intent": "Token strategies (JWT/API key/…): validate() contract, how to add an Entra bearer strategy.",
+      "type": "read",
+      "priority": 1,
+      "params": {
+        "path": "../navigator-auth/navigator_auth/middlewares/strategies.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q056",
+      "intent": "Unified middleware: strategy order, 401 response construction, exclusions.",
+      "type": "read",
+      "priority": 1,
+      "params": {
+        "path": "../navigator-auth/navigator_auth/middlewares/unified.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q057",
+      "intent": "API-key middleware (header/query names accepted; Basic-password transport?).",
+      "type": "read",
+      "priority": 2,
+      "params": {
+        "path": "../navigator-auth/navigator_auth/middlewares/apikey.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q058",
+      "intent": "API-key backend.",
+      "type": "read",
+      "priority": 2,
+      "params": {
+        "path": "../navigator-auth/navigator_auth/backends/api.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q059",
+      "intent": "Basic backend: Authorization: Basic parsing.",
+      "type": "read",
+      "priority": 2,
+      "params": {
+        "path": "../navigator-auth/navigator_auth/backends/basic.py",
+        "lines": "1-260"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q060",
+      "intent": "Any existing WWW-Authenticate challenge emission (needed for Power BI AAD discovery).",
+      "type": "grep",
+      "priority": 1,
+      "params": {
+        "pattern": "WWW-Authenticate|authorization_uri|resource_metadata",
+        "path": "../navigator-auth/navigator_auth/ querysource/",
+        "case_sensitive": false,
+        "max_results": 40
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q061",
+      "intent": "Azure/Entra settings (tenant, authority, multi-tenant, audience).",
+      "type": "grep",
+      "priority": 2,
+      "params": {
+        "pattern": "AZURE_|ENTRA|MSAL|TENANT_ID|authority",
+        "path": "../navigator-auth/navigator_auth/conf.py",
+        "case_sensitive": false,
+        "max_results": 50
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q062",
+      "intent": "Token-exchange backend (external bearer → Navigator session/JWT).",
+      "type": "read",
+      "priority": 2,
+      "params": {
+        "path": "../navigator-auth/navigator_auth/backends/exchange.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q063",
+      "intent": "Token exchange doc.",
+      "type": "read",
+      "priority": 2,
+      "params": {
+        "path": "../navigator-auth/docs/token_exchange.rst"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q064",
+      "intent": "OAuth2 AS metadata endpoints (RFC 8414/9728).",
+      "type": "read",
+      "priority": 2,
+      "params": {
+        "path": "../navigator-auth/navigator_auth/backends/oauth2/metadata.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q065",
+      "intent": "Device authorization grant implementation.",
+      "type": "read",
+      "priority": 3,
+      "params": {
+        "path": "../navigator-auth/navigator_auth/backends/oauth2/devicecode.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q066",
+      "intent": "Client-credentials backend (machine clients for external customers).",
+      "type": "read",
+      "priority": 3,
+      "params": {
+        "path": "../navigator-auth/navigator_auth/backends/oauth2/client_backend.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q067",
+      "intent": "Federated device authorization doc (upstream IdP proxy).",
+      "type": "read",
+      "priority": 3,
+      "params": {
+        "path": "../navigator-auth/docs/oauth2_federated_device_authorization.md"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q068",
+      "intent": "API-key management handler (creation, hashing, scopes, rotation).",
+      "type": "read",
+      "priority": 3,
+      "params": {
+        "path": "../navigator-auth/navigator_auth/handlers/apikeys.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q069",
+      "intent": "Partners handler (external partner/client identities).",
+      "type": "read",
+      "priority": 3,
+      "params": {
+        "path": "../navigator-auth/navigator_auth/handlers/partners.py"
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q070",
+      "intent": "Other IdP backends available for non-Entra customers (Okta/Google/ADFS/SAML) and their verify_external_token support.",
+      "type": "grep",
+      "priority": 3,
+      "params": {
+        "pattern": "^class \\w+\\(|def verify_external_token",
+        "path": "../navigator-auth/navigator_auth/backends/",
+        "case_sensitive": true,
+        "max_results": 60
+      },
+      "lane": "codebase"
+    },
+    {
+      "id": "Q071",
+      "intent": "Recent auth work in QuerySource (API-key scoping, commit 62850062).",
+      "type": "git_log",
+      "priority": 2,
+      "params": {
+        "path": "querysource/auth/",
+        "since": "120.days.ago",
+        "max_results": 20
+      },
+      "lane": "git"
+    },
+    {
+      "id": "Q072",
+      "intent": "Recent handler changes (service/qsurl/describe).",
+      "type": "git_log",
+      "priority": 2,
+      "params": {
+        "path": "querysource/handlers/",
+        "since": "120.days.ago",
+        "max_results": 20
+      },
+      "lane": "git"
+    },
+    {
+      "id": "Q073",
+      "intent": "qsurl evolution (IR stability).",
+      "type": "git_log",
+      "priority": 3,
+      "params": {
+        "path": "querysource/qsurl/",
+        "since": "240.days.ago",
+        "max_results": 20
+      },
+      "lane": "git"
+    },
+    {
+      "id": "Q074",
+      "intent": "navigator-auth Azure backend history.",
+      "type": "git_log",
+      "priority": 2,
+      "params": {
+        "path": "../navigator-auth/navigator_auth/backends/azure.py",
+        "since": "240.days.ago",
+        "max_results": 20
+      },
+      "lane": "git"
+    },
+    {
+      "id": "Q075",
+      "intent": "navigator-auth middleware history (unified/strategies/apikey).",
+      "type": "git_log",
+      "priority": 3,
+      "params": {
+        "path": "../navigator-auth/navigator_auth/middlewares/",
+        "since": "240.days.ago",
+        "max_results": 20
+      },
+      "lane": "git"
+    },
+    {
+      "id": "Q076",
+      "intent": "navigator-auth OAuth2 AS history.",
+      "type": "git_log",
+      "priority": 3,
+      "params": {
+        "path": "../navigator-auth/navigator_auth/backends/oauth2/",
+        "since": "240.days.ago",
+        "max_results": 20
+      },
+      "lane": "git"
+    },
+    {
+      "id": "Q077",
+      "intent": "OData.Feed minimum server surface: service document, $metadata (CSDL XML), JSON format, OData-Version headers, Implementation=\"2.0\", ODataVersion, Headers/ApiKeyName options (brief Q1, Q8).",
+      "type": "web_research",
+      "priority": 1,
+      "params": {
+        "sources": "learn.microsoft.com, docs.oasis-open.org, community.fabric.microsoft.com, brief section 8 URLs"
+      },
+      "lane": "external"
+    },
+    {
+      "id": "Q078",
+      "intent": "Query folding: which $filter/$select/$orderby/$top/$skip/$count operators and functions Power Query emits; behaviour when the server rejects one; Capabilities vocabulary annotations honoured (brief Q2, Q3).",
+      "type": "web_research",
+      "priority": 1,
+      "params": {
+        "sources": "learn.microsoft.com, docs.oasis-open.org, community.fabric.microsoft.com, brief section 8 URLs"
+      },
+      "lane": "external"
+    },
+    {
+      "id": "Q079",
+      "intent": "Server-driven paging (@odata.nextLink), Key requirement per EntityType and keyless workarounds, Edm type mapping for dates/decimals/JSON/arrays, function imports vs entity sets for parametrised slugs (brief Q4-Q7).",
+      "type": "web_research",
+      "priority": 1,
+      "params": {
+        "sources": "learn.microsoft.com, docs.oasis-open.org, community.fabric.microsoft.com, brief section 8 URLs"
+      },
+      "lane": "external"
+    },
+    {
+      "id": "Q080",
+      "intent": "Incremental refresh over OData: RangeStart/RangeEnd folding requirements (brief Q9).",
+      "type": "web_research",
+      "priority": 1,
+      "params": {
+        "sources": "learn.microsoft.com, docs.oasis-open.org, community.fabric.microsoft.com, brief section 8 URLs"
+      },
+      "lane": "external"
+    },
+    {
+      "id": "Q081",
+      "intent": "\"Web API\" key credential transport with OData.Feed; whether Basic needs a gateway for cloud OData sources in Power BI Service semantic models vs Power Query Online/dataflows (brief Q10, Q11).",
+      "type": "web_research",
+      "priority": 1,
+      "params": {
+        "sources": "learn.microsoft.com, docs.oasis-open.org, community.fabric.microsoft.com, brief section 8 URLs"
+      },
+      "lane": "external"
+    },
+    {
+      "id": "Q082",
+      "intent": "\"Organizational account\" AAD discovery: 401 + WWW-Authenticate Bearer authorization_uri, v1 vs v2 endpoint, resource = base URL / App ID URI, first-party client IDs to pre-authorize, /common|/organizations multi-tenant, B2B guests, token lifetime in scheduled refresh (brief Q12-Q15).",
+      "type": "web_research",
+      "priority": 1,
+      "params": {
+        "sources": "learn.microsoft.com, docs.oasis-open.org, community.fabric.microsoft.com, brief section 8 URLs"
+      },
+      "lane": "external"
+    },
+    {
+      "id": "Q083",
+      "intent": "Gateway options for customers outside Entra ID: on-premises data gateway (standard/personal) + custom connector (.mez/.pqx) with OAuth/Key auth; VNet gateway; Entra External ID / B2B guest; Azure API Management in front; what each costs the customer to install and operate.",
+      "type": "web_research",
+      "priority": 1,
+      "params": {
+        "sources": "learn.microsoft.com, docs.oasis-open.org, community.fabric.microsoft.com, brief section 8 URLs"
+      },
+      "lane": "external"
+    },
+    {
+      "id": "Q084",
+      "intent": "OData v4.01 spec: minimal conformance level, JSON control information (@odata.context URL forms), $filter ABNF subset, error response format; Python libraries usable under aiohttp ($filter parsers, CSDL generation).",
+      "type": "web_research",
+      "priority": 1,
+      "params": {
+        "sources": "learn.microsoft.com, docs.oasis-open.org, community.fabric.microsoft.com, brief section 8 URLs"
+      },
+      "lane": "external"
+    }
+  ],
+  "expected_findings": [
+    "Slug handler + qsurl pipeline as the pattern for a third (OData) front-end",
+    "IR filter-tree shape and per-driver pushdown/residual split",
+    "Output writer registry and where an OData JSON/CSDL serializer fits",
+    "Whether per-slug column/type metadata exists (for $metadata)",
+    "Principal -> visible slugs mapping and server-side filter injection",
+    "navigator-auth: inbound Entra bearer validation, API-key transport, 401 challenge support, OAuth2 AS capabilities",
+    "External: exact Power Query/OData.Feed protocol + auth requirements, gateway options for non-Entra customers"
+  ],
+  "meta": {
+    "source_signals": {
+      "named_entities": [
+        "OData v4",
+        "Power BI",
+        "Power Query",
+        "Entra ID",
+        "navigator-auth",
+        "API key",
+        "Gateway",
+        "query slug"
+      ],
+      "verbs": [
+        "construir",
+        "exponer",
+        "soportar",
+        "definir"
+      ],
+      "polarity": "positive"
+    },
+    "estimated_budget_use": {
+      "wiki_queries": 18,
+      "files_read": 39,
+      "grep_calls": 13,
+      "git_calls": 6,
+      "web_research": 8
+    },
+    "notes": "Lane 'external' (type web_research) is an extension to the standard /sdd-proposal lanes, added because the brief section 6 questions cannot be answered from the repo. navigator-auth paths are relative to the sibling checkout ../navigator-auth. USER EDIT (plan approval): code queries must go through wikitoolkit first (wiki page / symbols outline / symbols lookup), including the navauth namespace, which is integrated in this repo's wiki; raw read/grep only for line-level detail the wiki page does not give."
+  }
+}
