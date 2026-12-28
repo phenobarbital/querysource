@@ -778,8 +778,9 @@ nor a skipped live test establishes gateway support.
 
 ### Required server tests for feature acceptance
 
-The current task index covers only TASK-979. The following eight server suites are required for
-FEAT-188 and have no task owners yet. When indexing their implementing modules, move each path
+The task index covers TASK-979 to TASK-993. The following eight server suites are required for
+FEAT-188; their owning tasks are TASK-981 and TASK-983 to TASK-988 and TASK-991, and all are in the
+Validation Contract below. When indexing their implementing modules, move each path
 into the Validation Contract below and regenerate the cached contract. The SDD graph requires
 each test path to exist or be declared by a task. Keep feature acceptance open until all eight
 suites are in the contract and pass alongside the gateway and regression tests.
@@ -797,6 +798,19 @@ suites are in the contract and pass alongside the gateway and regression tests.
 
 tests:
 - tests/e2e/test_powerbi_gateway_oauth.py
+- tests/odata/test_errors.py
+- tests/odata/test_parser.py
+- tests/odata/test_edm.py
+- tests/odata/test_schema.py
+- tests/odata/test_csdl.py
+- tests/odata/test_payload.py
+- tests/odata/test_settings.py
+- tests/odata/test_docs.py
+- tests/handlers/test_odata_service.py
+- tests/handlers/test_odata_wiring.py
+- tests/auth/test_odata_credentials.py
+- tests/providers/test_bigquery_describe_columns.py
+- tests/test_odata_spike.py
 - tests/qsurl/test_core.py
 - tests/qsurl/test_docs.py
 - tests/qsurl/test_qs_residual.py

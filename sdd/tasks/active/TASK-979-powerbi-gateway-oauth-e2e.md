@@ -5,7 +5,7 @@
 **Status**: pending
 **Priority**: high
 **Estimated effort**: L (4–8h of engineering, excluding deployment and scheduled refresh waits)
-**Depends-on**: none
+**Depends-on**: TASK-992 (deployed OData routes, for the live validation)
 **Assigned-to**: unassigned
 
 ## Context
