@@ -4,7 +4,7 @@ title: Scoped API keys for stored MultiQuery pipelines under strict ABAC
 slug: apikeys-scoped-multiquery
 type: feature
 mode: enrichment
-status: review
+status: accepted
 source:
   kind: inline
   jira_key: null

@@ -59,7 +59,7 @@ now authorised over HTTP before any child starts, and request conditions cannot 
   identity (tracked by the `multiquery-preflight` brief, "Not covered here").
 - Deferred: Phase 2, scopes stored on the key in navigator-auth (shown at creation, copied on rotation, exposed as
   verified request evidence; QuerySource then requires the scope and the policy) — built when navigator-auth
-  delivers it; see §8 Q1. Phase 1 (this spec) keeps grants in QuerySource policies.
+  delivers it as a new feature after its FEAT-144 (§8 Q1). Phase 1 (this spec) keeps grants in QuerySource policies.
 - Deferred: a separate capability per source type or per destination — justified when one deployment needs to
   grant S3 export but not SharePoint export through the same pipeline.
 - Deferred: denying unknown top-level pipeline option keys — the executor ignores them today, so they cannot act.
@@ -227,8 +227,8 @@ Totals: 6 modules — reuse 0 · stdlib/platform 0 · dependency 0 · single cha
 |---|---|---|---|
 | M1: Pipeline capability classifier | yes | signature, constants and the classification table in §2 are fixed | — |
 | M2: Authorize callback carries sources | yes | argument order `(queries, files, sources, options)` fixed | — |
-| M3: Keyed authorization in the HTTP handlers | no | — | the probe overrides credential evidence on an `EvalContext`; the exact call must be confirmed against navigator-auth 1.1.0 (§8 Q3) |
-| M4: Shipped default deny and version floor | no | — | priorities and `enforcing` semantics with credential selectors must be confirmed by test against the real evaluator (§8 Q4) |
+| M3: Keyed authorization in the HTTP handlers | no | — | handler control flow and status mapping are design decisions; the probe call itself is confirmed (§8 Q3) |
+| M4: Shipped default deny and version floor | no | — | touches the exclusive `pyproject.toml` / `uv.lock`; the policy semantics are confirmed (§8 Q4) |
 | M5: Audit fields for keyed runs | yes | field names and sources fixed in §2 | — |
 | M6: Hardening guide | yes | content listed in Module 6 | — |
 
@@ -684,14 +684,17 @@ Verified against: `218554ff`
   new tests cannot pass until the shared environment has 1.1.0. `uv pip install --dry-run
   'navigator-auth[otel]==1.1.0'` resolves cleanly (one package replaced). The host operator upgrades the shared
   environment before workers start; worktree agents must not install it themselves (see Worktree Strategy).
-- **Evaluation semantics with selectors are unverified in this repo** (proposal C9): that an `enforcing` deny at
-  priority 500 with only `auth_methods` matches every key, that an `enforcing` allow at 600 with `api_keys` wins
-  for the named key only, and that `actions: ["*"]` in `baseline.yaml` matches the new action names. The first
-  task settles this with `test_wildcard_baseline_does_not_open_keys` and `test_granted_key_runs_stored_multi`
-  against the real evaluator. If the engine behaves differently, stop and report; do not weaken the checks.
-- **The probe overrides evidence on an `EvalContext`** (§8 Q3). If navigator-auth 1.1.0 does not let the context's
-  `api_key_identity` be replaced, the probe needs another way to present the nil-device identity. The feature must
-  not ship without the probe: it is what protects a deployment that lacks `apikeys.yaml`.
+- **Evaluation semantics with selectors: verified by run on 2026-12-28** (§8 Q4) against the real evaluator of
+  navigator-auth 1.1.0, with `baseline.yaml`, `defaults.yaml` and the §2 policy file loaded. The `enforcing` deny
+  at 500 denies the six actions to a key whose owner is in `superuser`; an `enforcing` allow at 600 with `api_keys`
+  wins for the named key, slug and action only; `actions: ["*"]` in `baseline.yaml` does match the new action
+  names, so without `apikeys.yaml` a key is allowed (the probe then answers 403). A grant is ignored, and the key
+  stays denied, when it is not `enforcing`, or when its priority is 500 or lower. The M4 tests keep these as
+  regression tests; if the engine ever behaves differently, stop and report; do not weaken the checks.
+- **The probe sets `ctx.api_key_identity = (owner_id, NIL_DEVICE)`** on the `EvalContext` built from the real
+  request (§8 Q3, verified by run): the evaluator reads the replaced value, and the decision cache is keyed by
+  the identity, so the probe and the real decision never share an entry. The feature must not ship without the
+  probe: it is what protects a deployment that lacks `apikeys.yaml`.
 - **A deployment's own high-priority allow** (an `enforcing` allow above 500 for a group, on `*`) would grant the
   actions to that group's keys. The probe detects it for the calling owner and answers 403.
 - **Owner-wide grants are refused by design.** A grant with `user_id` and no `device_id` makes the probe fail.
@@ -760,21 +763,25 @@ Verified against: `218554ff`
 - [x] Does the prerequisite fix go to `main` as a hotfix or to `dev`? — *Resolved*: the proposal says hotfix to
       `main`; the brief records the later owner decision of 2026-12-28 that the PR targets `dev`, and it was
       merged there (PR #708).
-- [ ] Q1. Is Phase 2 an amendment of navigator-auth FEAT-144 or a new feature there? — *Owner: Jesus Lara*.
-      FEAT-144 is approved with its tasks pending, and per-key scopes are one of its non-goals. Does not block
-      this spec.
+- [x] Q1. Is Phase 2 an amendment of navigator-auth FEAT-144 or a new feature there? — *Resolved by Jesus Lara,
+      2026-12-29*: a new feature in navigator-auth, after FEAT-144 lands. FEAT-144 stays as approved.
 - [ ] Q2. Which capabilities does `Roadshows_projected_exec` use? — *Owner: tbd*. Its definition was not read; it
       decides the first grant, not the implementation.
-- [ ] Q3. Can the probe replace `api_key_identity` on an `EvalContext` built from the real request in
-      navigator-auth 1.1.0, and does the evaluator then use the replaced value? — *Owner: first task of M3*.
-      Read from the wheel only (`context.py:354`, `evaluator.py:516`); not run.
-- [ ] Q4. Do the priorities and `enforcing` flags of §2 Data Models give the intended result with credential
-      selectors and with `baseline.yaml` loaded? — *Owner: first task of M4* (proposal claims C7 and C9, medium
-      confidence).
-- [ ] Q5. Are the action names final? The proposal calls them provisional. — *Owner: Jesus Lara*. Renaming after
-      release changes every deployed grant.
-- [ ] Q6. The proposal's status is `review`, not `accepted`. Mark it accepted, or note what is still under
-      review? — *Owner: Jesus Lara*.
+- [x] Q3. Can the probe replace `api_key_identity` on an `EvalContext` built from the real request in
+      navigator-auth 1.1.0, and does the evaluator then use the replaced value? — *Resolved by run, 2026-12-28*:
+      yes. With a pinned grant loaded, the real identity is allowed and the same context with
+      `ctx.api_key_identity = (owner_id, "00000000-0000-0000-0000-000000000000")` is denied by
+      `apikey_multiquery_default_deny`; a later evaluation of the real identity is still allowed. Run against
+      the unpacked 1.1.0 wheel with the `EvalContext(request=…)` and `check_access(…)` calls of
+      `querysource/auth/enforcement.py:114` and `:130`.
+- [x] Q4. Do the priorities and `enforcing` flags of §2 Data Models give the intended result with credential
+      selectors and with `baseline.yaml` loaded? — *Resolved by run, 2026-12-28*: yes (same run as Q3).
+      Deny only: the six actions denied, `slug:execute` unaffected, a session unaffected. Pinned grant at 600
+      `enforcing`: allowed for that device, slug and action only. Owner-wide grant, no `apikeys.yaml`, or a
+      group allow above 500: the probe is allowed, so the request answers 403. Grant not `enforcing`, or at
+      priority 500 or 400: denied. Key evidence missing: denied. See §7.
+- [x] Q5. Are the action names final? — *Resolved by Jesus Lara, 2026-12-29*: final as written.
+- [x] Q6. The proposal's status was `review`. — *Resolved by Jesus Lara, 2026-12-29*: marked `accepted`.
 
 ---
 
@@ -809,3 +816,4 @@ Expert consult (`parrot sdd experts consult`): 0 contributions (no expert bundle
 | Version | Date | Author | Change |
 |---|---|---|---|
 | 0.1 | 2026-12-28 | Jesus Lara / Claude Code | Initial draft from `sdd/proposals/apikeys-scoped-multiquery.proposal.md` |
+| 0.2 | 2026-12-29 | Jesus Lara / Claude Code | §8: Q1, Q5, Q6 resolved by the owner; Q3, Q4 resolved by a run against navigator-auth 1.1.0; §7 updated |
