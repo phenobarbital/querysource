@@ -1,5 +1,5 @@
 ---
-id: FEAT-181
+id: FEAT-188
 title: Read-only OData v4 endpoint in QuerySource for Power BI (Entra ID, API keys, OAuth2 gateway path)
 slug: querysource-powerbi
 type: feature
@@ -15,23 +15,23 @@ overall_confidence: medium
 base_branch: dev
 projects: [querysource, navigator-auth]
 tags: [odata, powerbi, entra-id, api-keys, oauth2-gateway, qsurl-ir]
-research_state: sdd/state/FEAT-181/
+research_state: sdd/state/FEAT-188/
 created: 2026-12-28
 updated: 2026-12-28
 ---
 
-# FEAT-181 — Read-only OData v4 endpoint in QuerySource for Power BI
+# FEAT-188 — Read-only OData v4 endpoint in QuerySource for Power BI
 
 > **Mode**: enrichment
 > **Confidence**: medium
 > **Source**: `inline` + `file: artifacts/querysource-odata-powerbi-brief.md`
-> **Audit**: [`sdd/state/FEAT-181/`](../state/FEAT-181/)
+> **Audit**: [`sdd/state/FEAT-188/`](../state/FEAT-188/)
 
 ---
 
 ## 0. Origin
 
-The original request, preserved verbatim. The full source, including the attached brief, is at `sdd/state/FEAT-181/source.md`.
+The original request, preserved verbatim. The full source, including the attached brief, is at `sdd/state/FEAT-188/source.md`.
 
 > querysource-powerbi -- Actualmente usuarios que requieren PowerBI acceden a query-slugs usando PowerQuery pero con las limitaciones de la imposibilidad de iniciar sesión Oauth2, Device Flow o BasicAuth reduciendo todo a api keys, la idea de este proposal es construir un Endpoint Odata v4 de PowerBI para exponer consultas con soporte Entra ID (usando para ello navigator-auth como base, con repositorio en ../navigator-auth y su integración actual a Azure), aunque el brief explica parte del funcionamiento @artifacts/querysource-odata-powerbi-brief.md necesitamos plantear la posibilidad de si podemos además definir un Gateway para accesos de clientes externos fuera de Microsoft Entra ID, sin dejar de soportar Entra ID y API Keys, la investigación debe ser exhaustiva para permitir el desarrollo end-to-end de un Endpoint Odata v4 para Querysource.
 
@@ -52,7 +52,7 @@ QuerySource can expose saved queries to Power BI's native OData Feed connector a
 ## 2. Codebase Findings
 
 > All entries in this section are grounded in the research findings persisted
-> at `sdd/state/FEAT-181/findings/`. Each cites the finding ID(s) that justify
+> at `sdd/state/FEAT-188/findings/`. Each cites the finding ID(s) that justify
 > its inclusion. Paths starting with `../navigator-auth/` are in the sibling
 > checkout (branch `dev`, version 1.1.0 at research time). Findings F082–F102
 > are external documentation and cite URLs.
@@ -384,11 +384,11 @@ How the answers are read in this proposal:
 
 ## 6. Recommended Next Step
 
-**`/sdd-spec FEAT-181`** — *Rationale*: Localization is high-confidence and the brief already fixes the architecture; the open forks are the five unknowns and three Power BI behaviours that a one-day spike must confirm before the auth tasks are frozen.
+**`/sdd-spec FEAT-188`** — *Rationale*: Localization is high-confidence and the brief already fixes the architecture; the open forks are the five unknowns and three Power BI behaviours that a one-day spike must confirm before the auth tasks are frozen.
 
 ### Alternatives
 
-- **`/sdd-brainstorm FEAT-181`** — if the spike shows that Basic needs a gateway, since the non-Entra design would then need rethinking.
+- **`/sdd-brainstorm FEAT-188`** — if the spike shows that Basic needs a gateway, since the non-Entra design would then need rethinking.
 - **Manual review** — of the external findings F093–F101 in a browser, because the community forum pages could not be fetched directly.
 
 ---
@@ -397,12 +397,12 @@ How the answers are read in this proposal:
 
 | Artifact | Path |
 |----------|------|
-| State checkpoints | `sdd/state/FEAT-181/state.json` |
-| Source (raw) | `sdd/state/FEAT-181/source.md` |
-| Research plan | `sdd/state/FEAT-181/research_plan.json` |
-| Findings (digests) | `sdd/state/FEAT-181/findings/F001-*.md` … `F102-*.md` |
-| Lane originals | `sdd/state/FEAT-181/findings/.audit/` (106 files) |
-| Synthesis (JSON) | `sdd/state/FEAT-181/synthesis.json` |
+| State checkpoints | `sdd/state/FEAT-188/state.json` |
+| Source (raw) | `sdd/state/FEAT-188/source.md` |
+| Research plan | `sdd/state/FEAT-188/research_plan.json` |
+| Findings (digests) | `sdd/state/FEAT-188/findings/F001-*.md` … `F102-*.md` |
+| Lane originals | `sdd/state/FEAT-188/findings/.audit/` (106 files) |
+| Synthesis (JSON) | `sdd/state/FEAT-188/synthesis.json` |
 
 **Budget consumed** (profile `loose`):
 - Files read: 73 / 100

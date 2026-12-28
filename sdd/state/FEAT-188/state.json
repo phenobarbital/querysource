@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "feat_id": "FEAT-181",
+  "feat_id": "FEAT-188",
   "feature_slug": "querysource-powerbi",
   "started_at": "2026-12-27T23:26:49Z",
   "updated_at": "2026-12-28T00:32:10Z",
@@ -9,7 +9,7 @@
     "jira_key": null,
     "jira_url": null,
     "file_path": "artifacts/querysource-odata-powerbi-brief.md",
-    "raw_path": "sdd/state/FEAT-181/source.md",
+    "raw_path": "sdd/state/FEAT-188/source.md",
     "fetched_at": "2026-12-27T23:26:49Z",
     "summary_oneline": "Endpoint OData v4 en QuerySource para Power BI con auth Entra ID + API key y gateway para clientes externos"
   },
@@ -28,7 +28,7 @@
       "queries_total": 84,
       "approved_by_user": true,
       "edited_by_user": true,
-      "plan_path": "sdd/state/FEAT-181/research_plan.json"
+      "plan_path": "sdd/state/FEAT-188/research_plan.json"
     },
     "research": {
       "status": "completed",
@@ -90,7 +90,7 @@
       "status": "completed",
       "started_at": "2026-12-27T23:52:23Z",
       "completed_at": "2026-12-27T23:52:23Z",
-      "synthesis_path": "sdd/state/FEAT-181/synthesis.json",
+      "synthesis_path": "sdd/state/FEAT-188/synthesis.json",
       "thinking_path": null,
       "overall_confidence": "medium",
       "claims_total": 20,
@@ -135,7 +135,7 @@
   "errors": [],
   "resume_hint": {
     "next_phase": "done",
-    "next_action": "/sdd-spec FEAT-181 after the one-day Power BI spike."
+    "next_action": "/sdd-spec FEAT-188 after the one-day Power BI spike."
   },
   "detected_mode": "enrichment"
 }

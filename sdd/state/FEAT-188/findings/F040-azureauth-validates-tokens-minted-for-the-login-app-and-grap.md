@@ -131,6 +131,6 @@ merged_from: [FN-001]
 - Module constants `_AZURE_GRAPH_AUDIENCES` / `_AZURE_TRUSTED_APPIDS` are built at import time from `AZURE_ADFS_CLIENT_ID` and `AZURE_TRUSTED_APPIDS` (seen in the wiki page content of `azure.py`, before line 53; not re-read raw, no line cited).
 - Multi-tenant: when `AZURE_ADFS_TENANT_ID` is `common`/`organizations`/`consumers` the accepted issuer is built from the token's OWN `tid` — any tenant is accepted; there is no tenant allow-list and no `tid` -> customer mapping.
 - No `scp`/`roles` enforcement (scopes are only copied into `TokenResponse.scopes`), no `user_impersonation` notion, no setting for an App ID URI audience.
-- Reusable for FEAT-181: `ExternalAuth._verify_jwt` (FN-002) + `_accepted_id_token_issuers`. A new Entra resource-server validator needs its own audience (App ID URI and/or client-id GUID), `appid` allow-list (Power Query ids), `tid` mapping, and must NOT call Graph.
+- Reusable for FEAT-188: `ExternalAuth._verify_jwt` (FN-002) + `_accepted_id_token_issuers`. A new Entra resource-server validator needs its own audience (App ID URI and/or client-id GUID), `appid` allow-list (Power Query ids), `tid` mapping, and must NOT call Graph.
 - `get_auth` reads `Authorization: <scheme> <token>` or `?token=`; any scheme is accepted there.
 [cross-lane: type=web_research, intent=confirm whether Power Query requests a v1 token (aud = App ID URI, iss = sts.windows.net) or a v2 token (aud = client-id GUID) for a custom OData resource; both issuer forms are already modelled in _accepted_id_token_issuers]

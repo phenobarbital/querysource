@@ -82,6 +82,6 @@ depth: 0
 
 ## Notes
 
-- Risk for a long-lived resource server: Microsoft rotates signing keys; with the un-expiring `lru_cache` a rotated `kid` fails until process restart. A FEAT-181 validator should add TTL / refetch-on-miss (in navigator-auth or locally).
+- Risk for a long-lived resource server: Microsoft rotates signing keys; with the un-expiring `lru_cache` a rotated `kid` fails until process restart. A FEAT-188 validator should add TTL / refetch-on-miss (in navigator-auth or locally).
 - Blocking I/O is tolerable only because `_verify_jwt` runs it in an executor (FN-002).
 - It uses `requests`, which QuerySource conventions forbid in NEW QuerySource code: calling the navigator-auth helper is fine, copying it into QuerySource is not.

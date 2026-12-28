@@ -1,16 +1,15 @@
 ---
-id: F049
-query_id: "Q061"
+id: FN-010
+query_id: Q061
 type: grep
 intent: "Azure/Entra settings (tenant, authority, multi-tenant, audience)."
 executed_at: 2026-12-27T23:37:30Z
-duration_ms: null
+duration_ms: 1200
 parent_id: null
 depth: 0
-merged_from: [FN-010]
 ---
 
-# F049 — Azure settings: client id/secret, tenant (default `common`), trusted appids — no audience / App ID URI / tenant allow-list setting
+# FN-010 — Azure settings: client id/secret, tenant (default `common`), trusted appids — no audience / App ID URI / tenant allow-list setting
 
 ## Summary
 
@@ -118,6 +117,6 @@ merged_from: [FN-010]
 
 ## Notes
 
-- New settings FEAT-181 will need (names for the spec to decide): resource audience(s) (App ID URI and client-id GUID), allowed `appid`s (Power Query `a672d62c-...`, `b52893c8-...`), allowed tenants / `tid` -> client map, authorization URI for the challenge.
+- New settings FEAT-188 will need (names for the spec to decide): resource audience(s) (App ID URI and client-id GUID), allowed `appid`s (Power Query `a672d62c-...`, `b52893c8-...`), allowed tenants / `tid` -> client map, authorization URI for the challenge.
 - `AZURE_TRUSTED_APPIDS` already models 'which calling applications do we trust' and could carry the Power Query client ids.
 - Other relevant conf is cited in FN-011 (`TOKEN_EXCHANGE_*`), FN-016 (`OAUTH_UPSTREAM_*`), FN-021 (`OAUTH_*`).

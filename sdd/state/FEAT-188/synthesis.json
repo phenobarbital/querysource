@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "feat_id": "FEAT-181",
+  "feat_id": "FEAT-188",
   "mode": "enrichment",
   "summary_oneline": "Read-only OData v4 endpoint in QuerySource for Power BI: third front-end over the qsurl IR, with Entra ID bearer and Basic-transported API keys, and a gateway option for customers outside Entra",
   "localization": [

@@ -1,16 +1,16 @@
 ---
-id: FW-011
-query_id: Q011
+id: F075
+query_id: "Q011"
 type: wiki_page
-lane: wiki
 intent: "AzureAuth.verify_external_token: does the Azure backend validate inbound Bearer tokens (brief §5.7)."
 executed_at: 2026-12-27T23:34:54Z
-duration_ms: 4488   # wall time of the parallel wiki batch, not per query
+duration_ms: null
 parent_id: null
 depth: 0
+merged_from: [FW-011]
 ---
 
-# FW-011 — AzureAuth can verify an inbound bearer, but only tokens for ITS client id or for Graph — not a token whose audience is the QuerySource API
+# F075 — AzureAuth can verify an inbound bearer, but only tokens for ITS client id or for Graph — not a token whose audience is the QuerySource API
 
 ## Summary
 
@@ -106,7 +106,7 @@ Yes, navigator-auth's Azure backend validates inbound tokens, but not in the sha
 
 ## Notes
 
-- Key gap for FEAT-181: there is no "resource-server" verifier for an Entra access token with a custom audience (Application ID URI) and scope `user_impersonation`; it must be added (new method on `AzureAuth`, or a QuerySource-side verifier built on `_verify_jwt`). Requirements differ from the exchange path: full signature verification must be mandatory (no Graph liveness fallback is possible), `aud` = the API's App ID URI/client id, `scp` must contain the scope, and `appid`/`azp` should be one of the Power Query client ids from the brief.
+- Key gap for FEAT-188: there is no "resource-server" verifier for an Entra access token with a custom audience (Application ID URI) and scope `user_impersonation`; it must be added (new method on `AzureAuth`, or a QuerySource-side verifier built on `_verify_jwt`). Requirements differ from the exchange path: full signature verification must be mandatory (no Graph liveness fallback is possible), `aud` = the API's App ID URI/client id, `scp` must contain the scope, and `appid`/`azp` should be one of the Power Query client ids from the brief.
 - The TASK-049 text lists `AZURE_ADFS_CLIENT_ID` among accepted access-token audiences, while the current code excerpt checks only `_AZURE_GRAPH_AUDIENCES`; the contents of that constant were not visible in the wiki.
 - The verifier is wired to a session-creating flow (`TokenExchangeAuth`, FW-018) and to `check_credentials`; it is not a per-request middleware.
 - Azure access tokens with v1 (`sts.windows.net`) vs v2 issuers are both accepted by `_accepted_id_token_issuers`, which matters for brief Q14 (v1 vs v2 endpoint).

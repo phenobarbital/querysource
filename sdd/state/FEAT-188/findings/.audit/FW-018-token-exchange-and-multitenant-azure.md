@@ -1,20 +1,20 @@
 ---
-id: F081
-query_id: "Q018"
+id: FW-018
+query_id: Q018
 type: wiki_query
+lane: wiki
 intent: "Token exchange (external IdP token → Navigator session) and multi-tenant Azure config."
 executed_at: 2026-12-27T23:34:54Z
-duration_ms: null
+duration_ms: 4488   # wall time of the parallel wiki batch, not per query
 parent_id: null
 depth: 0
-merged_from: [FW-018]
 ---
 
-# F081 — FEAT-096 TokenExchangeAuth trades a provider bearer for a Basic session; multi-tenant issuers are supported via tid, but the flow is login-shaped, not per-request
+# FW-018 — FEAT-096 TokenExchangeAuth trades a provider bearer for a Basic session; multi-tenant issuers are supported via tid, but the flow is login-shaped, not per-request
 
 ## Summary
 
-../navigator-auth/sdd/specs/external-token-exchange.spec.md (FEAT-096, approved, target 0.25.0) and `TokenExchangeAuth(BasicAuth)` (../navigator-auth/navigator_auth/backends/exchange.py L31-216) implement `POST /api/v1/login` with `X-Auth-Method: TokenExchange` and JSON body `{provider, token, token_type?, id_token?}` for azure/google/github. It delegates to the provider backend's `verify_external_token` (audience-bound), maps to an EXISTING `auth.users` row only (linked identity first, verified e-mail second; never provisions, even with `AUTH_MISSING_ACCOUNT="create"`), vaults the provider credential, and opens a session through `BasicAuth.open_session` with `auth_method: "basic"`, `auth_origin: "<provider>"`, lifetime capped at the external token's `expires_at` (or `TOKEN_EXCHANGE_MAX_TTL`). Multi-tenant Azure: `AZURE_ADFS_TENANT_ID` may be a GUID or `common`/`organizations`/`consumers`; in the alias case `_accepted_id_token_issuers` builds the accepted issuers and JWKS tenant from the token's own `tid` — i.e. ANY tenant's token is accepted issuer-wise, with no tenant allow-list visible in the wiki. For FEAT-181 this flow is a building block for a browser/SDK client that can call `/api/v1/login`, but Power BI's connector cannot perform a two-step exchange: it sends the Entra access token directly on every OData request, so validation must be per-request and stateless. What transfers is the policy: audience-bound verification, existing-user-only mapping, and the `tid`-based issuer handling.
+../navigator-auth/sdd/specs/external-token-exchange.spec.md (FEAT-096, approved, target 0.25.0) and `TokenExchangeAuth(BasicAuth)` (../navigator-auth/navigator_auth/backends/exchange.py L31-216) implement `POST /api/v1/login` with `X-Auth-Method: TokenExchange` and JSON body `{provider, token, token_type?, id_token?}` for azure/google/github. It delegates to the provider backend's `verify_external_token` (audience-bound), maps to an EXISTING `auth.users` row only (linked identity first, verified e-mail second; never provisions, even with `AUTH_MISSING_ACCOUNT="create"`), vaults the provider credential, and opens a session through `BasicAuth.open_session` with `auth_method: "basic"`, `auth_origin: "<provider>"`, lifetime capped at the external token's `expires_at` (or `TOKEN_EXCHANGE_MAX_TTL`). Multi-tenant Azure: `AZURE_ADFS_TENANT_ID` may be a GUID or `common`/`organizations`/`consumers`; in the alias case `_accepted_id_token_issuers` builds the accepted issuers and JWKS tenant from the token's own `tid` — i.e. ANY tenant's token is accepted issuer-wise, with no tenant allow-list visible in the wiki. For FEAT-188 this flow is a building block for a browser/SDK client that can call `/api/v1/login`, but Power BI's connector cannot perform a two-step exchange: it sends the Entra access token directly on every OData request, so validation must be per-request and stateless. What transfers is the policy: audience-bound verification, existing-user-only mapping, and the `tid`-based issuer handling.
 
 ## Citations
 
@@ -28,6 +28,21 @@ merged_from: [FW-018]
       this deployment's client id.
     - Map to an **existing** `auth.users` row only (linked identity first, verified
       e-mail second). Never provision accounts (D4).
+
+- path: `../navigator-auth/sdd/specs/external-token-exchange.spec.md`
+  wiki_page_id: `navauth::file:sdd/specs/external-token-exchange.spec.md`
+  excerpt: |
+    - **Cap** internal JWT/session lifetime at the external token `expires_at`;
+      when the provider reports no expiry, cap at `TOKEN_EXCHANGE_MAX_TTL`
+      (default = `SESSION_TIMEOUT`) (D2, D6).
+    - Store the external credential **only in the identity vault** ... Nothing raw in the Redis session.
+
+- path: `../navigator-auth/sdd/specs/external-token-exchange.spec.md`
+  wiki_page_id: `navauth::file:sdd/specs/external-token-exchange.spec.md`
+  excerpt: |
+    The only shortcut today is `AzureAuth.check_credentials`
+    (`navigator_auth/backends/azure.py:392`): Azure-only, never checks that the token
+    was minted for *this* application (any Graph token from any app logs the user in)
 
 - path: `../navigator-auth/navigator_auth/backends/exchange.py`
   lines: 31-216
@@ -102,9 +117,3 @@ merged_from: [FW-018]
 - The spec page is truncated in the Integration Points table; Modules, ACs and D1–D10 text were not fully seen.
 - [cross-lane: type=read, intent=../navigator-auth/sdd/proposals/external-token-exchange.proposal.md — decisions D1–D10 verbatim]
 - [cross-lane: type=web, intent=for a B2B guest, which tid/iss/aud does Power BI Service put in the token when the dataset credential targets the provider tenant's App ID URI]
-
-[citation-check: stale] ../navigator-auth/navigator_auth/backends/azure.py:522-536 — no excerpt line found verbatim in file (path exists; excerpt is a paraphrase or a hit-list, not a verbatim quote)
-
-[citation-check: stale] ../navigator-auth/tests/test_token_exchange_integration.py — no excerpt line found verbatim in file (path exists; excerpt is a paraphrase or a hit-list, not a verbatim quote)
-
-[citation-check: stale] ../navigator-auth/navigator_auth/backends/adfs.py — no excerpt line found verbatim in file (path exists; excerpt is a paraphrase or a hit-list, not a verbatim quote)

@@ -107,5 +107,5 @@ Despite its name, `BasicAuth.get_payload` reads `[user, password]` only from a P
 
 ## Notes
 
-- Consequence for FEAT-181: a Power BI 'Basic' or 'Web API' credential carried in `Authorization: Basic ...` is rejected by every existing navigator-auth path (main middleware -> 401 `invalid_token`, FN-020; `APIKeyAuth.get_payload` -> ignored, FN-007). New code is required.
+- Consequence for FEAT-188: a Power BI 'Basic' or 'Web API' credential carried in `Authorization: Basic ...` is rejected by every existing navigator-auth path (main middleware -> 401 `invalid_token`, FN-020; `APIKeyAuth.get_payload` -> ignored, FN-007). New code is required.
 - Verification grep (`"Basic"|Basic realm|b64decode|scheme != ` over `navigator_auth/`, SAML excluded): Basic handling only at `backends/oauth2/backend.py:1209-1217` plus the `Basic realm="oauth2"` challenges (FN-009); scheme checks at `backends/abstract.py:175`, `backends/idp/__init__.py:349`, `backends/api.py:105`, `backends/token.py:83`, `backends/django.py:89` all compare against `self.scheme`.
