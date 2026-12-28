@@ -1,0 +1,62 @@
+{
+  "feature": "querysource-powerbi",
+  "feature_id": "FEAT-188",
+  "spec": "sdd/specs/querysource-powerbi.spec.md",
+  "type": "feature",
+  "base_branch": "dev",
+  "created_at": "2026-12-28T01:18:19Z",
+  "completed_at": null,
+  "parallel_semantics": "exclusive",
+  "validation_contract": "required",
+  "test_contract": {
+    "schema": 2,
+    "runners": [
+      {
+        "kind": "pytest",
+        "targets": [
+          "tests/e2e/test_powerbi_gateway_oauth.py",
+          "tests/qsurl/test_core.py",
+          "tests/qsurl/test_docs.py",
+          "tests/qsurl/test_qs_residual.py",
+          "tests/qsurl/test_residual.py",
+          "tests/providers/test_user_filter_guard.py",
+          "tests/qsurl/test_translate.py",
+          "tests/qsurl/test_provider_capabilities.py",
+          "tests/handlers/test_qsurl_service.py",
+          "tests/auth/test_service_apikey.py",
+          "tests/test_route_registration.py",
+          "tests/test_query_log.py"
+        ],
+        "settings": {
+          "markers": ""
+        },
+        "tiers": [
+          "task",
+          "merge",
+          "feature"
+        ]
+      }
+    ],
+    "digest": "sha256:3faebe6e719f81fe73fab126858f141c1d1e200c0b17541b6e382149e1c0bcd9"
+  },
+  "tasks": [
+    {
+      "id": "TASK-979",
+      "slug": "powerbi-gateway-oauth-e2e",
+      "title": "Develop the Power BI gateway OAuth connector and end-to-end test",
+      "feature": "querysource-powerbi",
+      "feature_id": "FEAT-188",
+      "spec": "sdd/specs/querysource-powerbi.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "L",
+      "depends_on": [],
+      "parallel": true,
+      "parallelism_notes": "Owns the Power Query connector, README and isolated gateway test. No other modules are indexed yet. Live validation consumes deployed M9/M10 OData routes and NA-5 credentials.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-979-powerbi-gateway-oauth-e2e.md"
+    }
+  ]
+}
