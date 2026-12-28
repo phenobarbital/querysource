@@ -25,8 +25,9 @@ Power BI users reach saved queries today with `Web.Contents` against the slug ro
 authenticate with API keys: OAuth2, device flow and Basic sign-in are not available to them. Source:
 `sdd/proposals/querysource-powerbi.proposal.md` (research state `sdd/state/FEAT-188/`).
 
-This feature adds a read-only OData v4 endpoint that Power BI's native OData Feed connector consumes
-without installing anything. It is a third front-end over the existing qsurl IR
+This feature adds a read-only OData v4 endpoint for Power BI's native OData Feed connector.
+Desktop can use the built-in connector for Basic and Organizational account sign-in. Service refresh
+has separate gateway and tenant requirements (§8). This is a third front-end over the existing qsurl IR
 (`QSUrlService.query` already runs URL → IR → `split` → `QS(residual=…)`). The protocol surface is new:
 service document, CSDL `$metadata`, OData JSON and `@odata.nextLink`.
 
@@ -107,7 +108,9 @@ Decisions carried from the proposal Q&A:
   data gateway in the customer's tenant (Module 12).
 - **U2** — the Entra verifier, the Basic-transported key and the JWKS cache fix land in navigator-auth,
   in a release coordinated with this one (contract below).
-- **U3** — API keys are the navigator-auth 1.x keys; no credential store is added in QuerySource.
+- **U3** — reuse navigator-auth user-bound keys. Access is determined by the owner, route opt-in,
+  PBAC and row filters. Keys have no individual OAuth scopes. Replace a key by issuing a new one,
+  updating the Power BI credential, verifying refresh, then revoking the old key. See §8 for evidence.
 - **U4** — an Entra caller must have an existing Navigator user with a verified Azure identity.
   Resolve only by the immutable pair `(tid, oid)`. UPN is display information. The review in §9
   supersedes the proposal's fallback while retaining the original answer in §8.
@@ -115,8 +118,10 @@ Decisions carried from the proposal Q&A:
 
 Decisions taken in this spec:
 
-- **Opt-in exposure.** A slug is an entity set only when `attributes["odata"]["enabled"]` is true.
-  `$metadata` must describe every listed slug, and a prepare per visible slug does not scale.
+- **Opt-in exposure.** Only the JSON boolean `true` at `attributes.odata.enabled` opts a slug in.
+  Treat absent, false, null and malformed values as disabled. Apply this check before schema work,
+  including for direct reads and cached sets. Publishing requires an ordering declaration and a
+  describable schema. Existing SQL slugs therefore stay private until explicitly configured.
 - **Stable identity and ordering.** A declared `key` is preferred. A slug without one must declare
   `stable_order`, a unique tuple of non-null source properties. It gets an import-only `__rowid`
   (`Edm.Int64`, non-null) equal to the zero-based absolute position in the filtered, ordered result.
@@ -153,8 +158,11 @@ Power BI ──HTTP──→ query_middleware ──→ odata_challenge_middlewa
 
 ### Cross-repository contract: navigator-auth companion release
 
-Not implemented by this spec's tasks. The names below are **proposed**; the companion spec in
-`../navigator-auth` fixes them, and Module 7 adapts in one place (`credentials.py`).
+The companion release owns the exported symbols. Module 7 maps its verified mechanism to the
+QuerySource-local `ODataIdentity.mechanism` values below. Keep the existing `@allow_apikeys()`
+marker for header keys. Basic and Entra each require explicit transport opt-in on the three read
+handlers. A header-key marker alone must never enable Basic on an existing route. Until the companion
+exposes each capability, fail closed for that transport and leave baseline credentials available.
 
 | ID | Required behaviour | Today |
 |---|---|---|
@@ -262,7 +270,7 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
 | M4: schema | yes | resolution order, cache and naming rules fixed below | — |
 | M5: csdl | yes | document shapes fixed below | — |
 | M6: payload | yes | envelope, context URL and skiptoken format fixed below | — |
-| M7: credentials + challenge | no | — | depends on the navigator-auth contract names (NA-1, NA-2) and on spike items 1–2 |
+| M7: credentials + challenge | no | — | final transport bindings depend on the companion exports (NA-1, NA-2). Service trials verify deployment separately |
 | M8: range pushdown | yes | rule and output shape fixed below | — |
 | M9: handler | yes | step order fixed in §2 Overview | — |
 | M10: wiring | yes | anchors in §6 Edit Sites | — |
@@ -654,7 +662,8 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
   Use a registered public client, validate OAuth state, retain the PKCE verifier only for that login,
   and honor rotated refresh tokens. Never embed a client secret or log tokens.
 - **Delivery**: document reproducible build and installation of the `.mez`, callback registration,
-  gateway administrator setup, credential renewal and revocation. Verify on the customer's gateway.
+  credential renewal and revocation. A gateway administrator must configure and use the OAuth
+  connection on the customer's gateway. Verify the supported role during the refresh trial.
   [Microsoft's gateway guide](https://learn.microsoft.com/en-us/power-query/handling-gateway-support)
   requires `TestConnection` for scheduled refresh and describes the OAuth administrator limitation.
 
@@ -664,7 +673,8 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
   Entra app registration (Application ID URI = `ODATA_RESOURCE_URI`, scope `user_impersonation`,
   pre-authorised client IDs), tenant-bound account linking, incremental refresh with the `_date`
   column, raw SQL exclusion, unique ordering and limits during concurrent writes. Update the QSURL
-  provider capability table and duplicate-condition rule. Include a working example for each key mode.
+  provider capability table and duplicate-condition rule. Include a working example for each key mode,
+  the API-key replacement sequence in U3 and the tested support matrix from §8.
 - **Depends on**: Modules 9–12
 
 ---
@@ -708,6 +718,8 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
 | Test | Description |
 |---|---|
 | `test_odata_service_document_visibility` | two principals see different entity sets; a non-exposed slug never appears |
+| `test_odata_explicit_opt_in` | missing, false, null, numeric and string flags hide sets across discovery and direct reads. Disabling a previously cached set takes effect on the next request without prepare |
+| `test_odata_transport_opt_in` | existing header-only routes reject Basic. Missing companion capabilities fail closed without disabling valid header keys or Navigator bearers |
 | `test_odata_entity_set_pushdown` | `$select` + `$filter` + `$orderby` + `$top` reach `QS` conditions (stub provider, pattern of `tests/handlers/test_qsurl_service.py`) |
 | `test_odata_paging_nextlink` | three pages, `$top` caps the total, last page has no link |
 | `test_odata_pbac_deny_is_404_odata_body` | deny → 404 with OData envelope, before the capability probe |
@@ -770,7 +782,8 @@ def sales_schema() -> EntitySchema:
 
 ## 5. Acceptance Criteria
 
-- [ ] AC1: discovery and valid CSDL contain exactly the eligible, authorized sets. A direct name,
+- [ ] AC1: discovery and valid CSDL contain exactly the explicitly enabled, eligible, authorized sets.
+  Disabling a set hides it on the next request even with a warm cache. A direct name,
   including one cached for another principal, must pass the same program, slug, datasource and driver
   checks. Unknown and denied sets return indistinguishable `404` envelopes.
 - [ ] AC2: supported options match equivalent qsurl rows with the same effective order. Raw,
@@ -805,8 +818,8 @@ def sales_schema() -> EntitySchema:
   NA-2 and NA-5 integration cases without skips before claiming support.
 - [ ] AC14: endpoint, environment, QSURL, release and connector documentation cover both key modes,
   excluded definitions and the setup in Modules 12–13. Build the `.mez` from its documented inputs.
-- [ ] AC15 (manual): record Desktop import and scheduled Service refresh separately for Basic,
-  Organizational account and Navigator OAuth. Record tenant, gateway mode, client version, redacted
+- [ ] AC15 (manual): verify Desktop import and scheduled Service refresh separately for each target
+  in §8. Record tenant, gateway mode, client version, redacted
   evidence of folded options, incremental date filtering, final row count and pass/fail for each.
   Test gateway `TestConnection`, a refresh after access-token expiry and refusal after revocation.
   Record unsupported combinations explicitly. Claim support only for paths with successful evidence.
@@ -967,7 +980,9 @@ def is_comparison_dict(value: dict) -> bool:                                 # l
 - ~~`Authorization: Basic` parsing for API keys in navigator-auth~~ — NA-1, not delivered
 - ~~`AUTH_MECHANISM_ENTRA`~~, ~~a resource-server Entra verifier~~, ~~audience / allowed-tenant settings~~ — NA-2 / NA-3, not delivered
 - ~~`allow_apikeys(basic=True)`~~ — the decorator takes only the handler
-- ~~API-key scopes or a rotate endpoint in `../navigator-auth` (dev, 1.1.0)~~ — not found; see §8
+- ~~API-key scopes or a rotate endpoint~~ — checked in installed 1.0.0 and sibling 1.1.0 at
+  `fa67baf`. See `navigator_auth/scopes.py:17-19` in both versions and the sibling's
+  `navigator_auth/handlers/apikeys.py:21-25,121-144,181-184,215-236` (installed lines one earlier).
 - ~~a `wiki/` tree~~ — documentation lives in `docs/`
 - ~~`odata-query`, `PyJWT` as direct dependencies~~ — not in `pyproject.toml`; do not add them
 - BigQuery dry-run API through asyncdb: **(unverified — check before use)**; `querysource/interfaces/databases/bigquery.py:78-95` builds `column_types` from a result schema, which is the nearest existing code
@@ -1029,10 +1044,10 @@ Verified against: `50abed0b`
   `EntitySchema` and `split` re-validates them with `IDENT_RE`.
 
 ### Known Risks / Gotchas
-- **Basic without a gateway is not confirmed** (F093, F100). If the spike fails, API keys work in Desktop
-  only, or through the custom connector.
-- **Organizational account against a third-party resource in the Service, multi-tenant and B2B guests
-  are outside documented support** (F097, F098).
+- **Basic refresh.** Plan for a customer gateway with the native OData Feed connector. Test the
+  gateway-free configuration separately. The custom connector in M12 handles Navigator OAuth only.
+- **Organizational account.** Validate same-tenant refresh against the deployed resource. A successful
+  Desktop sign-in or guest invitation does not establish support for cross-tenant Service refresh.
 - **Resource registration.** Register the verified HTTPS origin in `ODATA_RESOURCE_URI` separately
   for staging and production. Keep the public path in `ODATA_BASE_URL` for context and continuation links.
 - **Folding.** Power Query may stop after an unsupported response (F084). Test the exact emitted
@@ -1045,8 +1060,8 @@ Verified against: `50abed0b`
   wraps authentication. Cover both early responses and exceptions without duplicate usage events.
 - **navigator-auth OAuth2 and middleware code changed heavily in late December 2026** (F066, F067):
   pin the companion release explicitly.
-- **Incremental refresh typing is unverified** (F090): the `_date` column is the documented shape; the
-  spike confirms it.
+- **Incremental refresh.** Use the virtual date only for whole-day windows in the slug's zone.
+  Converting sub-day boundaries to dates loses information. Verify actual folding as described in §8.
 - **Schema changes.** Changing the definition revision invalidates reuse immediately. TTL bounds drift
   from source-side schema changes that leave the stored definition unchanged.
 - **Multi-key comparison dicts**: `is_comparison_dict` accepts them; the task for Module 8 must confirm
@@ -1097,6 +1112,8 @@ Omitted: the decision audit is not configured in this repository.
 
 ## 8. Open Questions
 
+### Proposal decisions
+
 - [x] What must the "Gateway" cover? — *Resolved in proposal*: Gateway para acceso contra el servidor Oauth2 de navigator-auth
 - [x] May this feature change navigator-auth? — *Resolved in proposal*: si, podemos modificar navigator-auth debe ser una release coordinada
 - [x] Is the navigator-auth 1.0 API-key model acceptable? — *Resolved in proposal*: Si, usaremos api Keys, actualmente las API keys en version 1.0 ya tiene key rotation y creo que scopes
@@ -1105,20 +1122,55 @@ Omitted: the decision audit is not configured in this repository.
     UPN is for display only.
 - [x] Which slugs does the first phase expose? — *Resolved in proposal*: b) drivers SQL, incluir postgres y bigquery
 - [x] Spike item 4, custom connector against navigator-auth through a gateway, is in scope — *Resolved in proposal review*: correcto
-- [ ] Do navigator-auth API keys already have rotation and scopes? The `../navigator-auth` checkout (dev,
-  1.1.0) shows create and revoke only and no scope column (F056). Does not block this spec. — *Owner: Jesus Lara*
-- [ ] Spike 1: does Basic with an API key as password refresh in the Power BI Service without a
-  gateway? Expected to work by the owner; to be confirmed. Gates AC15 for keys. — *Owner: spike*
-- [ ] Spike 2: does Organizational account refresh in the Service against this resource, same tenant
-  and a second tenant? — *Owner: spike*
-- [ ] Spike 3: does a `Date.From(RangeStart)` filter on the `_date` column fold? — *Owner: spike*
-- [ ] Spike 4: does the packaged connector validate credentials and refresh through the customer
-  gateway after token expiry? — *Owner: spike*
-- [ ] Which public host and tenant own the resource app registration (`ODATA_RESOURCE_URI`)? — *Owner: Jesus Lara*
-- [ ] Confirm the current opt-in exposure policy (`attributes.odata.enabled`). Until explicitly
-  changed, Module 4 applies it to both discovery and execution. — *Owner: Jesus Lara*
-- [ ] Final names of the navigator-auth contract (mechanism value for Entra, opt-in marker for Basic
-  keys and Entra bearers). Module 7 encapsulates these integration details for Module 9. — *Owner: navigator-auth spec*
+
+### Decisions from code and documentation
+
+- [x] **API-key lifecycle.** The installed navigator-auth 1.0.0 and sibling 1.1.0 expose creation
+  and revocation. Neither offers in-place rotation or per-key scopes (§6). A new key receives a new
+  device ID and lasts 90–730 days, default 180. Update any policy tied to that ID during replacement.
+  OAuth refresh-token rotation in M12 is independent of API-key replacement.
+- [x] **Exposure policy.** Retain the approved explicit opt-in in §2. Program membership alone never
+  publishes a slug. Enforce the identical rule for both documents and direct reads (AC1).
+- [x] **Basic refresh baseline.** The [OData Feed connector documentation](https://learn.microsoft.com/en-us/power-query/connectors/odata-feed)
+  marks Basic as requiring a gateway. Use that configuration for the Service target. F093 records
+  reports of gateway-free refresh, which remain an additional trial.
+- [x] **Entra tenant boundary.** Target same-tenant Service refresh. Microsoft excludes multitenant
+  OAuth2 connections from [Power BI Service refresh support](https://learn.microsoft.com/en-us/power-bi/connect-data/refresh-troubleshooting-refresh-scenarios#refresh-fails-when-updating-data-from-sources-that-use-microsoft-entra-id-oauth).
+  Classify second-tenant results as exploratory, even if a particular setup succeeds.
+- [x] **Incremental windows.** Keep case-sensitive `RangeStart` and `RangeEnd` as Date/Time parameters.
+  Include the start and exclude the end so adjacent windows share no rows.
+  [Microsoft's configuration guide](https://learn.microsoft.com/en-us/power-bi/connect-data/incremental-refresh-configure)
+  defines the parameter contract. M2 translates the date bounds only after Power Query sends them.
+- [x] **Gateway OAuth prerequisites.** Use a customer-installed gateway, an administrator's OAuth
+  connection and the shared function invoked by `TestConnection` (M12). NA-5 must identify the
+  consenting user. A client-credentials token cannot stand in for that user.
+
+### Live validation for AC15
+
+These trials require a deployed endpoint and a Power BI environment. Record separate results for
+Desktop, on-demand refresh and scheduled refresh, including failed attempts. Use the service root
+for credential setup. The Service may ignore query options when checking credentials.
+
+- [ ] **Spike 1 — Basic.** Test an API key as the native connector password through the gateway.
+  Repeat without a gateway and record whether the Service offers Basic and completes refresh.
+- [ ] **Spike 2 — Entra.** Verify same-tenant sign-in and refresh against the registered resource.
+  Record the result of the exploratory second-tenant trial separately.
+- [ ] **Spike 3 — folding.** For adjacent midnight-aligned windows, test
+  `[created_at_date] >= Date.From(RangeStart) and [created_at_date] < Date.From(RangeEnd)`.
+  Verify that each partition sends both filter bounds, the SQL provider applies them before paging,
+  and a boundary row appears once. If folding fails, test the physical timestamp with matching
+  offset-aware bounds. A locally filtered full download fails this check.
+- [ ] **Spike 4 — gateway OAuth.** Build and install the M12 package, verify `TestConnection`,
+  refresh after access-token expiry, then revoke the grant and verify that renewal fails.
+
+### External decisions
+
+- [ ] **Deployment owner.** Supply the verified public HTTPS host and owning Entra tenant for each
+  environment. Derive `ODATA_RESOURCE_URI` from the service root and configure the tenant-specific
+  challenge. The sample host in §2 is illustrative. — *Owner: Jesus Lara*
+- [ ] **Companion API.** Confirm the released Entra mechanism constant and route opt-in markers
+  for Basic and Entra. Neither inspected version exports them. Bind them in Module 7 and verify
+  AC13 against the pinned release. — *Owner: navigator-auth spec*
 
 ---
 
@@ -1170,3 +1222,4 @@ open until §4 and §5 pass.
 |---|---|---|---|
 | 0.1 | 2026-12-28 | Jesus Lara | Initial draft from `sdd/proposals/querysource-powerbi.proposal.md` |
 | 0.2 | 2026-12-28 | Codex | Applied review R1–R8, expanded validation and specified gateway refresh evidence. |
+| 0.3 | 2026-12-28 | Codex | Verified key lifecycle, retained explicit exposure and separated refresh decisions from live trials and deployment inputs. |
