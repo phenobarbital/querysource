@@ -3,7 +3,7 @@
   "feat_id": "FEAT-189",
   "feature_slug": "apikeys-scoped-multiquery",
   "started_at": "2026-12-28T16:53:45.698Z",
-  "updated_at": "2026-12-28T17:00:57Z",
+  "updated_at": "2026-12-28T17:08:31Z",
   "source": {
     "kind": "inline",
     "jira_key": null,
@@ -57,8 +57,8 @@
       "thinking_path": null,
       "overall_confidence": "medium",
       "claims_total": 9,
-      "claims_high_conf": 6,
-      "claims_medium_conf": 3,
+      "claims_high_conf": 7,
+      "claims_medium_conf": 2,
       "claims_low_conf": 0,
       "unknowns_count": 4,
       "lint_passed": true,
@@ -77,7 +77,7 @@
       "started_at": "2026-12-28T16:57:15Z",
       "completed_at": "2026-12-28T17:00:57Z",
       "proposal_path": "sdd/proposals/apikeys-scoped-multiquery.proposal.md",
-      "commit_sha": null,
+      "commit_sha": "b90c5c69",
       "next_command_recommended": "sdd-spec",
       "next_command_rationale": "Scope and boundaries are fixed by four user decisions; two medium-confidence behaviours can be settled by tests in the first task."
     }
@@ -99,6 +99,6 @@
   "errors": [],
   "resume_hint": {
     "next_phase": "done",
-    "next_action": "/sdd-brief for the prerequisite fix, then /sdd-spec FEAT-189"
+    "next_action": "Release the multiquery-preflight hotfix, then /sdd-spec FEAT-189"
   }
 }

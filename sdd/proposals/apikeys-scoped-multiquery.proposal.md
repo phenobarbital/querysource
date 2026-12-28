@@ -130,10 +130,10 @@ A key is a long-lived secret stored in reports and gateways. Assume it leaks. Th
 
 ### Prerequisite fix (separate, first)
 
-Affects session callers today, so it is not part of this feature:
+Brief `multiquery-preflight` (hotfix to `main`). It affects session callers today, so it is not part of this feature:
 
-1. **Stored children are not authorised over HTTP** (F002–F004). The preflight must run on the loaded definition: child slugs, files, raw SQL, hooks and write steps.
-2. **Request conditions can set `remote` and `worker`** on a child (F006), choosing the host that receives the query. Only the stored definition may set them.
+1. **Stored pipelines are not authorised over HTTP** (F002–F004). On v3 not even the parent slug is checked. The preflight must run on the loaded definition: child slugs, files, raw SQL, hooks and write steps.
+2. **Request conditions can set `remote` and `worker`** on a child (F006), choosing the host that receives the query. For a plain slug they can also replace `slug` and `tenant`, or add files and sources. Only the stored definition may set them.
 
 It should also decide whether `Table`, `DWHDestination`, `ToS3` and `ToSharepoint` outputs need a grant for sessions (F005). Fixing item 1 can deny users who run a pipeline today without permission on its children; review policies before deploying.
 
@@ -199,8 +199,8 @@ It should also decide whether `Table`, `DWHDestination`, `ToS3` and `ToSharepoin
 | ID | Claim | Evidence | Confidence | Reasoning |
 |----|-------|----------|------------|-----------|
 | C1 | Keyed requests to a stored multi are stopped by one gate in TenantQueryHandler.query | F001 | high | read directly; the 403 was also observed on a live instance |
-| C2 | Stored children, files, raw SQL, hooks and writes are not authorised over HTTP for any caller | F002, F003, F004 | high | three independent reads agree; not reproduced at runtime |
-| C3 | A request body can set remote and worker on a child that does not define them | F006 | medium | merge order read directly; not exploited, and depends on deployment network access |
+| C2 | Stored children, files, raw SQL, hooks and writes are not authorised over HTTP for any caller | F002, F003, F004 | high | three independent reads agree; reproduced in-process |
+| C3 | A request body can set remote and worker on a child that does not define them | F006 | high | reproduced in-process; reach depends on deployment network access |
 | C4 | Table, DWH, S3 and SharePoint outputs need no extra grant | F004, F005 | high | WRITE_DESTINATIONS and the registry read directly |
 | C5 | With the shipped policies a key reaches everything its owner reaches | F007 | high | policy files read; the production policy set was not inspected |
 | C6 | ABAC can target one key by owner and device in navigator-auth 1.1.0 | F008 | high | selector and evidence code read |
@@ -208,7 +208,7 @@ It should also decide whether `Table`, `DWHDestination`, `ToS3` and `ToSharepoin
 | C8 | Per-key scopes need new work in navigator-auth | F010 | high | explicit non-goal in FEAT-144 |
 | C9 | New slug actions with a high-priority deny isolate MultiQuery from single slugs | F007, F008 | medium | consistent with documented priority rules; wildcard action matching was not tested |
 
-Distribution: **6** high, **3** medium, **0** low.
+Distribution: **7** high, **2** medium, **0** low.
 
 ---
 
@@ -229,7 +229,7 @@ Distribution: **6** high, **3** medium, **0** low.
 
 - [ ] **Is Phase 2 an amendment of navigator-auth FEAT-144 or a new feature there?** — *Owner*: Jesus Lara
   *Note*: FEAT-144 is approved with its tasks pending, and per-key scopes are one of its non-goals.
-- [ ] **Does the prerequisite fix go to `main` as a hotfix or to `dev`?** — *Owner*: Jesus Lara
+- [x] **Does the prerequisite fix go to `main` as a hotfix or to `dev`?** — *Resolved*: hotfix to `main`
 - [ ] **Which capabilities does `Roadshows_projected_exec` use?** — *Owner*: tbd
   *Note*: its definition was not read; it decides the first grant.
 
@@ -237,7 +237,7 @@ Distribution: **6** high, **3** medium, **0** low.
 
 ## 6. Recommended Next Step
 
-**`/sdd-brief`** for the prerequisite fix, then **`/sdd-spec FEAT-189`** — *Rationale*: Scope and boundaries are fixed by four user decisions; two medium-confidence behaviours can be settled by tests in the first task.
+Release the `multiquery-preflight` hotfix, then **`/sdd-spec FEAT-189`** — *Rationale*: Scope and boundaries are fixed by four user decisions; two medium-confidence behaviours can be settled by tests in the first task.
 
 ### Alternatives
 
@@ -258,7 +258,7 @@ Distribution: **6** high, **3** medium, **0** low.
 
 **Budget** (approximate): 41 / 40 files, 30 / 25 greps, 3 / 10 git, 209 / 300 s. Truncated: **no**. The plan was recorded after execution, and the plan gate was merged into the synthesis review.
 
-**Not verified**: claims C2, C3 and C7 come from reading code, not from running it. Production policies were not inspected.
+**Not verified**: claim C7 comes from reading code. C2 and C3 were reproduced in-process with fakes, not against a server. Production policies were not inspected.
 
 ---
 

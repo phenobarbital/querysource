@@ -46,4 +46,4 @@ Request conditions are merged under each child, and "remote" and "worker" are po
 
 ## Notes
 
-Affects session callers too. Read from code, not exploited. A remote child also loses the principal.
+Affects session callers too. Reproduced in-process with fakes on 2026-12-28. For a plain slug, slug, tenant, files and sources can be injected as well. A remote child also loses the principal.

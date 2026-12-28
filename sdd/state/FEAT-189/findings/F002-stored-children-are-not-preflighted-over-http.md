@@ -13,7 +13,7 @@ depth: 0
 
 ## Summary
 
-No. With a slug, QueryHandler.query sets _queries and _files to empty dicts, so _preflight_multiquery and _preflight_multiquery_owned receive empty lists, and write_access is False because it requires "not slug". Stored children, files, raw SQL, hooks and write steps are therefore not authorised at HTTP level for any caller, sessions included. Only the parent slug is checked.
+No. With a slug, QueryHandler.query sets _queries and _files to empty dicts, so _preflight_multiquery and _preflight_multiquery_owned receive empty lists, and write_access is False because it requires "not slug". Stored children, files, raw SQL, hooks and write steps are therefore not authorised at HTTP level for any caller, sessions included. The parent slug is checked only on routes that go through TenantQueryHandler._prepare. The v3 routes call QueryHandler.query directly, so there not even the parent slug is checked.
 
 ## Citations
 
@@ -48,4 +48,4 @@ No. With a slug, QueryHandler.query sets _queries and _files to empty dicts, so 
 
 ## Notes
 
-Established by reading the code; not reproduced against a running server.
+Corrected on 2026-12-28 (parent slug on v3). Reproduced in-process with fakes: a deny-all guardian was never consulted. Not run against a server.
