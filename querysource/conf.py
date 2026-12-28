@@ -26,8 +26,6 @@ DBUSER = config.get('DBUSER')
 DBPWD = config.get('DBPWD')
 DBNAME = config.get('DBNAME', fallback='navigator')
 DBPORT = config.get('DBPORT', fallback=5432)
-if not DBUSER:
-    raise RuntimeError('Missing PostgreSQL Default Settings.')
 # database for changes (admin)
 default_dsn = f'postgres://{DBUSER}:{DBPWD}@{DBHOST}:{DBPORT}/{DBNAME}'
 async_default_dsn = f'postgresql+asyncpg://{DBUSER}:{DBPWD}@{DBHOST}:{DBPORT}/{DBNAME}'
