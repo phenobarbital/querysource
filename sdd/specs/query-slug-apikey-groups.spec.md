@@ -12,7 +12,7 @@ docs:
 **Feature ID**: FEAT-190
 **Date**: 2026-12-28
 **Author**: Jesus Lara (drafted with Claude)
-**Status**: draft
+**Status**: approved
 **Target version**: next minor release (no version bump prescribed)
 **Host counterpart**: a dependent change in the host application consumes §2 "New Public Interfaces". It is out of scope here.
 
@@ -721,12 +721,12 @@ installed version independently of FEAT-189.
 
 - [x] Should the mark belong to QuerySource or to the host? — *Resolved by the owner, 2026-12-28*: write the QuerySource
       part; the host has a dependent change.
-- [x] Which group can change marks by default? Revision 0.2 retains the shipped-policy design of `superuser`
+- [x] Which group can change marks by default? — *Resolved by the owner, 2026-12-28*: `superuser`
       only. An admin can still manage a definition without changing its grant.
-- [x] What happens on a cross-store move? Revision 0.2 retains removal in both directions. Returning to the
+- [x] What happens on a cross-store move? — *Resolved by the owner, 2026-12-28*: the mark is removed in both directions. Returning to the
       default store requires a fresh grant.
-- [ ] Who loads the marks that replace the host's current list, and when is that list removed? Decide in the
-      host change. — *Owner: Jesus Lara*
+- [x] Who loads the marks that replace the host's current list, and when is that list removed? — *Resolved by the
+      owner, 2026-12-28*: deferred to the host change. It does not block this feature.
 
 ---
 
@@ -767,3 +767,4 @@ remain feature work.
 |---|---|---|---|
 | 0.1 | 2026-12-28 | Jesus Lara (drafted with Claude) | Initial draft |
 | 0.2 | 2026-12-28 | Codex | Applied review findings on identity, concurrent writes, legacy edits, PBAC, JSONB, error responses and host guidance |
+| 0.3 | 2026-12-28 | Jesus Lara (recorded with Claude) | Resolved the open questions and approved the spec |
