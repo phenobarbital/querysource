@@ -284,6 +284,20 @@ Representative commits per path (three newest per query; full lists in the findi
 3. A `RangeStart`/`RangeEnd` filter on a date column: read the folded URL in the server log with each date typing option. *Resolves*: C20
 4. Minimal custom connector doing authorization code + PKCE against the navigator-auth OAuth2 server through a gateway. *Resolves*: C16
 
+### Incremental refresh: recommended date typing (to confirm in spike item 3)
+
+Follow-up after the review (2026-12-28). Recommendation, in order of preference:
+
+1. **Companion `Edm.Date` column as the partition column (default).** For a slug that declares a partition column (for example `created_at`), `$metadata` also exposes a virtual `created_at_date` of type `Edm.Date`. The user filters it with `Date.From(RangeStart)` / `Date.From(RangeEnd)`. This is the only comparison shape Microsoft documents as folding over an OData feed (`$filter=postingDate gt 2022-08-17`). The server rewrites `created_at_date ge D1 and created_at_date lt D2` into a half-open range on the real column, which is why range pushdown in `_split_filter` is in scope. Day granularity only; day boundaries in UTC unless the slug declares a time zone. *Evidence*: F090, F005
+2. **Also accept `Edm.DateTimeOffset` literals on the original column**, so `DateTime.AddZone(RangeStart, 0)` works if it folds. It costs nothing on the server (the same range pushdown) but its folding is unverified. *Evidence*: F090, F088
+3. **Do not build the integer `yyyymmdd` key** unless both options above fail to fold; it is documented for SQL sources only. *Evidence*: F090
+
+Serialisation rules that go with it: timestamps without zone are emitted as UTC with an explicit `Z`, never without offset, and decimals never in exponent form (both break refresh). *Evidence*: F088
+
+Judge folding from the requests issued by Apply/refresh in the server log, not from the editor preview, which does not fold. *Evidence*: F090
+
+User positions on the spike items (2026-12-28): item 1, expected to work without a gateway (still to be confirmed by the spike); item 2, to be verified; item 4, confirmed as in scope.
+
 Prerequisite outside the codebase: a verified domain and a resource app registration whose Application ID URI equals the OData base URL, with scope `user_impersonation` and the Power Query client IDs pre-authorised (F095, F097).
 
 ---
