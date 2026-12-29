@@ -563,3 +563,20 @@ async def test_apikey_caller_never_loads_a_session(monkeypatch):
     assert (await env.service.service_document(request)).status == 200
     getter.assert_not_awaited()
     assert request["user_session"]["user_id"] == 9
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"filtering": {"owner": 1}},
+        {"user_filtering": True},
+        {"conditions": {"owner": 1}},
+        {"query_raw": "SELECT * FROM sales WHERE owner = {owner}"},
+    ],
+)
+async def test_odata_filter_stays_in_memory_for_definition_filters(monkeypatch, fields):
+    env = Env(monkeypatch, definition(**fields))
+    status, body = await env.read({"$filter": "owner eq 1"})
+    assert status == 200, body
+    assert body["value"]
+    assert "filter" not in env.queries[-1].conditions

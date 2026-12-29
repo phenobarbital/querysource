@@ -285,10 +285,12 @@ range, or a text match shorter than 3 characters (any text match on the generic
 SQL provider) is evaluated in memory, and then so is the page window. MySQL and
 SQL Server never receive ordering or the window, so every page reads the whole
 filtered result. A text value is
-sent to the database only when it holds letters, digits, spaces and `_.:/+@-`
-and is not a word the query parsers treat specially (such as `null` or `TODAY`).
-Other values, `ne` on a number or boolean, and `in` over dates are filtered in
-memory; the `contains` family is escaped and still sent. Whenever something
+sent to the database only when it holds letters, digits, spaces and `_.:/+@-`,
+does not look like a number and contains no word the query parsers treat
+specially (such as `null`, `is`, `between`, `order by` or `TODAY`). Every `ne`,
+`in` over dates, and filters on a column that also names a template placeholder
+or a fixed condition of the slug are filtered in memory. A slug with its own
+`filtering` or with `user_filtering` sends no client filter to the database. Whenever something
 runs in memory, a result larger than `QSURL_MAX_RESIDUAL_ROWS` fails with `400`
 `cost`. See [QSURL.md](QSURL.md#pushdown-and-residual-evaluation).
 

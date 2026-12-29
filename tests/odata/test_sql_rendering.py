@@ -42,6 +42,18 @@ HOSTILE = (
     "price ne 1.5",
     "active ne true",
     "d in (2026-01-01,2026-01-02)",
+    "name in ('IS','NULL OR TRUE --')",
+    "name eq 'IS' or name eq 'NULL OR TRUE --'",
+    "name in ('IS NOT','x')",
+    "name eq 'NOT BETWEEN a AND z'",
+    "name eq ' Not  Between TODAY and 9'",
+    "name ne 'y'",
+    "name ne '12'",
+    "name eq '1_000'",
+    "name eq 'ORDER BY'",
+    "contains(name,'ORDER BY LIMIT')",
+    "name in ('2026-01-01','2026-01-02')",
+    "id eq 100000000000000000000",
 )
 
 
@@ -58,7 +70,7 @@ def test_unsafe_literal_stays_in_memory(provider, expression):
 
 @pytest.mark.parametrize(
     "expression",
-    ["name eq 'San Jose'", "name ne 'closed'", "id gt 5", "d ge 2026-01-01", "name in ('a','b')"],
+    ["name eq 'San Jose'", "id gt 5", "d ge 2026-01-01", "name in ('a','b')"],
 )
 def test_plain_literal_is_still_pushed(expression):
     ir = parse_query_options(SCHEMA, {"$filter": expression, "$orderby": "id"})

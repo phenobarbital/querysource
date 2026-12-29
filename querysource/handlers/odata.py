@@ -27,12 +27,18 @@ from ..odata.errors import ODataError
 from ..odata.parser import parse_query_options
 from ..odata.schema import EntitySchema, SchemaAccess, SchemaResolver
 from ..qsurl import QSUrlError
+from ..qsurl import capabilities as caps
 from ..qsurl.translate import split
+from ..queries.describe import extract_placeholders
 from ..queries.qs import QS
 from ..tenants import LoadedDefinition
 from .qsurl import QSUrlService
 
 _NOT_FOUND = "Entity set not found."
+
+_FILTER_CAPABILITIES: frozenset[str] = frozenset(
+    {caps.FILTER, caps.IN_LIST, caps.NULL_CHECK, caps.TEXT_MATCH, caps.RANGE}
+)
 
 
 class ODataService(QSUrlService):
@@ -109,6 +115,27 @@ class ODataService(QSUrlService):
         user = user_of(session)
         if not owner or not user or str(owner) != str(user):
             raise web.HTTPUnauthorized()
+
+    @staticmethod
+    def _pushdown_limits(
+        definition: LoadedDefinition, capabilities: frozenset[str]
+    ) -> tuple[frozenset[str], frozenset[str]]:
+        """Keep client filters out of the places where the definition has its own.
+
+        A pushed filter replaces ``filtering`` and can overwrite a per-user predicate, and a
+        column named like a template placeholder or a fixed condition is substituted into it.
+
+        Returns:
+            The capabilities to push down with, and the columns to filter in memory.
+        """
+        runtime = getattr(definition, "runtime", None)
+        if getattr(runtime, "filtering", None) or getattr(runtime, "user_filtering", False):
+            capabilities = capabilities - _FILTER_CAPABILITIES
+        names, _ = extract_placeholders(str(getattr(runtime, "query_raw", "") or ""))
+        columns = set(names or [])
+        for attribute in ("conditions", "filter_options"):
+            columns.update(getattr(runtime, attribute, None) or {})
+        return capabilities, frozenset(columns)
 
     async def _enforce_source_pbac(self, request: web.Request, query: QS) -> tuple[Any, Any]:
         """Enforce ``datasource:use`` and ``driver:use`` on a built query.
@@ -239,7 +266,14 @@ class ODataService(QSUrlService):
                 ir["sort"] = [{"column": column, "order": "desc" if desc else "asc"} for column, desc in order]
                 ir["limit"], ir["offset"] = fetch, offset
                 capabilities, residual_scan = await self.resolve_capabilities(request, slug, None)
-                conditions, plan = split(ir, capabilities, residual_scan=residual_scan, strict_literals=True)
+                pushable, residual_columns = self._pushdown_limits(definition, capabilities)
+                conditions, plan = split(
+                    ir,
+                    pushable,
+                    residual_scan=residual_scan,
+                    strict_literals=True,
+                    residual_columns=residual_columns,
+                )
                 self.logger.debug(
                     "OData slug=%s options=%s pushdown=%s residual=%s",
                     slug,

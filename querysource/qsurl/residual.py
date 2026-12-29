@@ -105,10 +105,12 @@ def _leaf_mask(df: pd.DataFrame, leaf: dict) -> pd.Series:
     value = leaf.get("value")
     dtype = leaf.get("dtype")
 
-    if expr == "==" and isinstance(value, list):
-        return col.isin(value)
-    if expr == "!=" and isinstance(value, list):
-        return ~col.isin(value)
+    if expr in ("==", "!=") and isinstance(value, list):
+        if dtype in ("date", "datetime"):
+            mask = pd.to_datetime(col, utc=True, errors="coerce").isin([_utc(item) for item in value])
+        else:
+            mask = col.isin(value)
+        return mask if expr == "==" else ~mask
 
     if expr in _OPS:
         if dtype in ("date", "datetime"):
