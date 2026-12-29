@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from aiohttp import web
+from navigator_auth.conf import AUTH_API_KEY_IDENTITY_KEY
 from opentelemetry import metrics
 
 from ..auth.user_filter import session_userinfo
@@ -82,6 +83,23 @@ async def _finish(request: web.Request, operation: str, slug: str, status: int, 
     actor = session_userinfo(request.get("user_session")).get("user_id")
     if isinstance(actor, (int, str)) and re.fullmatch(r"[0-9]{1,19}", str(actor)):
         fields["user.id"] = str(actor)
+    capabilities = request.get("qs_capabilities")
+    if (
+        isinstance(capabilities, (frozenset, set))
+        and capabilities
+        and all(
+            isinstance(capability, str) and re.fullmatch(r"slug:multi_[a-z0-9_]+", capability)
+            for capability in capabilities
+        )
+    ):
+        fields["querysource.capabilities"] = ",".join(
+            sorted(capability.split(":", 1)[1] for capability in capabilities)
+        )
+    identity = request.get(AUTH_API_KEY_IDENTITY_KEY)
+    if isinstance(identity, tuple) and len(identity) == 2:
+        device = _identifier(identity[1])
+        if device != "-":
+            fields["querysource.api_key.device"] = device
     message = " ".join(f"{key}={value}" for key, value in fields.items())
     audit = getattr(request.app.get("abac"), "_auditlog", None) or getattr(request.app.get("auth"), "_auditlog", None)
     await _write_usage(audit, fields, message)
