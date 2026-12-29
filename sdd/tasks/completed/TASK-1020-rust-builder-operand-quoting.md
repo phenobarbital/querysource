@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-191 — SQL parser filter-value hardening
 **Spec**: `sdd/specs/parsers-abstract-fixes.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: none
@@ -276,24 +276,15 @@ def test_bigquery_list_operand_is_quoted(operator: str) -> None:
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**BLOCKED 2026-12-29 (execution 3b63277c-cce1-4ca3-9057-48467e46a3bc)** — stale base, host action needed.
-Both attempts failed one check, `tests/test_mssql_partial_matching.py::test_mssql_other_dicts_unchanged`
-(1 failed, 243 passed on attempt 2). The branch predates FEAT-188 (`cb09748c`), but the compiled
-`sqlserver` extension copied into the worktree was built from FEAT-188 source; `dev` removed that test.
-Fix: on the host run `parrot sdd worktree sync-base FEAT-191`, rebuild Cython and Rust, then restart the worker.
-Held attempts, unresolved and preserved: `ac1bdb75065e43aaaa909c21ad3252d5`,
-`484b0ea3ab5d4e99b7be682ab294be1f` (the later one, with more tests).
+- Task: TASK-1020
+- Feature: parsers-abstract-fixes
+- Implementation SHA: 91c9073b684ca8e49d09002feee711055e91d213
+- Closed at (UTC): 2026-12-29T23:43:53+00:00
+- Fix commits: none
 
-**STILL BLOCKED 2026-12-30** — the base was not synced (`HEAD` lacks FEAT-188). Both recovery reports were read
-(their excerpts are truncated); no decision is recorded and both holds remain. Resume them with execution
-`3b63277c-cce1-4ca3-9057-48467e46a3bc`; a new execution id gets `recovery_scope_mismatch`. TASK-1021 to TASK-1023
-could not be dispatched either: `coder_plan` keeps TASK-1020 in the first chunk and refuses other task ids
-(`task_not_in_plan`).
-
-**Completed by**:
-**Date**:
-**Notes**:
-
-**Deviations from spec**:
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| seat_summary | Seat: gpt-5.6-luna · Backend: codex · Model: gpt-5.6-luna · Attempts: 3 · Duration: 408s (attempt 3) · Tokens: n/a |
