@@ -84,9 +84,13 @@ async def _finish(request: web.Request, operation: str, slug: str, status: int, 
     if isinstance(actor, (int, str)) and re.fullmatch(r"[0-9]{1,19}", str(actor)):
         fields["user.id"] = str(actor)
     capabilities = request.get("qs_capabilities")
-    if isinstance(capabilities, (frozenset, set)) and capabilities and all(
-        isinstance(capability, str) and re.fullmatch(r"slug:multi_[a-z0-9_]+", capability)
-        for capability in capabilities
+    if (
+        isinstance(capabilities, (frozenset, set))
+        and capabilities
+        and all(
+            isinstance(capability, str) and re.fullmatch(r"slug:multi_[a-z0-9_]+", capability)
+            for capability in capabilities
+        )
     ):
         fields["querysource.capabilities"] = ",".join(
             sorted(capability.split(":", 1)[1] for capability in capabilities)
