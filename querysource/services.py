@@ -490,11 +490,12 @@ class QuerySource(metaclass=Singleton):
             )
             routes.append(r)
             from .handlers.scheduler import SchedulerRunNowView, SchedulerRunsView
+
             for path, view in (
-                ('/api/v1/qs/scheduler/runs', SchedulerRunsView),
-                ('/api/v1/qs/scheduler/runs/{run_id}', SchedulerRunsView),
-                ('/api/v1/qs/scheduler/jobs/{job_id}/runs', SchedulerRunsView),
-                ('/api/v1/qs/scheduler/jobs/{job_id}/run', SchedulerRunNowView),
+                ("/api/v1/qs/scheduler/runs", SchedulerRunsView),
+                ("/api/v1/qs/scheduler/runs/{run_id}", SchedulerRunsView),
+                ("/api/v1/qs/scheduler/jobs/{job_id}/runs", SchedulerRunsView),
+                ("/api/v1/qs/scheduler/jobs/{job_id}/run", SchedulerRunNowView),
             ):
                 r = self.app.router.add_view(path, view)
                 routes.append(r)
