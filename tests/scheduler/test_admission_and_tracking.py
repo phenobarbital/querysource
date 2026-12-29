@@ -85,3 +85,11 @@ async def test_failure_is_tracked_and_notified(job, target):
 def test_kind(job_id, kind):
     """Both legacy and qualified IDs preserve their job kind."""
     assert _kind_of(job_id) == kind
+
+
+async def test_slot_failure_is_open(setup_scheduler):
+    """A trigger the slot walk cannot evaluate must not block the job."""
+    scheduler = setup_scheduler
+    with patch("querysource.scheduler.scheduler.scheduled_slot", side_effect=ValueError("bad trigger")):
+        assert await scheduler.admit(None, "foo", "query_foo") is True
+    scheduler._history.claim.assert_not_awaited()

@@ -41,12 +41,12 @@ from querysource.conf import (
 )
 from querysource.repositories import DefinitionRepository
 from querysource.repositories.definitions import RUN_AS_COLUMN
+from querysource.scheduler.history import HistoryWriter, RunHistory, RunTicket, occurrence_id, scheduled_slot
 from querysource.scheduler.jobs import (
     cache_refresh_job,
     scheduled_multiqs_job,
     scheduled_query_job,
 )
-from querysource.scheduler.history import HistoryWriter, RunHistory, RunTicket, occurrence_id, scheduled_slot
 from querysource.scheduler.notifications import AlertCallback, NotificationManager
 from querysource.tenant_errors import TenantError
 from querysource.tenants import (
@@ -146,6 +146,11 @@ class QSScheduler:
     Gated behind ENABLE_QS_SCHEDULER config flag.
     """
 
+    # Run history stays off until startup wires it (FEAT-181).
+    _history: RunHistory | None = None
+    _writer: HistoryWriter | None = None
+    _alerts: AlertCallback | None = None
+
     def __init__(self, loop: asyncio.AbstractEventLoop = None):
         self.logger = logger
         self._loop = loop
@@ -165,9 +170,6 @@ class QSScheduler:
         # connection_factory from QuerySource's own connection (TASK-720),
         # not a scheduler-owned one.
         self._repository: DefinitionRepository | None = None
-        self._history: RunHistory | None = None
-        self._writer: HistoryWriter | None = None
-        self._alerts: AlertCallback | None = None
 
     def _create_scheduler(self) -> AsyncIOScheduler:
         """Create an AsyncIOScheduler with MemoryJobStore and AsyncIOExecutor."""
@@ -706,9 +708,9 @@ class QSScheduler:
         job = self._scheduler.get_job(job_id) if self._scheduler is not None else None
         if job is None:
             return True
-        now = datetime.now(timezone.utc)
-        slot = scheduled_slot(job.trigger, now, lookback=timedelta(seconds=QS_SCHEDULER_SLOT_LOOKBACK))
         try:
+            now = datetime.now(timezone.utc)
+            slot = scheduled_slot(job.trigger, now, lookback=timedelta(seconds=QS_SCHEDULER_SLOT_LOOKBACK))
             ticket = await self._history.claim(
                 occurrence_id=occurrence_id(job_id, slot),
                 job_id=job_id,
@@ -817,7 +819,6 @@ class QSScheduler:
             self._timezone,
             QS_SCHEDULER_COALESCE,
             QS_SCHEDULER_MAX_INSTANCES,
-            QS_SCHEDULER_SLOT_LOOKBACK,
         )
         if not self._loop:
             self._loop = asyncio.get_event_loop()
