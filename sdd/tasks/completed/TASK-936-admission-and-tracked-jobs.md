@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-181 — Scheduler Execution History
 **Spec**: `sdd/specs/scheduler-execution-history.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: L (4-8h)
 **Depends-on**: TASK-932, TASK-933
@@ -245,4 +245,7 @@ import `tracked_run` normally.
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+Seat: gpt-6.1-terra (codex), 1 attempt, 70 s. Review fixes: stray logger.info argument at startup; slot failure
+blocked the job; history attributes broke schedulers built with __new__; FEAT-176 test stub needed schedule_state
+(tests/tenants/test_query_store_contract.py, outside the task's file list).
+Verification: tests/scheduler + tests/tenants 263 passed, 23 skipped, 5 failed (read-only templates/.compiled).

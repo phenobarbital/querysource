@@ -159,7 +159,7 @@
       "feature_id": "FEAT-181",
       "feature": "scheduler-execution-history",
       "spec": "sdd/specs/scheduler-execution-history.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "L",
       "depends_on": [
@@ -170,8 +170,9 @@
       "parallelism_notes": "uses scheduled_slot/occurrence_id + modifies scheduler.py after TASK-932; calls schedule_state from TASK-933 (definitions.py)",
       "assigned_to": null,
       "started_at": "2026-12-29T00:40:40+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-936-admission-and-tracked-jobs.md"
+      "completed_at": "2026-12-29T00:59:49+00:00",
+      "file": "sdd/tasks/completed/TASK-936-admission-and-tracked-jobs.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-937",
