@@ -385,6 +385,7 @@ class MultiQS(BaseQuery):
             definition: "LoadedDefinition | None" = None,
             principal: "QSPrincipal | None" = None,
             identity_context: "SourceIdentityContext | None" = None,
+            credential_context: tuple | None = None,
             keyed_body_validator: "Callable[[Mapping[str, Any]], None] | None" = None,
             authorize: "Callable[[dict, dict, list, dict], Awaitable[None]] | None" = None,
             authorize_children: "Callable[[Mapping[str, LoadedDefinition]], Awaitable[None]] | None" = None,
@@ -432,6 +433,8 @@ class MultiQS(BaseQuery):
         self._user_session = user_session
         # FEAT-159: delegated-credential context resolved by sources' prepare() on this loop.
         self._identity_context = identity_context
+        # Keyed runs carry no request: ``(app, session)`` picks the children's credentials.
+        self._credential_context = credential_context
         # Awaited with the loaded (queries, files, sources, options) before any source starts;
         # it raises to refuse the whole run. The HTTP handler sets it for stored slugs.
         self._authorize = authorize
@@ -926,6 +929,11 @@ class MultiQS(BaseQuery):
                         hooks=hooks,
                         principal=self._principal,
                         **({"userinfo": claims} if claims else {}),
+                        **(
+                            {"credential_context": self._credential_context}
+                            if self._principal is not None and self._credential_context
+                            else {}
+                        ),
                     )
                 except Exception as ex:
                     raise self.Error(

@@ -494,7 +494,7 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         started: list = []
 
         async def execute(self: LocalExecutor, name: str, query: dict, queue: Any, request: Any, **kwargs: Any) -> None:
-            started.append(SimpleNamespace(name=name, query=dict(query), principal=kwargs.get("principal"), userinfo=kwargs.get("userinfo")))
+            started.append(SimpleNamespace(name=name, query=dict(query), principal=kwargs.get("principal"), userinfo=kwargs.get("userinfo"), credential_context=kwargs.get("credential_context")))
             if name in denied:
                 raise QueryAccessDenied()
             await queue.put({name: pd.DataFrame({"value": [1]})})
@@ -562,6 +562,8 @@ async def test_granted_key_runs_stored_multi(keyed: Callable, method: str) -> No
     assert {child.principal.user_id for child in run.started} == {"7"}
     # Row rules need the verified claims the principal does not carry.
     assert {child.userinfo["username"] for child in run.started} == {"reader"}
+    # Children pick database credentials from the owner's session, as a single slug does.
+    assert all(child.credential_context[1] is not None for child in run.started)
     kwargs = run.built[0]
     assert kwargs["principal"].user_id == "7"
     assert kwargs["query"] is None
