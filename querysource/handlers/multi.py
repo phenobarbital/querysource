@@ -805,8 +805,6 @@ class QueryHandler(AbstractHandler):
                 functools.partial(self._authorize_children, request) if keyed else None
             ),
             user_session=_user_session,
-            # The same app and session the single-query route resolves credentials from.
-            credential_context=(request.app, _user_session) if keyed else None,
             identity_context=SourceIdentityContext.from_request(request, _user_session),
             tenant=_tenant,
             definition=request.get('qs_definition'),

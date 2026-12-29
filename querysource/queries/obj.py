@@ -37,13 +37,10 @@ class QueryObject(BaseQuery):
             *,
             tenant: str | None = None,
             userinfo: dict | None = None,
-            credential_context: tuple | None = None,
             **kwargs
     ):
         # Verified claims of the principal's caller, read by row filtering.
         self._user_info = userinfo
-        # ``(app, session)`` used to pick database credentials when there is no request.
-        self._credential_context = credential_context
         super().__init__(
             slug=None,
             conditions=conditions,
@@ -78,8 +75,6 @@ class QueryObject(BaseQuery):
         # FEAT-091: extract app + session for per-user credential resolution.
         _pbac_app = None
         _pbac_session = None
-        if self._request is None and self._credential_context:
-            _pbac_app, _pbac_session = self._credential_context
         if self._request is not None:
             try:
                 _pbac_app = self._request.app
