@@ -212,6 +212,12 @@ tests:
 - tests/test_dialect_filter_parity.py
 - tests/test_mssql_partial_matching.py
 - tests/unit/test_builder_between_strict.py
+- tests/unit/test_cython_filter_fallback.py
+- tests/test_dialect_typed_filters.py
+- tests/test_sql_parser_combinations.py
+- tests/test_qs_user_filtering.py
+- tests/qsurl/test_docs.py
+- tests/qsurl/test_qs_residual.py
 markers: none
 
 ## 5. Acceptance Criteria

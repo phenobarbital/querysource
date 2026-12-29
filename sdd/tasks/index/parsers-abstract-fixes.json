@@ -26,7 +26,13 @@
           "tests/test_sql_parser_user_filter.py",
           "tests/test_dialect_filter_parity.py",
           "tests/test_mssql_partial_matching.py",
-          "tests/unit/test_builder_between_strict.py"
+          "tests/unit/test_builder_between_strict.py",
+          "tests/unit/test_cython_filter_fallback.py",
+          "tests/test_dialect_typed_filters.py",
+          "tests/test_sql_parser_combinations.py",
+          "tests/test_qs_user_filtering.py",
+          "tests/qsurl/test_docs.py",
+          "tests/qsurl/test_qs_residual.py"
         ],
         "settings": {
           "markers": ""
@@ -38,7 +44,7 @@
         ]
       }
     ],
-    "digest": "sha256:2e1ade66710c20d50a50a33c16a0e6d07be274218c51236e3a0ec87231252f22"
+    "digest": "sha256:799c775dc00cddf49ad02b82a6f4fd77a5e6db3e673748980f8db466bfed43de"
   },
   "tasks": [
     {
