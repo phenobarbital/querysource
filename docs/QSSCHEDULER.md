@@ -211,3 +211,131 @@ Verify the tenant is still in the allowlist and the schema exists.
 The database mutation succeeded but the scheduler could not update
 the job. Check logs for the underlying error. The job may need a
 manual restart.
+
+## Run history (FEAT-181)
+
+### Storage, retention and packaging
+
+Run history is stored only in the Amazon DocumentDB collection
+`qs_scheduler_runs`, in `QS_SCHEDULER_HISTORY_DATABASE` (which defaults to
+`DOCUMENTDB_DATABASE`). PostgreSQL stores scheduler configuration, including
+the durable pause flag, but it does not store run history. The `scheduler-history`
+optional extra provides the MongoDB dependencies:
+
+```bash
+uv sync --extra scheduler-history
+```
+
+Each run has a unique occurrence ID for scheduled executions or a UUID4 for a
+manual run. DocumentDB creates the TTL index on `created_at` with
+`QS_SCHEDULER_HISTORY_TTL_DAYS * 86400` seconds (90 days by default), plus
+indexes for job and slug history reads. TTL deletion is performed by
+DocumentDB's background monitor, so retention is approximate: a document is
+not guaranteed to disappear at the exact 90-day boundary. There is no purge
+job, cron task, or startup cleanup.
+
+### Configuration
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `QS_SCHEDULER_HISTORY` | `true` | Enable run history. |
+| `QS_SCHEDULER_HISTORY_DATABASE` | `DOCUMENTDB_DATABASE` | DocumentDB database. |
+| `QS_SCHEDULER_HISTORY_COLLECTION` | `qs_scheduler_runs` | Run collection. |
+| `QS_SCHEDULER_HISTORY_TTL_DAYS` | `90` | TTL retention in days. |
+| `QS_SCHEDULER_HISTORY_QUEUE` | `1000` | Per-worker writer queue size. |
+| `QS_SCHEDULER_HISTORY_DRAIN_TIMEOUT` | `5` seconds | Shutdown drain bound. |
+| `QS_SCHEDULER_CLAIM_TIMEOUT` | `2.0` seconds | Maximum claim wait before fail-open. |
+| `QS_SCHEDULER_HISTORY_READ_TIMEOUT` | `3.0` seconds | Maximum history-read wait. |
+| `QS_SCHEDULER_RUN_TIMEOUT` | `21600` seconds | Age after which a running read is reported as `abandoned`. |
+| `QS_SCHEDULER_SLOT_LOOKBACK` | `86400` seconds | Scheduled-slot lookback window. |
+| `QS_SCHEDULER_INTERVAL_ANCHOR` | `2000-01-01T00:00:00` | Default interval `start_date`. |
+| `QS_SCHEDULER_ERROR_MAX` | `4000` | Maximum stored error characters. |
+| `QS_SCHEDULER_NOTIFY` | `telegram` | Default alert provider: `telegram`, `email`, `slack`, or `none`. |
+| `QS_SCHEDULER_ALERT_COOLDOWN` | `600` seconds | Rate limit for history-unavailable alerts. |
+| `QS_SCHEDULER_ALERT_EMAILS` | unset | Comma-separated recipients for email alerts. |
+| `QS_SCHEDULER_ALERT_SLACK_CHANNEL` | `SLACK_DEFAULT_CHANNEL` | Slack alert channel, falling back to `SLACK_DEFAULT_CHANNEL`. |
+| `EVENT_CHAT_BOT` / `EVENT_CHAT_ID` | unset | Telegram alert credentials. |
+| `QS_SCHEDULER_ALERT_URL` | unset | Optional Concierge URL included in alerts. |
+
+### Fire-and-forget and single execution
+
+Finish, missed, skipped, and abandoned history updates are fire-and-forget.
+They are placed with `put_nowait` onto a bounded per-worker queue and drained
+by one background writer. A full queue drops the event and logs a rate-limited
+warning; writer errors never propagate into the job. Shutdown drains the queue
+for at most `QS_SCHEDULER_HISTORY_DRAIN_TIMEOUT`.
+
+The claim is the only awaited history write. At fire time, a worker derives the
+latest scheduled slot, then inserts a `running` document whose unique ID is
+`<job_id>|<scheduled_for ISO-8601 UTC>`. The worker that inserts it runs the
+occurrence; a duplicate key means another worker already owns it. This gives
+one execution across workers and hosts. If the claim times out or the history
+store returns another error, the scheduler fails open: it logs an error,
+schedules an alert, and runs the job untracked so history cannot block work.
+During a history outage, duplicate executions are therefore possible.
+
+### Run now and history endpoints
+
+Run a job on demand with:
+
+```http
+POST /api/v1/qs/scheduler/jobs/query_daily_sales/run
+```
+
+The response is `202` with the running manual run ID:
+
+```json
+{"run_id": "8b7f3b3d2c2d4d0b9f1d8f6c2a8e7c11", "status": "running"}
+```
+
+If another manual run is active, the response is `409`:
+
+```json
+{"error_code": "run_in_progress", "run_id": "8b7f3b3d2c2d4d0b9f1d8f6c2a8e7c11"}
+```
+
+The history API is available at these paths:
+
+```http
+GET /api/v1/qs/scheduler/jobs?...
+GET /api/v1/qs/scheduler/jobs/{job_id}/runs?status=&since=&until=&limit=50&offset=0
+GET /api/v1/qs/scheduler/runs?slug=&job_id=&status=&since=&until=&limit=&offset=
+GET /api/v1/qs/scheduler/runs/{run_id}
+PATCH /api/v1/qs/scheduler/jobs/{job_id}
+```
+
+Run-list endpoints return newest-first `{runs, total, limit, offset}` and cap
+`limit` at 200. A single-run response includes its complete `error` and
+`details`. `GET /jobs` adds `paused`, `last_run`, and `history_available` to
+each job. When history is disabled or a bounded read times out, history reads
+return `503 {"error_code": "history_unavailable"}`; `GET /jobs` still returns
+with `last_run: null` and `history_available: false`. Unknown jobs and runs
+return `404`; run now returns `503 {"error_code": "history_unavailable"}` when
+it cannot claim a run.
+
+### Durable pause and alerts
+
+`PATCH /api/v1/qs/scheduler/jobs/{job_id}` persists the scheduler pause on the
+slug definition at `attributes.scheduler.paused`, together with
+`paused_by`, `paused_at`, and the optional `pause_reason`. Every worker reads
+that definition at fire time, registers paused jobs paused after restart, and
+skips a paused job until it is resumed. Unrelated definition patches preserve
+the stored pause fields, so a request that omits them cannot silently resume a
+job. This durable pause is distinct from FEAT-176's transient in-memory move
+pause.
+
+Failures send one alert per failed occurrence through the configured async
+provider. A job-level `attributes.scheduler.notify` override takes precedence
+over `QS_SCHEDULER_NOTIFY`. Telegram uses `EVENT_CHAT_BOT` and `EVENT_CHAT_ID`;
+email uses the comma-separated `QS_SCHEDULER_ALERT_EMAILS`; Slack uses
+`QS_SCHEDULER_ALERT_SLACK_CHANNEL` and falls back to `SLACK_DEFAULT_CHANNEL`.
+Send failures are logged and never raised. Fail-open history-unavailable alerts
+are rate-limited by `QS_SCHEDULER_ALERT_COOLDOWN`.
+
+### Interval anchor
+
+An interval schedule without an explicit `start_date` uses
+`QS_SCHEDULER_INTERVAL_ANCHOR`, so every worker derives the same occurrence
+slots. Adding this anchor changes the phase of existing interval jobs: their
+future firing times may shift to the anchor's phase. An explicit `start_date`
+is preserved.
