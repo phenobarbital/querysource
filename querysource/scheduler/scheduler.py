@@ -34,6 +34,7 @@ from navconfig.logging import logging
 
 from querysource.conf import (
     QS_SCHEDULER_COALESCE,
+    QS_SCHEDULER_INTERVAL_ANCHOR,
     QS_SCHEDULER_MAX_INSTANCES,
     QS_SCHEDULER_TIMEZONE,
 )
@@ -218,6 +219,9 @@ class QSScheduler:
         try:
             tz = schedule.get("timezone", self._timezone)
             if schedule_type == "interval":
+                if "start_date" not in schedule:
+                    # FEAT-181: deterministic anchor so every worker computes the same slots.
+                    schedule = {**schedule, "start_date": QS_SCHEDULER_INTERVAL_ANCHOR}
                 return IntervalTrigger(**schedule)
             elif schedule_type == "crontab":
                 crontab_expr = schedule["crontab"]
