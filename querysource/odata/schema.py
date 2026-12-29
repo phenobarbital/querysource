@@ -24,7 +24,7 @@ from ..auth.slug_visibility import (
     resolve_principal,
 )
 from ..conf import QS_DESCRIBE_COLUMNS_TIMEOUT
-from ..exceptions import QueryException
+from ..exceptions import QueryAccessDenied, QueryException, UserFilterDenied
 from ..providers.abstract import BaseProvider
 from ..providers.mysql import mysqlProvider
 from ..providers.scylladb import scylladbProvider
@@ -307,6 +307,8 @@ class SchemaResolver:
                 schemas.append(await self.get(request, definition, cache_scope=access.cache_scope))
             except ODataError as err:
                 self.logger.warning("Omitting OData schema for slug %r: %s", definition.identity.slug, err.message)
+            except (QueryAccessDenied, UserFilterDenied):
+                self.logger.info("Omitting OData schema for slug %r: access denied", definition.identity.slug)
         return schemas
 
     async def resolve_definition(self, request: web.Request, session: Any, entity_set: str) -> LoadedDefinition:
@@ -366,7 +368,7 @@ class SchemaResolver:
             if type(provider).describe_columns is BaseProvider.describe_columns:
                 raise ODataError("schema", "The provider requires declared columns.")
             return await asyncio.wait_for(provider.describe_columns(), QS_DESCRIBE_COLUMNS_TIMEOUT)
-        except ODataError:
+        except (ODataError, QueryAccessDenied, UserFilterDenied):
             raise
         except (QueryException, DriverError, ProviderError, asyncio.TimeoutError) as err:
             raise ODataError("schema", f"Column description failed ({type(err).__name__}).") from err
