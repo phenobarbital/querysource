@@ -16,3 +16,5 @@ Endpoint: scripts/odata_spike/server.py — Power BI Desktop version: not record
 authorization_uri used:
 Decision for Module 2 (keep the _date rewrite / filter the physical timestamp):
 Decision for Module 7 (transports to support):
+- Basic worked with the Bearer-only challenge (ODATA_SPIKE_BASIC_CHALLENGE unset); no Basic challenge needed so far.
+- Service on-demand refresh with Basic succeeded; gateway use not yet confirmed.
