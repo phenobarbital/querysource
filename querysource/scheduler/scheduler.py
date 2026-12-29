@@ -18,7 +18,7 @@ import asyncio
 import hashlib
 import json
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from functools import partial
 from typing import Any, Optional, Union
 from urllib.parse import quote
@@ -36,6 +36,7 @@ from querysource.conf import (
     QS_SCHEDULER_COALESCE,
     QS_SCHEDULER_INTERVAL_ANCHOR,
     QS_SCHEDULER_MAX_INSTANCES,
+    QS_SCHEDULER_SLOT_LOOKBACK,
     QS_SCHEDULER_TIMEZONE,
 )
 from querysource.repositories import DefinitionRepository
@@ -45,7 +46,8 @@ from querysource.scheduler.jobs import (
     scheduled_multiqs_job,
     scheduled_query_job,
 )
-from querysource.scheduler.notifications import NotificationManager
+from querysource.scheduler.history import HistoryWriter, RunHistory, RunTicket, occurrence_id, scheduled_slot
+from querysource.scheduler.notifications import AlertCallback, NotificationManager
 from querysource.tenant_errors import TenantError
 from querysource.tenants import (
     QueryIdentity,
@@ -126,6 +128,17 @@ def _biweekly_anchor(
     return anchor
 
 
+def _kind_of(job_id: str) -> str:
+    """Return the kind encoded in a legacy or qualified job ID."""
+    if job_id.startswith("qsj2-"):
+        parts = job_id.split("-", 2)
+        return parts[1] if len(parts) >= 2 and parts[1] in ("query", "multi", "cache") else "unknown"
+    for kind in ("query", "multi", "cache"):
+        if job_id.startswith(f"{kind}_"):
+            return kind
+    return "unknown"
+
+
 class QSScheduler:
     """Embedded APScheduler for QuerySource.
 
@@ -152,6 +165,9 @@ class QSScheduler:
         # connection_factory from QuerySource's own connection (TASK-720),
         # not a scheduler-owned one.
         self._repository: DefinitionRepository | None = None
+        self._history: RunHistory | None = None
+        self._writer: HistoryWriter | None = None
+        self._alerts: AlertCallback | None = None
 
     def _create_scheduler(self) -> AsyncIOScheduler:
         """Create an AsyncIOScheduler with MemoryJobStore and AsyncIOExecutor."""
@@ -363,7 +379,8 @@ class QSScheduler:
                     # "qsj2-..." id, not the legacy "multi_<slug>" shape a
                     # notify() callback would otherwise have to guess.
                     "job_id": job_id,
-                    "guard": partial(self.definition_present, store),
+                    "guard": partial(self.admit, store),
+                    "writer": self._writer,
                     "run_as_user_id": row.get(RUN_AS_COLUMN),
                     "identity_auth": getattr(self, "_auth", None),
                 },
@@ -386,7 +403,8 @@ class QSScheduler:
                 # See the multi-query registration above — the job's own
                 # real registered id, not a guessed legacy shape.
                 "job_id": job_id,
-                "guard": partial(self.definition_present, store),
+                "guard": partial(self.admit, store),
+                "writer": self._writer,
             },
         )
         self.logger.info(f"Registered scheduled query job: {job_id}")
@@ -453,7 +471,8 @@ class QSScheduler:
                 # See the multi-query registration above — the job's own
                 # real registered id, not a guessed legacy shape.
                 "job_id": job_id,
-                "guard": partial(self.definition_present, store),
+                "guard": partial(self.admit, store),
+                "writer": self._writer,
             },
         )
         self.logger.info(f"Registered cache refresh job: {job_id}")
@@ -659,6 +678,45 @@ class QSScheduler:
             self.remove_job(job_id)
         return False
 
+    async def admit(self, store: QueryStore, slug: str, job_id: str | None) -> RunTicket | bool:
+        """Admit an existing, unpaused occurrence, claiming it when history is enabled."""
+        if self._repository is not None:
+            try:
+                present, paused = await self._repository.schedule_state(store, slug)
+            except Exception as exc:
+                self.logger.warning("QSScheduler: schedule_state failed for '%s': %s", slug, exc)
+                present, paused = True, False
+            if not present:
+                self.logger.info(
+                    "QSScheduler: '%s' no longer exists in %s.%s; skipping and removing job %s",
+                    slug, store.schema, store.table, job_id,
+                )
+                if job_id:
+                    self.remove_job(job_id)
+                return False
+            if paused:
+                if job_id:
+                    self.set_job_paused(job_id, True)
+                return False
+        if self._history is None or job_id is None:
+            return True
+        job = self._scheduler.get_job(job_id) if self._scheduler is not None else None
+        if job is None:
+            return True
+        now = datetime.now(timezone.utc)
+        slot = scheduled_slot(job.trigger, now, lookback=timedelta(seconds=QS_SCHEDULER_SLOT_LOOKBACK))
+        try:
+            ticket = await self._history.claim(
+                occurrence_id=occurrence_id(job_id, slot), job_id=job_id, slug=slug,
+                kind=_kind_of(job_id), owner=(job.kwargs or {}).get("owner"), scheduled_for=slot,
+            )
+        except Exception as exc:
+            self.logger.error("QSScheduler: claim failed for %s, running untracked: %s", job_id, exc)
+            if self._alerts is not None:
+                self._alerts.warn_history_unavailable(job_id, slug)
+            return True
+        return ticket if ticket is not None else False
+
     async def register_slug(self, slug: str, *, tenant: str | None = None) -> dict:
         """Synchronize only the selected owner's scheduled jobs (no restart).
 
@@ -752,6 +810,7 @@ class QSScheduler:
             self._timezone,
             QS_SCHEDULER_COALESCE,
             QS_SCHEDULER_MAX_INSTANCES,
+    QS_SCHEDULER_SLOT_LOOKBACK,
         )
         if not self._loop:
             self._loop = asyncio.get_event_loop()
