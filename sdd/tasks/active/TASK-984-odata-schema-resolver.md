@@ -23,7 +23,7 @@ Spec §2 "Data Models" and §3 Module 4. Defines `EdmProperty` / `EntitySchema` 
 - Pure helpers: `entity_set_name(slug, attributes)`, `odata_attributes(definition)` (strict `enabled is True`), `build_schema(definition, columns)` (key / `stable_order` / `__rowid` / `<partition>_date` validation).
 - Tests: `test_schema_declared_wins`, `test_schema_prepare_requires_types`, `test_schema_name_collision`, `test_schema_cache_ttl`, `test_odata_schema_eligibility`.
 
-**NOT in scope**: HTTP responses, PBAC `slug:execute` / `datasource:use` / `driver:use` enforcement calls (the handler, TASK-991, makes them between `resolve_definition` and `get`), CSDL (TASK-986).
+**NOT in scope**: HTTP responses, PBAC `slug:execute` / `datasource:use` / `driver:use` enforcement calls (the handler, TASK-991, makes them between `resolve_definition` and `get`, and for discovery through the `authorize` callback of `visible`), CSDL (TASK-986).
 
 ---
 
@@ -121,7 +121,9 @@ async def columns(self, request)                                    # line 299: 
 
 - Async throughout; no blocking I/O. Use `self.logger`.
 - SQL identifiers and predicates follow `_load_visible`: bound arguments only, never interpolated values.
-- The cache stores `EntitySchema` objects only, keyed `(store, slug, revision)` with a monotonic timestamp; it never stores a visibility decision or a failure.
+- The cache stores `EntitySchema` objects only, with a monotonic timestamp; it never stores a visibility decision or a failure. Declared schemas are keyed `(store, slug, revision, "")`. Prepared schemas are keyed `(store, slug, revision, cache_scope)` and are neither read nor written when `cache_scope` is `None` or empty.
+- `visible` awaits `authorize(definition)` for every survivor **before** `get`, so before any cache read or prepare. A refusal omits the set. `authorize` is a required keyword argument with no default. Test with a warm cache that a refused definition is omitted without `get`.
+- Load default-store definitions through `DefinitionRepository` (`repo.registry.resolve(None)`, then `await repo.get(QueryIdentity(store=store, slug=slug))`), built as `get_definition_repository` does (`querysource/interfaces/connections.py:479-497`). `legacy_store().loader` returns a bare `QueryModel`, not a `LoadedDefinition`.
 - A collision of entity-set names drops both slugs from the name map before any caller filtering; log one warning per pair.
 - Unknown or hidden set → `ODataError("not_found", ...)` with a message that does not reveal whether the slug exists.
 - `enabled` must be the JSON boolean `true`: `attributes["odata"]["enabled"] is True`.
@@ -146,6 +148,8 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from aiohttp import web
@@ -210,19 +214,30 @@ def build_schema(entity_set: str, slug: str, revision: str, odata: dict,
     raise NotImplementedError
 
 
+@dataclass(frozen=True)
+class SchemaAccess:
+    """Answer of the handler's provider authorization for one definition."""
+    allowed: bool
+    cache_scope: str | None = None
+
+
+Authorizer = Callable[[LoadedDefinition], Awaitable[SchemaAccess]]
+
+
 class SchemaResolver:
     """Entity-set listing and schema resolution for the default store."""
 
     def __init__(self, *, ttl: int, logger: logging.Logger) -> None:
         self.ttl = ttl
         self.logger = logger
-        self._cache: dict[tuple[str, str, str], tuple[float, EntitySchema]] = {}
+        self._cache: dict[tuple[str, str, str, str], tuple[float, EntitySchema]] = {}
 
-    async def visible(self, request: web.Request, session: Any | None) -> list[EntitySchema]:
+    async def visible(self, request: web.Request, session: Any | None, *,
+                      authorize: Authorizer) -> list[EntitySchema]:
         """Schemas of every exposed slug the caller may execute, sorted by entity_set."""
         # FILL IN: candidates -> name map (drop collisions) -> program predicate -> filter_visible
-        # ("slug:execute", no fallback) -> schema per survivor; a slug whose schema fails is omitted
-        # and logged — bounded by AC1.
+        # ("slug:execute", no fallback) -> await authorize(definition) -> get(cache_scope=access.cache_scope)
+        # per allowed survivor; a slug whose schema fails is omitted and logged — bounded by AC1.
         raise NotImplementedError
 
     async def resolve_definition(self, request: web.Request, session: Any, entity_set: str) -> LoadedDefinition:
@@ -230,8 +245,9 @@ class SchemaResolver:
         # FILL IN: same lookup path as visible(); never touches the schema cache — bounded by R2.
         raise NotImplementedError
 
-    async def get(self, request: web.Request, definition: LoadedDefinition) -> EntitySchema:
-        """Schema for this revision (cached by store, slug, revision) or ODataError("not_found")."""
+    async def get(self, request: web.Request, definition: LoadedDefinition, *,
+                  cache_scope: str | None = None) -> EntitySchema:
+        """Schema for this revision (cache rules in Implementation Notes) or ODataError("not_found")."""
         # FILL IN: cache lookup with TTL, else declared columns or self._describe; store on success only.
         raise NotImplementedError
 
@@ -268,7 +284,8 @@ class SchemaResolver:
 - [ ] Two slugs with one entity-set name are both unreachable.
 - [ ] A schema without `key` and without `stable_order`, with a nullable key field, an invalid zone or a virtual-name collision is rejected.
 - [ ] `__rowid` is appended only for `stable_order` without `key`; `<partition>_date` only for a date or timestamp partition column.
-- [ ] A second `get` within the TTL for the same revision does not prepare; a new revision does.
+- [ ] A second `get` within the TTL for the same revision does not prepare for a declared schema, or for a prepared one with the same `cache_scope`; a new revision, another scope or no scope does.
+- [ ] A definition refused by `authorize` is absent from `visible`, also with a warm cache.
 - [ ] `ruff check` passes on every Python file this task touches.
 
 ---
@@ -325,6 +342,6 @@ def test_schema_declared_wins():
 
 **Completed by**:
 **Date**:
-**Notes**: BLOCKED, not implemented (2026-12-29; two seats stopped, no files changed). Spec section 2 and Module 4 require datasource:use and driver:use before any schema cache read or prepare, including both discovery documents. This task's visible() calls get() with no way to run those checks, and TASK-991 calls visible() directly. The task also keys the cache by (store, slug, revision), while the spec requires caller and credential-profile scope, or a cache bypass, when visible columns can vary. Owner decision needed.
+**Notes**:
 
 **Deviations from spec**: none

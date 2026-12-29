@@ -444,21 +444,32 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
   - Cache only the resulting schema for `ODATA_SCHEMA_CACHE_TTL` by store, slug and
     `LoadedDefinition.revision`. For prepared schemas include the caller and credential profile if the
     visible columns can vary. Bypass caching when the relevant scope cannot be identified.
+    Declared schemas do not vary by caller. A prepared schema is cached only under a known
+    `cache_scope`, returned by the handler's authorizer.
     Never cache a visibility decision or an authorization failure.
 - **Interface Skeleton**:
   ```python
   # querysource/odata/schema.py  (new)
+  class SchemaAccess:  # frozen dataclass
+      allowed: bool
+      cache_scope: str | None = None   # None: the caller's scope is unknown
+
+  Authorizer = Callable[[LoadedDefinition], Awaitable[SchemaAccess]]
+
   class SchemaResolver:
       """Entity-set listing and schema resolution for the default store."""
       def __init__(self, *, ttl: int, logger: logging.Logger) -> None: ...
-      async def visible(self, request: web.Request, session: Any | None) -> list[EntitySchema]:
+      async def visible(self, request: web.Request, session: Any | None, *,
+                        authorize: Authorizer) -> list[EntitySchema]:
           """Schemas of every exposed slug the caller may execute, sorted by entity_set.
+          Awaits authorize(definition) before get(); a refused definition is omitted.
           Uses resolve_principal / build_program_predicate / filter_visible.
           # verified: querysource/auth/slug_visibility.py:100, :184, :259
           """
       async def resolve_definition(self, request: web.Request, session: Any, entity_set: str) -> LoadedDefinition:
           """Apply eligibility, collision, program and slug checks. Hide denied or absent sets with 404."""
-      async def get(self, request: web.Request, definition: LoadedDefinition) -> EntitySchema:
+      async def get(self, request: web.Request, definition: LoadedDefinition, *,
+                    cache_scope: str | None = None) -> EntitySchema:
           """After provider authorization, return the schema for this revision or raise not_found."""
       async def _describe(self, request: web.Request, definition: LoadedDefinition) -> list[dict]:
           """[{name, type}] via QS(...).build_provider() + provider.describe_columns().
@@ -581,7 +592,8 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
   Preserve rejection of unknown capabilities. Update both exact provider expectations in
   `test_provider_capabilities.py` and add a provider-only validation case to `test_core.py`.
 - **Rule**: in `_split_filter`, when a pushable comparison leaf (`<`, `<=`, `>`, `>=`) arrives for a column
-  whose pushed value is already a comparison dict, and the new operator is not in it, merge it:
+  whose pushed value is already a comparison dict, and the new operator bounds the opposite direction
+  (one of `<`, `<=` with one of `>`, `>=`), merge it:
   `{"created_at": {">=": a, "<": b}}`. Any other duplicate key stays residual, as today. The merge is
   applied only when the provider declares the new capability token `range`; `pgProvider` and
   `bigqueryProvider` declare it (their parsers accept multi-key comparison dicts through
@@ -1298,3 +1310,4 @@ open until §4 and §5 pass.
 | 0.3 | 2026-12-28 | Codex | Verified key lifecycle, retained explicit exposure and separated refresh decisions from live trials and deployment inputs. |
 | 0.4 | 2026-12-28 | Codex | Assigned gateway OAuth and end-to-end testing to TASK-979 and included the test in feature validation. |
 | 0.5 | 2026-12-28 | Jesus Lara | Owner decisions: spikes 1–3 first (Module 0), single tenant, environment-injected host and tenant, key rotation through navigator-auth FEAT-144. |
+| 0.6 | 2026-12-29 | Jesus Lara | Discovery takes an authorizer callback; prepared schemas are not cached without a caller scope; range merge needs opposite bounds. |

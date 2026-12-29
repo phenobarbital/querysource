@@ -20,6 +20,7 @@ Spec §2 "Request flow" and §3 Module 9. The four route handlers, as a subclass
 
 - Create `class ODataService(QSUrlService)` with `service_document`, `metadata`, `entity_set`, `count`; apply `credentials.opt_in` to the three read handlers.
 - `entity_set` in this order: `bind_identity` → `resolver.resolve_definition` → `_enforce_slug_execute` → set `request["qs_definition"]` and `request["qs_odata_slug"]` → provider authorisation (`datasource:use`, `driver:use`) → `resolver.get` → `parse_query_options` → `effective_order` and `decode_skiptoken` → `page_window` → `resolve_capabilities` → `split` → `get_source(..., definition=, residual=plan)` → `query.query(output_format="iter")` → `build_collection`.
+- `service_document` and `metadata` pass `authorize=` to `resolver.visible`: a handler method that resolves the provider for the definition as `QSUrlService.query` does (qsurl.py:101-112), enforces `datasource:use` and `driver:use`, closes the `QS`, and returns `SchemaAccess(allowed, cache_scope)` (PBAC `HTTPNotFound` → `allowed=False`). Provider resolution may precede the check; schema cache reads and `describe_columns` may not. `cache_scope` combines the authenticated user id, datasource and driver, and is `None` if any is unknown. `entity_set` runs the same method and passes its `cache_scope` to `resolver.get`.
 - Map every failure to an OData error body: `ODataError`, `QSUrlError` (via `from_qsurl`), PBAC `HTTPNotFound` → `not_found`, unexpected provider failure → sanitized `execution` (log the cause, set `request["qs_execution_error"]`). `DataNotFound` or zero rows → empty collection. Always close the `QS`.
 - `count` answers `501` with the OData body.
 - Extend `querysource/odata/__init__.py` exports with `parse_query_options`, `EntitySchema`, `EdmProperty`, `SchemaResolver` (spec §2 New Public Interfaces).
@@ -88,8 +89,9 @@ async def close(self):                                                      # li
 #   conditions keys: fields, filter, ordering, _limit, _offset ; raises QSUrlError("unsupported"|"lower"|"cost")
 
 # Feature modules (created by earlier tasks; signatures fixed by the spec)
-# SchemaResolver(ttl=, logger=).visible(request, session) -> list[EntitySchema]
-#   .resolve_definition(request, session, entity_set) -> LoadedDefinition ; .get(request, definition) -> EntitySchema
+# SchemaResolver(ttl=, logger=).visible(request, session, *, authorize) -> list[EntitySchema]
+#   .resolve_definition(request, session, entity_set) -> LoadedDefinition
+#   .get(request, definition, *, cache_scope=None) -> EntitySchema ; SchemaAccess(allowed, cache_scope)
 # parse_query_options(schema, query) -> IR dict + "select" + "skiptoken"
 # payload.effective_order / page_window / decode_skiptoken / encode_skiptoken / next_link / build_collection /
 #   json_response / error_response ; payload.ODATA_HEADERS
@@ -192,7 +194,7 @@ class ODataService(QSUrlService):
 
     async def service_document(self, request: web.Request) -> web.Response:
         """Entity sets the caller may execute."""
-        # FILL IN: bind_identity -> session -> self.resolver.visible -> build_service_document.
+        # FILL IN: bind_identity -> session -> self.resolver.visible(authorize=...) -> build_service_document.
         raise NotImplementedError
 
     async def metadata(self, request: web.Request) -> web.Response:

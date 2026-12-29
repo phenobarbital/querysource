@@ -19,7 +19,7 @@ Spec §3 Module 8 (AC5). Today two comparisons on one column push only the first
 ## Scope
 
 - Add `RANGE = "range"` and `PROVIDER_ONLY` to `querysource/qsurl/capabilities.py`; `validate` accepts `ALL ∪ PROVIDER_ONLY`. `ALL`, `BASE` and the IR `requires` vocabulary do not change.
-- In `_split_filter`, merge a second pushable comparison on a column whose pushed value is already a comparison dict without that operator, only when `caps.RANGE` is declared.
+- In `_split_filter`, merge a second pushable comparison on a column whose pushed value is already a comparison dict bounding the opposite direction, only when `caps.RANGE` is declared.
 - Declare `RANGE` on `pgProvider` and `bigqueryProvider` after confirming both parsers render a two-key comparison dict.
 - Tests: `test_range_merge`, `test_range_enables_window_pushdown` (`tests/qsurl/test_translate.py`), `test_range_is_provider_only` (`tests/qsurl/test_core.py`), updated expectations in `tests/qsurl/test_provider_capabilities.py`.
 
@@ -270,6 +270,6 @@ def test_range_merge():
 
 **Completed by**:
 **Date**:
-**Notes**: BLOCKED, not implemented (2026-12-29; no files changed). Spec Module 8 merges a second comparison whenever its operator is not already present; this task keeps same-direction pairs such as > and >= in memory. Owner decision needed.
+**Notes**:
 
 **Deviations from spec**: none
