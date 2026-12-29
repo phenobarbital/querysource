@@ -20,7 +20,7 @@ Spec §3 Module 2. Compiles `$select`, `$filter`, `$orderby`, `$top`, `$skip`, `
 
 - Write the Lark grammar `querysource/odata/grammar.lark` for the `$filter` and `$orderby` subset of spec §3 Module 2.
 - Implement `parse_filter` and `parse_query_options` returning the IR `{slug, fields, filter, sort, limit, offset, distinct, requires}`.
-- Implement every rule of Module 2: operators, null checks, `in`, text functions with `tolower/toupper`, or-chain → list, literals with `dtype`, virtual `_date` rewrite with per-midnight zone handling, `__rowid` rejection, duplicate and malformed options.
+- Implement every rule of Module 2: operators, null checks, `in`, text functions with `tolower/toupper`, or-chain → list, literals with `dtype`, virtual `_date` rewrite with per-midnight zone handling, virtual-date ordering (only as the last `$orderby` key, translated to the real column; followed by another key → `unsupported`), `__rowid` rejection, duplicate and malformed options.
 - Corpus `tests/odata/corpus.json` and `tests/odata/test_parser.py` (the eight Module 2 tests of spec §4 plus the parser half of `test_odata_virtual_projection`).
 
 **NOT in scope**: paging arithmetic and `$skiptoken` decoding (TASK-987: the parser only returns the raw token under `ir["skiptoken"]`), completing the sort with the key (TASK-987/TASK-991), executing anything.
@@ -66,8 +66,8 @@ ALL: tuple[str, ...]            # line 24 — "requires" lists tokens in this or
 #   leaf: {"column": str, "expression": str, "value"?: Any, "dtype"?: "date"|"datetime"}
 #   leaf expressions understood by _leaf_pushdown (translate.py:20-73): "==", "!=", "<", "<=", ">", ">=",
 #     "is_null", "not_null", "contains", "icontains", "startswith", "istartswith", "endswith", "iendswith"
-#   sort: [{"column": str, "desc": bool}]   (unverified — check before use: read translate.py:136-303 for the
-#     exact sort item keys and for how "fields" items are shaped, then match them exactly)
+#   sort: [{"column": str, "order": "asc"|"desc"}]   # verified: translate.py reads s["column"], s.get("order")
+#     read translate.py:136-303 for how "fields" items are shaped and match them exactly
 # Existing grammar to mirror for packaging and loading: querysource/qsurl/*.lark, loaded in querysource/qsurl/__init__.py
 
 # querysource/odata/schema.py (created by TASK-984; fields fixed by spec §2 Data Models)
@@ -232,6 +232,7 @@ def parse_query_options(schema: EntitySchema, query: Mapping[str, str]) -> dict:
 - [ ] `parser.py::_ToIR` — rule methods, or-chain collapse, `_date` rewrite with zone
 - [ ] `parser.py::parse_filter` and `parse_query_options`
 - [ ] sort and fields item shapes — verify at `translate.py:136-303`
+- [ ] virtual-date ordering rule and its test
 - [ ] `corpus.json` and the tests
 
 ---
@@ -244,6 +245,7 @@ def parse_query_options(schema: EntitySchema, query: Mapping[str, str]) -> dict:
 - [ ] `x_date ge D1 and x_date lt D2` → a half-open range on `x` with `dtype` set; a DST day yields correct midnights.
 - [ ] `$expand`, `$apply`, `$count=true`, an unknown function, arithmetic → `unsupported`; unknown property, duplicate option, negative `$top` → `parse`.
 - [ ] A filter or order on `__rowid` → `unsupported`.
+- [ ] `$orderby=x_date desc` and `id,x_date` order by `x` with the same direction; `x_date,id` → `unsupported`; no virtual name reaches `sort`.
 - [ ] The output passes `translate.split` without modification for pushable shapes.
 - [ ] `ruff check` passes on every Python file this task touches.
 

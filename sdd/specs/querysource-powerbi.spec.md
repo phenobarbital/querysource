@@ -350,8 +350,10 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
     separate when collapsing equality lists. Preserve the requested property names for the response.
   - Project the real partition column when its virtual date is selected. Derive dates in the configured
     zone, computing each midnight independently across daylight-saving changes. For an `Edm.Date`
-    source use date bounds directly. Never send virtual identifiers to SQL. Translate date ordering to
-    the real column only when equivalent, otherwise evaluate on derived dates before paging.
+    source use date bounds directly. Never send virtual identifiers to SQL. A virtual date may be ordered
+    only as the last `$orderby` key, and it then orders by the real column (same direction), so rows of one
+    date follow the timestamp before the key tie-breakers. A virtual date followed by another key →
+    `unsupported`. No derived-date sorting is added to qsurl.
     Reject filtering or ordering on positional `__rowid` with `unsupported`.
   - Query options without `$` are ignored. The filter root is always `null`, `{"and": […]}` or `{"or": […]}`
     (a single leaf is wrapped in `and`), as the IR contract requires.
@@ -1324,3 +1326,4 @@ open until §4 and §5 pass.
 | 0.6 | 2026-12-29 | Jesus Lara | Discovery takes an authorizer callback; prepared schemas are not cached without a caller scope; range merge needs opposite bounds. |
 | 0.7 | 2026-12-29 | Jesus Lara | Eligibility and collisions come from the stored definition; the provider is checked after authorization; column types only from providers with their own describe_columns. |
 | 0.8 | 2026-12-29 | Jesus Lara | Spike results: Basic and folding pass; Entra trial deferred (issue:677178966723). |
+| 0.9 | 2026-12-29 | Jesus Lara | A virtual date is orderable only as the last `$orderby` key; otherwise `unsupported`. |
