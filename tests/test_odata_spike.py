@@ -106,10 +106,13 @@ async def test_metadata_is_csdl(client: TestClient) -> None:
     }
 
 
-@pytest.mark.parametrize("expression, last_id", [
-    (None, 12),
-    ("created_at_date ge 2026-01-01 and created_at_date lt 2026-01-04", 9),
-])
+@pytest.mark.parametrize(
+    "expression, last_id",
+    [
+        (None, 12),
+        ("created_at_date ge 2026-01-01 and created_at_date lt 2026-01-04", 9),
+    ],
+)
 async def test_two_pages_cover_all_rows(client: TestClient, expression: str | None, last_id: int) -> None:
     """Follow a configured-origin continuation and keep the original filter on later pages."""
     headers = {"Host": "unexpected.example.test", "Authorization": "Bearer opaque"}
@@ -129,12 +132,15 @@ async def test_two_pages_cover_all_rows(client: TestClient, expression: str | No
     assert [row["id"] for row in first_page["value"] + second_page["value"]] == list(range(1, last_id + 1))
 
 
-@pytest.mark.parametrize("expression, ids", [
-    ("created_at_date ge 2026-01-02 and created_at_date lt 2026-01-03", [4, 5, 6]),
-    ("created_at ge 2026-01-02T09:00:00+01:00 and created_at lt 2026-01-03T00:00:00Z", [5, 6]),
-    ("id eq 10", [1, 2, 3, 4, 5, 6]),
-    ("created_at_date ge 2026-01-02T00:00:00Z and created_at_date lt 2026-01-03", [1, 2, 3, 4, 5, 6]),
-])
+@pytest.mark.parametrize(
+    "expression, ids",
+    [
+        ("created_at_date ge 2026-01-02 and created_at_date lt 2026-01-03", [4, 5, 6]),
+        ("created_at ge 2026-01-02T09:00:00+01:00 and created_at lt 2026-01-03T00:00:00Z", [5, 6]),
+        ("id eq 10", [1, 2, 3, 4, 5, 6]),
+        ("created_at_date ge 2026-01-02T00:00:00Z and created_at_date lt 2026-01-03", [1, 2, 3, 4, 5, 6]),
+    ],
+)
 async def test_date_filter_applied(client: TestClient, expression: str, ids: list[int]) -> None:
     """Apply supported filters before paging and ignore unsupported expressions."""
     response = await client.get("/odata/Events", params={"$filter": expression}, auth=BasicAuth("spike", KEY))
@@ -145,8 +151,13 @@ async def test_date_filter_applied(client: TestClient, expression: str, ids: lis
 async def test_log_has_filter_not_secret(client: TestClient, caplog: pytest.LogCaptureFixture) -> None:
     """Log paths, decoded OData options and only the permitted unverified claims."""
     caplog.set_level(logging.INFO, logger="odata_spike")
-    claims = {"aud": "spike-resource", "tid": "trial-tenant", "scp": "user_impersonation",
-              "appid": "trial-client", "sub": "private-claim"}
+    claims = {
+        "aud": "spike-resource",
+        "tid": "trial-tenant",
+        "scp": "user_impersonation",
+        "appid": "trial-client",
+        "sub": "private-claim",
+    }
     payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
     token = f"header.{payload}.signature"
     expression = "created_at_date ge 2026-01-02 and created_at_date lt 2026-01-03"
@@ -154,7 +165,8 @@ async def test_log_has_filter_not_secret(client: TestClient, caplog: pytest.LogC
     response = await client.get("/odata/", auth=basic, params={"$unknown": KEY})
     assert response.status == 200
     response = await client.get(
-        "/odata/Events", headers={"Authorization": f"Bearer {token}"},
+        "/odata/Events",
+        headers={"Authorization": f"Bearer {token}"},
         params={"$filter": expression, "$unknown": token, "other": "ignored-option"},
     )
     assert response.status == 200

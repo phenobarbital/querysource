@@ -66,11 +66,7 @@ def unverified_claims(token: str) -> dict:
         return {}
     if not isinstance(claims, dict):
         return {}
-    selected = {
-        name: claims[name]
-        for name in ("aud", "tid", "scp", "appid")
-        if isinstance(claims.get(name), str)
-    }
+    selected = {name: claims[name] for name in ("aud", "tid", "scp", "appid") if isinstance(claims.get(name), str)}
     audience = claims.get("aud")
     if isinstance(audience, list) and all(isinstance(item, str) for item in audience):
         selected["aud"] = audience
@@ -85,9 +81,7 @@ def _redact(value: str, secrets: tuple[str, ...]) -> str:
 
 
 @web.middleware
-async def credentials(
-    request: web.Request, handler: Callable[[web.Request], Awaitable[web.Response]]
-) -> web.Response:
+async def credentials(request: web.Request, handler: Callable[[web.Request], Awaitable[web.Response]]) -> web.Response:
     """Log the request and accept the spike's Basic password or any non-empty bearer."""
     config = request.app[SETTINGS]
     key = config["ODATA_SPIKE_KEY"]
