@@ -8,6 +8,7 @@ from typing import Any, Union
 
 from aiohttp import web
 from asyncdb.exceptions import DriverError, NoDataFound, ProviderError
+from google.api_core.exceptions import BadRequest, NotFound
 
 from ..exceptions import DataNotFound, ParserError, QueryException
 from ..models import QueryModel
@@ -85,7 +86,7 @@ class bigqueryProvider(sqlProvider):
                 )
                 schema = job.schema
             return [{"name": field.name, "type": field.field_type} for field in schema]
-        except AttributeError as ex:
+        except (AttributeError, BadRequest, NotFound) as ex:
             raise ParserError(f"Invalid Query or Column for query: {self._query}") from ex
 
     def accepts(self) -> str:

@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 
 import pytest
+from google.api_core.exceptions import BadRequest, NotFound
 
 from querysource.exceptions import ParserError
 from querysource.providers.bigquery import bigqueryProvider
@@ -73,6 +74,25 @@ async def test_bigquery_describe_columns_raises_parser_error_for_invalid_schema(
     conn = _Conn([SimpleNamespace(name="a")])
     provider = bigqueryProvider.__new__(bigqueryProvider)
     provider._query = "SELECT 1 AS a"
+    provider._connection = _ProviderConnection(conn)
+
+    with pytest.raises(ParserError, match="Invalid Query or Column"):
+        await provider.describe_columns()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [BadRequest("syntax error"), NotFound("no such table")])
+async def test_bigquery_describe_columns_raises_parser_error_for_rejected_statement(error):
+    """A statement BigQuery rejects during the dry run raises the provider parser error."""
+
+    class _RejectingClient:
+        def query(self, sentence, *, job_config):
+            raise error
+
+    conn = _Conn([])
+    conn._connection = _RejectingClient()
+    provider = bigqueryProvider.__new__(bigqueryProvider)
+    provider._query = "SELECT nope"
     provider._connection = _ProviderConnection(conn)
 
     with pytest.raises(ParserError, match="Invalid Query or Column"):
