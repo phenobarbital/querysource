@@ -36,8 +36,11 @@ class QueryObject(BaseQuery):
             loop: asyncio.AbstractEventLoop = None,
             *,
             tenant: str | None = None,
+            userinfo: dict | None = None,
             **kwargs
     ):
+        # Verified claims of the principal's caller, read by row filtering.
+        self._user_info = userinfo
         super().__init__(
             slug=None,
             conditions=conditions,
@@ -143,6 +146,7 @@ class QueryObject(BaseQuery):
                     "request": self._request,
                     "loop": self._loop,
                     "principal": self._principal,
+                    "userinfo": self._user_info,
                 }
                 self._qs = provider(**args)
                 await self._qs.prepare_connection()

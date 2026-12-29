@@ -75,6 +75,7 @@ class QueryExecutor(ABC):
         store: QueryStore | None = None,
         definition: LoadedDefinition | None = None,
         principal: "QSPrincipal | None" = None,
+        userinfo: dict | None = None,
     ) -> None:
         """Put {alias: DataFrame}; route metadata never becomes SQL conditions."""
 
@@ -98,6 +99,7 @@ class LocalExecutor(QueryExecutor):
         store: QueryStore | None = None,
         definition: LoadedDefinition | None = None,
         principal: "QSPrincipal | None" = None,
+        userinfo: dict | None = None,
     ) -> None:
         """Execute the query locally using QueryObject.
 
@@ -116,6 +118,7 @@ class LocalExecutor(QueryExecutor):
         loop = asyncio.get_running_loop()
         # LocalExecutor forwards resolved store into loop-local QueryObject
         tenant_selector = store.schema if store else None
+        claims = {"userinfo": userinfo} if userinfo else {}
         query_obj = QueryObject(
             name,
             query,
@@ -125,6 +128,7 @@ class LocalExecutor(QueryExecutor):
             tenant=tenant_selector,
             definition=definition,
             principal=principal,
+            **claims,
         )
         await query_obj.build_provider()
         await query_obj.query()
@@ -179,6 +183,7 @@ class RemoteExecutor(QueryExecutor):
         store: QueryStore | None = None,
         definition: LoadedDefinition | None = None,
         principal: "QSPrincipal | None" = None,
+        userinfo: dict | None = None,
     ) -> None:
         """Dispatch the query to a remote qworker and place the result in the queue.
 

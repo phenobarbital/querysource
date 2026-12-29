@@ -9,6 +9,7 @@ from aiohttp import web
 from asyncdb.exceptions import NoDataFound
 
 from ... import conf
+from ...auth.user_filter import session_userinfo
 from ...conf import QWORKER_HOST, QWORKER_PORT, QWORKER_TIMEOUT, QWORKER_WORKERS
 from ...exceptions import (
     DataNotFound,
@@ -908,6 +909,8 @@ class MultiQS(BaseQuery):
                             f"QWORKER_HOST/QWORKER_PORT."
                         )
                     self._remote_queries.append(name)
+                # Row rules may read claims the principal does not carry.
+                claims = session_userinfo(self._user_session) if self._principal is not None else {}
                 try:
                     t = ThreadQuery(
                         name, query, self._request, self._queue,
@@ -922,6 +925,7 @@ class MultiQS(BaseQuery):
                         definition=child_definitions.get(name),
                         hooks=hooks,
                         principal=self._principal,
+                        **({"userinfo": claims} if claims else {}),
                     )
                 except Exception as ex:
                     raise self.Error(

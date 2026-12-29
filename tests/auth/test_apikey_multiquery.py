@@ -494,7 +494,7 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         started: list = []
 
         async def execute(self: LocalExecutor, name: str, query: dict, queue: Any, request: Any, **kwargs: Any) -> None:
-            started.append(SimpleNamespace(name=name, query=dict(query), principal=kwargs.get("principal")))
+            started.append(SimpleNamespace(name=name, query=dict(query), principal=kwargs.get("principal"), userinfo=kwargs.get("userinfo")))
             if name in denied:
                 raise QueryAccessDenied()
             await queue.put({name: pd.DataFrame({"value": [1]})})
@@ -560,6 +560,8 @@ async def test_granted_key_runs_stored_multi(keyed: Callable, method: str) -> No
     assert await _call(run, method) == 200
     assert sorted(child.name for child in run.started) == ["a", "b"]
     assert {child.principal.user_id for child in run.started} == {"7"}
+    # Row rules need the verified claims the principal does not carry.
+    assert {child.userinfo["username"] for child in run.started} == {"reader"}
     kwargs = run.built[0]
     assert kwargs["principal"].user_id == "7"
     assert kwargs["query"] is None
