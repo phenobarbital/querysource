@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-181 — Scheduler Execution History
 **Spec**: `sdd/specs/scheduler-execution-history.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: medium
 **Estimated effort**: M (2-4h)
 **Depends-on**: TASK-937
@@ -176,4 +176,6 @@ class RunInProgress(Exception):
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+Seat: sonnet (native), 1 attempt, 277 s; engine committed the delivery. No review fixes. Cross-worker manual-run
+race filed as issue:71d70e21b7e9.
+Verification: scheduler, tenant and core tests 298 passed, 23 skipped, 5 failed (read-only templates/.compiled).

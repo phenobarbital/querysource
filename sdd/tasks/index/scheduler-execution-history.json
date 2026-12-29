@@ -203,7 +203,7 @@
       "feature_id": "FEAT-181",
       "feature": "scheduler-execution-history",
       "spec": "sdd/specs/scheduler-execution-history.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "medium",
       "effort": "M",
       "depends_on": [
@@ -213,8 +213,9 @@
       "parallelism_notes": "modifies scheduler.py after TASK-937 and reuses set_job_paused_durable/_writer wiring from it",
       "assigned_to": null,
       "started_at": "2026-12-29T00:40:40+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-938-run-now.md"
+      "completed_at": "2026-12-29T01:11:49+00:00",
+      "file": "sdd/tasks/completed/TASK-938-run-now.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-939",
