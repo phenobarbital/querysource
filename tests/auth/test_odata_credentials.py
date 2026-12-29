@@ -31,10 +31,10 @@ class FakeRequest(dict):
         self.app = app or {}
 
 
-def test_challenge_no_credentials():
+def test_challenge_no_credentials(monkeypatch):
     from querysource import conf
 
-    conf.ODATA_AUTHORIZATION_URI = "https://login.example.test/authorize"
+    monkeypatch.setattr(conf, "ODATA_AUTHORIZATION_URI", "https://login.example.test/authorize")
     request = FakeRequest()
     assert not has_credentials(request)
     response = _run(odata_challenge_middleware(request, lambda _: _unexpected()))
@@ -117,6 +117,59 @@ def test_odata_oauth_user():
         }
     )
     assert bind_identity(request).user_id == 12
+
+
+@pytest.mark.parametrize("authorization", ["", "Bearer", "Bearer "])
+def test_empty_authorization_is_challenged(authorization):
+    request = FakeRequest(headers={"Authorization": authorization})
+    response = _run(odata_challenge_middleware(request, lambda _: _unexpected()))
+    assert response.status == 401
+    assert response.headers["WWW-Authenticate"] == challenge_headers()["WWW-Authenticate"]
+
+
+@pytest.mark.parametrize("raised", [True, False])
+def test_downstream_401_gets_challenge(raised):
+    async def handler(_request):
+        other = {"WWW-Authenticate": "Bearer realm=navigator"}
+        if raised:
+            raise web.HTTPUnauthorized(headers=other)
+        return web.Response(status=401, headers=other)
+
+    response = _run(odata_challenge_middleware(FakeRequest(headers={"X-API-KEY": "key"}), handler))
+    assert response.status == 401
+    assert response.headers.getall("WWW-Authenticate") == [challenge_headers()["WWW-Authenticate"]]
+    assert response.headers["OData-Version"] == "4.0"
+
+
+def test_non_odata_path_untouched():
+    async def handler(_request):
+        return web.Response(text="ok")
+
+    response = _run(odata_challenge_middleware(FakeRequest(path="/odatax", query={"apikey": "k"}), handler))
+    assert response.status == 200
+
+
+def test_bind_identity_apikey_requires_pbac():
+    request = FakeRequest(headers={"X-API-KEY": "key"})
+    request.update(
+        {
+            AUTH_MECHANISM_KEY: AUTH_MECHANISM_APIKEY,
+            "userdata": {AUTH_SESSION_OBJECT: {"user_id": 7}},
+            "authenticated": True,
+        }
+    )
+    with pytest.raises(web.HTTPForbidden):
+        bind_identity(request)
+
+
+def test_refusals_do_not_log_secrets(caplog):
+    caplog.set_level("DEBUG")
+    for request in (
+        FakeRequest(query={"apikey": "secret-url-key"}),
+        FakeRequest(headers={"X-API-KEY": " "}, query={}),
+    ):
+        _run(odata_challenge_middleware(request, lambda _: _unexpected()))
+    assert "secret-url-key" not in caplog.text
 
 
 def _run(awaitable):
