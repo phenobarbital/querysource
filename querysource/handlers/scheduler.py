@@ -29,10 +29,10 @@ from navigator_session import get_session
 
 from querysource.auth import ResourceType
 from querysource.auth.identity_tokens import user_id_from_session
-from querysource.scheduler.history import HistoryUnavailable
-from querysource.scheduler.scheduler import RunInProgress
 from querysource.auth.request_gate import enforce_request_pbac
 from querysource.queries.multi import definition_requires_scheduler_grant
+from querysource.scheduler.history import HistoryUnavailable
+from querysource.scheduler.scheduler import RunInProgress
 from querysource.tenant_errors import TenantError
 from querysource.tenants import QueryIdentity, TenantRegistry
 
