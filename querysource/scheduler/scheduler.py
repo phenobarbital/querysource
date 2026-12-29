@@ -423,9 +423,7 @@ class QSScheduler:
         self.logger.info(f"Registered scheduled query job: {job_id}")
         return job_id
 
-    def _apply_scheduler_options(
-        self, row: dict, job_id: str, *, attributes: dict | None = None
-    ) -> None:
+    def _apply_scheduler_options(self, row: dict, job_id: str, *, attributes: dict | None = None) -> None:
         """Apply notification and paused flags after registering a job."""
         if attributes is None:
             attributes = row.get("attributes") or {}
@@ -704,9 +702,7 @@ class QSScheduler:
             return False
         owner = kwargs.get("owner") or {}
         store = self._registry.resolve(owner["schema"]) if owner else self._registry.resolve()
-        ok = await self._repository.set_schedule_paused(
-            store, slug, paused=paused, user=user, reason=reason
-        )
+        ok = await self._repository.set_schedule_paused(store, slug, paused=paused, user=user, reason=reason)
         if not ok:
             return False
         return self.set_job_paused(job_id, paused)
@@ -1005,9 +1001,7 @@ class QSScheduler:
         if self._alerts is not None:
             self._alerts.per_job = self._job_notify
         # Start the scheduler
-        self._scheduler.add_listener(
-            self._on_job_skipped, EVENT_JOB_MISSED | EVENT_JOB_MAX_INSTANCES
-        )
+        self._scheduler.add_listener(self._on_job_skipped, EVENT_JOB_MISSED | EVENT_JOB_MAX_INSTANCES)
         self._scheduler.start()
         self.logger.info(
             "QSScheduler started with %d active job(s)",

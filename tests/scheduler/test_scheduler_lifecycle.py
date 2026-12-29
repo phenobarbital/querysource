@@ -7,8 +7,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from apscheduler.events import EVENT_JOB_MISSED
 
-from querysource.scheduler.scheduler import QSScheduler
 from querysource.scheduler.history import RunHistory
+from querysource.scheduler.scheduler import QSScheduler
 from querysource.tenants import TenantRegistry
 
 
@@ -65,9 +65,7 @@ async def test_set_job_paused_durable_persists_then_pauses() -> None:
     scheduler._repository = MagicMock()
     scheduler._repository.set_schedule_paused = AsyncMock(return_value=True)
 
-    assert await scheduler.set_job_paused_durable(
-        job_id, True, user="operator", reason="maintenance"
-    )
+    assert await scheduler.set_job_paused_durable(job_id, True, user="operator", reason="maintenance")
 
     scheduler._repository.set_schedule_paused.assert_awaited_once_with(
         scheduler._registry.resolve(),
@@ -77,9 +75,7 @@ async def test_set_job_paused_durable_persists_then_pauses() -> None:
         reason="maintenance",
     )
     assert scheduler._scheduler.get_job(job_id).next_run_time is None
-    assert await scheduler.set_job_paused_durable(
-        "missing", True, user="operator"
-    ) is False
+    assert await scheduler.set_job_paused_durable("missing", True, user="operator") is False
 
 
 def test_skipped_listener_enqueues_history_event() -> None:
