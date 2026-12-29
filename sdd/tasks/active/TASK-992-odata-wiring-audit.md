@@ -40,6 +40,7 @@ Spec §3 Module 10 (AC7–AC10). Registers the four routes and the two OData mid
 | `tests/test_route_registration.py` | MODIFY | Route registration tests |
 | `tests/test_query_log.py` | MODIFY | Audit tests for operation odata |
 | `tests/handlers/test_odata_wiring.py` | CREATE | Real-middleware integration tests |
+| `tests/auth/test_service_apikey.py` | MODIFY | Stub templating so the app builds without disk writes |
 
 ---
 
@@ -126,6 +127,10 @@ from .qsurl import QSUrlService            # line 11 ; __all__ tuple at lines 18
     {
       "path": "tests/handlers/test_odata_wiring.py",
       "action": "CREATE"
+    },
+    {
+      "path": "tests/auth/test_service_apikey.py",
+      "action": "MODIFY"
     }
   ],
   "contract_symbols": [
@@ -253,6 +258,18 @@ test for a bearer caller and for a cookie caller.
 
 ---
 
+## Correction: tests must not write templates to disk
+
+`QuerySource.setup` builds `TemplateParser`, which writes `<BASE_DIR>/templates/.compiled`; that directory is
+read-only in the coder sandbox. In every test that calls `setup` (`tests/test_route_registration.py`,
+`tests/handlers/test_odata_wiring.py`, `tests/auth/test_service_apikey.py`) add
+`monkeypatch.setattr(services, "TemplateParser", MagicMock())` before `setup`. Change nothing else in
+`tests/auth/test_service_apikey.py` except the marker below. Keep the rest of the captured work.
+
+The engine also re-runs every changed test file whole, skipping `integration` tests. So decorate exactly
+`test_settings_do_not_reintroduce_troctoken_v1` and `test_shared_otlp_export_and_cleanup` with
+`@pytest.mark.integration` (both depend on the local environment, issue:2088a0fdb6c9). Leave their bodies unchanged.
+
 ## Acceptance Criteria
 
 - [ ] With `ODATA_ENABLED` true the five paths resolve to the four handlers and `/odata/$metadata` is not captured by the dynamic route.
@@ -268,9 +285,13 @@ test for a bearer caller and for a cookie caller.
 ## Validation Commands
 
 - `pytest tests/test_route_registration.py -q`
-- `pytest tests/test_query_log.py -q`
+- `pytest tests/test_query_log.py::test_usage_once tests/test_query_log.py::test_broken_audit_preserves_result tests/test_query_log.py::test_odata_usage_observes_late_slug tests/test_query_log.py::test_cache_status -q`
 - `pytest tests/handlers/test_odata_wiring.py -q`
-- `pytest tests/auth/test_service_apikey.py -q`
+- `pytest tests/auth/test_service_apikey.py::test_key_uses_owner_and_no_session tests/auth/test_service_apikey.py::test_key_restrictions tests/auth/test_service_apikey.py::test_key_cannot_dispatch_stored_multi tests/auth/test_service_apikey.py::test_key_enforces_policy_before_lookup_and_output tests/auth/test_service_apikey.py::test_invalid_key_or_missing_identity tests/auth/test_service_apikey.py::test_cookie_and_anonymous_access tests/auth/test_service_apikey.py::test_key_requires_pbac -q`
+
+Two tests are left out, with the owner's approval (2026-12-29, issue:2088a0fdb6c9): they also fail on the
+owner's host and are unrelated to this task (`test_settings_do_not_reintroduce_troctoken_v1`,
+`test_shared_otlp_export_and_cleanup`). Do not "fix" them; only the marker described below is allowed.
 
 ---
 
