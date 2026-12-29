@@ -205,6 +205,14 @@ from local results without receiving another user's credentials.
 - [ ] Implement the offline result oracle, stage-specific checks, timeouts and sanitized diagnostics.
 - [ ] Record separate SDK and scheduled-refresh outcomes, prerequisites and teardown.
 
+## Repository layout (orchestrator note)
+
+QuerySource is a single package at `querysource/` with tests in `tests/`. The `packages/<dist>/` layout in
+`AGENTS.md` belongs to another project (issue:165d26edfe5e); `.claude/rules/codebase-conventions.md` applies.
+Do not stop for that difference.
+
+---
+
 ## Acceptance Criteria
 
 - [ ] Build a loadable `.mez` without a client secret. A cancelled or mismatched callback fails

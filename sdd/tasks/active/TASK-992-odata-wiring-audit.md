@@ -237,6 +237,14 @@ from .odata import ODataService
 
 ---
 
+## Repository layout (orchestrator note)
+
+QuerySource is a single package at `querysource/` with tests in `tests/`. The `packages/<dist>/` layout in
+`AGENTS.md` belongs to another project (issue:165d26edfe5e); `.claude/rules/codebase-conventions.md` applies.
+Do not stop for that difference.
+
+---
+
 ## Acceptance Criteria
 
 - [ ] With `ODATA_ENABLED` true the five paths resolve to the four handlers and `/odata/$metadata` is not captured by the dynamic route.
