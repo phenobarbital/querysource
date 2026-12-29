@@ -235,14 +235,20 @@ replica set with another name, is refused. To use your own MongoDB, start it
 with `--replSet rs0` and initiate the replica set. TLS is on by default; set
 `DOCUMENTDB_USE_SSL=false` for a server without it.
 
-> **Warning:** single execution depends on run history. If history is disabled
-> when a worker starts, that worker runs every job without claiming it, so with
-> several workers **each job runs once per worker**. This applies when
-> `QS_SCHEDULER_HISTORY` is `false`, the dependencies are missing, or the store
-> is unreachable or refuses the connection. The worker does not retry until it
-> is restarted, and it sends no alert. After a deployment, check every worker's
-> startup log for `run history disabled`. Setting `QS_SCHEDULER_HISTORY=false`
-> logs nothing.
+> **Warning:** single execution depends on run history. Without it, workers run
+> jobs without claiming them, so with several workers **each job runs once per
+> worker**:
+>
+> - **History disabled:** `QS_SCHEDULER_HISTORY` is `false`, or the dependencies
+>   are missing (the startup log then says `run history disabled`). This lasts
+>   until the worker is restarted with history enabled, and sends no alert.
+> - **Store unavailable:** it is unreachable or refuses the connection, at
+>   startup or later. Each job that runs logs an error and sends a rate-limited
+>   `history unavailable` alert. Every claim tries to connect again, so workers
+>   go back to single execution when the store returns, without a restart.
+>
+> If you run without DocumentDB on purpose, set `QS_SCHEDULER_HISTORY=false` to
+> avoid the alerts and the claim timeout on every job.
 
 Each run has a unique occurrence ID for scheduled executions or a UUID4 for a
 manual run. DocumentDB creates the TTL index on `created_at` with
@@ -291,7 +297,7 @@ one execution across workers and hosts. If the claim times out or the history
 store returns another error, the scheduler fails open: it logs an error,
 schedules an alert, and runs the job untracked so history cannot block work.
 During a history outage, duplicate executions are therefore possible. If history
-was already disabled at startup, no claims are made at all; see the warning in
+is disabled, no claims are made at all; see the warning in
 [Storage, retention and packaging](#storage-retention-and-packaging).
 
 ### Run now and history endpoints
