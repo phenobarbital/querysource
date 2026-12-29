@@ -266,7 +266,7 @@
       "feature_id": "FEAT-181",
       "feature": "scheduler-execution-history",
       "spec": "sdd/specs/scheduler-execution-history.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "low",
       "effort": "S",
       "depends_on": [
@@ -276,8 +276,9 @@
       "parallelism_notes": "documents the endpoints created by TASK-939 (handlers/scheduler.py)",
       "assigned_to": null,
       "started_at": "2026-12-29T00:40:40+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-941-scheduler-history-docs.md"
+      "completed_at": "2026-12-29T01:19:57+00:00",
+      "file": "sdd/tasks/completed/TASK-941-scheduler-history-docs.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-942",

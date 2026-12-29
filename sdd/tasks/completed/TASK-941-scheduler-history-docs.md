@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-181 — Scheduler Execution History
 **Spec**: `sdd/specs/scheduler-execution-history.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: low
 **Estimated effort**: S (< 2h)
 **Depends-on**: TASK-939
@@ -138,4 +138,6 @@ def test_history_section_present() -> None:
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+Seat: gpt-5.6-luna (codex), 1 attempt, 205 s. Review fix: envelope field and global alert-off wording; the
+`scheduler-history` extra is not declared yet (TASK-940), so the docs say what to install without it.
+Verification: tests/scheduler/test_history_docs.py passed.
