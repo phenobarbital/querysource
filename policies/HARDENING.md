@@ -408,6 +408,13 @@ API»). Las sesiones y bearer conservan sus controles habituales.
    `a-b` y `a_b` se normalizan al mismo nombre, se seleccionan las mismas
    credenciales.
 
+   Antes de actualizar, revise lo siguiente. El datasource `pg_admin` usa el
+   prefijo `DB`, así que `DB_<USER>_*` y `DB_<PROFILE>_*` también pasan a ser
+   efectivas. Las definiciones con `provider: db` no reciben overrides. Los
+   hijos ejecutados en un worker remoto conectan con las credenciales del
+   worker. Una política que concede `driver:use` solo sobre `driver:db` deja de
+   cubrir las consultas que usan otros drivers.
+
 6. **Rotación.** Una clave rotada recibe un `device_id` nuevo y pierde las
    concesiones anteriores. Actualiza la política con el nuevo par
    `user_id`/`device_id` durante el periodo de gracia; después retira la

@@ -9,7 +9,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from importlib import import_module
 from typing import TYPE_CHECKING, Any, ClassVar, Optional, Union
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlsplit, urlunsplit
 
 from asyncdb import AsyncDB
 from asyncdb.exceptions import DriverError, NoDataFound, ProviderError
@@ -526,6 +526,17 @@ class Connection:
 
         user, password = quote(override.user, safe=""), quote(override.password, safe="")
         dsn = f"postgres://{user}:{password}@{override.host}:{override.port}/{override.database}"
+        # On the same destination only the credentials change: keep the DSN options (sslmode, ...).
+        if isinstance(source.dsn, str) and source.dsn.startswith(("postgres://", "postgresql://")):
+            try:
+                parts = urlsplit(source.dsn)
+                if (parts.hostname, str(parts.port), parts.path.lstrip("/")) == (
+                    str(override.host), str(override.port), str(override.database)
+                ):
+                    netloc = f"{user}:{password}@{parts.netloc.rpartition('@')[2]}"
+                    dsn = urlunsplit(parts._replace(netloc=netloc))
+            except ValueError:
+                pass
         params = {
             "host": override.host,
             "port": override.port,

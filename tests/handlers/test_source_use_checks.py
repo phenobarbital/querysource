@@ -102,8 +102,13 @@ async def test_semantic_provider_uses_reported_names() -> None:
     handler = _handler()
     handler._enforce_pbac = AsyncMock()
     query = SimpleNamespace(
-        _qs=SimpleNamespace(_definition=SimpleNamespace(provider="semantic")),
-        _provider=SimpleNamespace(_datasource_name="sales", _driver="bigquery"),
+        _qs=SimpleNamespace(
+            _definition=SimpleNamespace(provider="semantic"),
+            _datasource_name="sales",
+            _driver="bigquery",
+        ),
+        # As in QS: the provider class, which holds no resolved names.
+        _provider=SimpleNamespace,
     )
 
     assert await handler._enforce_source_use(_request(), query) == ("sales", "bigquery")

@@ -187,3 +187,21 @@ async def test_get_datasource_binds_the_name(monkeypatch) -> None:
     assert sql == "SELECT * FROM public.datasources WHERE name = $1"
     assert argument == name
     assert name not in sql
+
+
+@pytest.mark.asyncio
+async def test_override_keeps_dsn_options(monkeypatch) -> None:
+    """Only the credentials change: TLS and other DSN options survive an override."""
+    driver = _driver()
+    driver.dsn = "postgres://shared:shared@shared-host:5432/shared-db?sslmode=require"
+    monkeypatch.setitem(DATASOURCES, "options-test", driver)
+    resolver = MagicMock()
+    resolver.resolve.return_value = _resolved()
+
+    with patch("querysource.interfaces.connections.AsyncDB", return_value=MagicMock()) as async_db:
+        await Connection().datasource("options-test", {"username": "alice"}, {"credential_resolver": resolver})
+
+    parts = urlsplit(async_db.call_args.kwargs["dsn"])
+    assert parts.username == "override-user"
+    assert unquote(parts.password) == "p@:/?#%w"
+    assert parts.query == "sslmode=require"

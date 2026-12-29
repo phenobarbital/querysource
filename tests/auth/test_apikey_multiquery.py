@@ -29,8 +29,10 @@ from querysource.auth.enforcement import build_eval_context, evaluate
 from querysource.exceptions import QueryAccessDenied
 from querysource.handlers import multi as handler_module
 from querysource.handlers.multi import QueryHandler
+from querysource.providers.db import dbProvider
 from querysource.queries.multi import MultiQS, pipeline_capabilities
 from querysource.queries.multi.sources.executors import LocalExecutor
+from querysource.semantic.exceptions import SemanticFieldDenied
 from querysource.services import QuerySource
 from querysource.tenants import QueryIdentity, TenantRegistry
 
@@ -751,6 +753,17 @@ async def test_keyed_row_filter_denial_is_404(keyed: Callable) -> None:
     run.transform.assert_not_called()
     run.destination.assert_not_called()
     run.output.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_keyed_semantic_field_denial_is_404(keyed: Callable, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A semantic field denial inside a real child is hidden from a keyed caller."""
+    prepare = AsyncMock(side_effect=SemanticFieldDenied("revenue"))
+    monkeypatch.setattr(dbProvider, "prepare_connection", prepare)
+    run = await keyed(real_path=True)
+
+    assert await _call(run) == 404
+    prepare.assert_awaited()
 
 
 @pytest.mark.asyncio

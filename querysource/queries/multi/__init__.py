@@ -29,6 +29,7 @@ from ...interfaces.source_hooks import (
     pop_hooks,
 )
 from ...ownership_logging import ownership_fields
+from ...semantic.exceptions import SemanticFieldDenied
 from ...semantic.governance import principal_from_session
 from ...tenant_errors import TenantError
 from ..base import BaseQuery
@@ -1091,7 +1092,9 @@ class MultiQS(BaseQuery):
                                 reason_code=t.exc.reason_code,
                                 slug=t.exc.slug,
                             ) from t.exc
-                        if self._keyed_body_validator is not None and isinstance(t.exc, QueryAccessDenied):
+                        if self._keyed_body_validator is not None and isinstance(
+                            t.exc, (QueryAccessDenied, SemanticFieldDenied)
+                        ):
                             # Keyed runs keep the type so the handler answers 404.
                             raise QueryAccessDenied() from t.exc
                         if isinstance(t.exc, (QueryException, DriverError)):

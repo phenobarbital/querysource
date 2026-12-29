@@ -442,8 +442,8 @@ class AbstractHandler(BaseHandler):
     ) -> tuple[str | None, str | None]:
         """Check the datasource and driver resolved for a built query.
 
-        The semantic provider exposes the datasource and driver it resolved
-        internally. Other providers use the query definition's provider name;
+        The semantic provider instance (``query._qs``) exposes the datasource
+        and driver it resolved internally. Other providers use the query definition's provider name;
         a missing provider is checked as ``db``.
         """
         definition = getattr(getattr(query, '_qs', None), '_definition', None)
@@ -451,7 +451,7 @@ class AbstractHandler(BaseHandler):
         name = provider_name
         driver = None
         if provider_name == 'semantic':
-            provider = getattr(query, '_provider', None)
+            provider = getattr(query, '_qs', None)
             name = getattr(provider, '_datasource_name', None)
             driver = getattr(provider, '_driver', None)
 
