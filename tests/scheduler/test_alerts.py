@@ -122,3 +122,15 @@ async def test_history_warning_is_rate_limited(fake_notify: list[FakeNotify], mo
 def test_callback_without_running_loop_does_not_raise() -> None:
     """The synchronous callback swallows the missing-loop RuntimeError."""
     notifications.AlertCallback(provider="telegram")("job-1", "daily", RuntimeError("failure"))
+
+
+@pytest.mark.asyncio
+async def test_pending_send_is_referenced_until_done(fake_notify: list[FakeNotify]) -> None:
+    """The callback keeps a strong reference to the send task, then releases it."""
+    callback = notifications.AlertCallback(provider="telegram")
+
+    callback("job-1", "daily", RuntimeError("failure"))
+    assert len(callback._pending) == 1
+
+    await drain_tasks()
+    assert not callback._pending

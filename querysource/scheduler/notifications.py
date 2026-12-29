@@ -45,6 +45,8 @@ class AlertCallback:
         self.environment = environment
         self.link = link
         self._last_warning: float = 0.0
+        # The loop only holds weak references to tasks; keep sends alive until done.
+        self._pending: set[asyncio.Task] = set()
 
     def __call__(self, job_id: str, slug: str, error: Exception) -> None:
         """Schedule a failure alert for job_id; never raises."""
@@ -75,7 +77,9 @@ class AlertCallback:
             message = f"{message}\n{self.link}"
         try:
             loop = asyncio.get_running_loop()
-            loop.create_task(self._send(provider, message))
+            task = loop.create_task(self._send(provider, message))
+            self._pending.add(task)
+            task.add_done_callback(self._pending.discard)
         except RuntimeError:
             logger.warning("Cannot schedule scheduler alert without a running event loop")
 
