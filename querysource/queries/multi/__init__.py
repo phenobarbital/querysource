@@ -384,7 +384,8 @@ class MultiQS(BaseQuery):
             definition: "LoadedDefinition | None" = None,
             principal: "QSPrincipal | None" = None,
             identity_context: "SourceIdentityContext | None" = None,
-            authorize: "Callable[[dict, dict, dict], Awaitable[None]] | None" = None,
+            keyed_body_validator: "Callable[[Mapping[str, Any]], None] | None" = None,
+            authorize: "Callable[[dict, dict, list, dict], Awaitable[None]] | None" = None,
             **kwargs
     ):
         super().__init__(
@@ -429,9 +430,11 @@ class MultiQS(BaseQuery):
         self._user_session = user_session
         # FEAT-159: delegated-credential context resolved by sources' prepare() on this loop.
         self._identity_context = identity_context
-        # Awaited with the loaded (queries, files, options) before any source starts;
+        # Awaited with the loaded (queries, files, sources, options) before any source starts;
         # it raises to refuse the whole run. The HTTP handler sets it for stored slugs.
         self._authorize = authorize
+        # Keyed HTTP runs only: called with the loaded child mapping before any owner check.
+        self._keyed_body_validator = keyed_body_validator
         # FEAT-101: track names of queries dispatched to remote qworker.
         self._remote_queries: list = []
 
@@ -649,7 +652,7 @@ class MultiQS(BaseQuery):
             # was built for, so a stored pipeline saved under a tenant
             # schema was never found (or worse, a same-named legacy
             # pipeline executed instead).
-            if self._principal is not None:
+            if self._principal is not None and self._keyed_body_validator is None:
                 from ...auth._resource_types import ResourceType
                 from ...auth.enforcement import enforce_principal
                 await enforce_principal(
@@ -709,26 +712,49 @@ class MultiQS(BaseQuery):
             else:
                 # Single-query slug: wrap it for the multi-query executor
                 # so the provider layer handles it like the v2 endpoint.
-                slug_conditions = (
-                    dict(self._conditions)
-                    if isinstance(self._conditions, dict)
-                    else {}
-                )
-                _reject_reserved_conditions(self.slug, slug_conditions)
-                self._queries = {
-                    self.slug: {"slug": self.slug, **slug_conditions}
-                }
-                if isinstance(self._conditions, dict):
-                    self._conditions.clear()
+                if self._keyed_body_validator is not None:
+                    # Keyed conditions stay keyed by alias: the dispatch loop pops them per child.
+                    self._queries = {self.slug: {"slug": self.slug}}
+                else:
+                    slug_conditions = (
+                        dict(self._conditions)
+                        if isinstance(self._conditions, dict)
+                        else {}
+                    )
+                    _reject_reserved_conditions(self.slug, slug_conditions)
+                    self._queries = {
+                        self.slug: {"slug": self.slug, **slug_conditions}
+                    }
+                    if isinstance(self._conditions, dict):
+                        self._conditions.clear()
                 self._options = {}
                 # A slug request never takes files or sources from the body.
                 self._files = {}
                 self._sources = []
 
-        await self._preflight_principal()
-        if self._authorize is not None:
-            # Same objects that run below: nothing is re-read between check and use.
-            await self._authorize(self._queries or {}, self._files or {}, self._options or {})
+        if self._keyed_body_validator is not None:
+            # Keyed order: body, then key decision, then the owner ceiling.
+            self._keyed_body_validator(self._queries or {})
+            if self._authorize is not None:
+                await self._authorize(
+                    self._queries or {}, self._files or {}, self._sources or [], self._options or {}
+                )
+            # The parent check skipped above for keyed runs.
+            if self.slug and self._principal is not None:
+                from ...auth._resource_types import ResourceType
+                from ...auth.enforcement import enforce_principal
+                await enforce_principal(
+                    self._principal, ResourceType.SLUG, self.slug, "slug:execute",
+                    tenant=self._tenant_selector, logger=self._logger,
+                )
+            await self._preflight_principal()
+        else:
+            await self._preflight_principal()
+            if self._authorize is not None:
+                # Same objects that run below: nothing is re-read between check and use.
+                await self._authorize(
+                    self._queries or {}, self._files or {}, self._sources or [], self._options or {}
+                )
 
         # Cheap request-shape guardrail runs before any DB-backed preflight
         # work: a request with too many sources must fail fast on a local
@@ -1013,6 +1039,9 @@ class MultiQS(BaseQuery):
                                 reason_code=t.exc.reason_code,
                                 slug=t.exc.slug,
                             ) from t.exc
+                        if self._keyed_body_validator is not None and isinstance(t.exc, QueryAccessDenied):
+                            # Keyed runs keep the type so the handler answers 404.
+                            raise QueryAccessDenied() from t.exc
                         if isinstance(t.exc, (QueryException, DriverError)):
                             raise self.Error(
                                 f"Query Error: {t.exc!s}",
