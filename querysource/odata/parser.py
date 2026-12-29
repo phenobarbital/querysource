@@ -1,4 +1,5 @@
 """Compile OData system query options into the qsurl IR."""
+
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -16,9 +17,18 @@ from .schema import ROWID, EdmProperty, EntitySchema
 _GRAMMAR = (Path(__file__).with_name("grammar.lark")).read_text(encoding="utf-8")
 _FILTER = Lark(_GRAMMAR, start="start", parser="lalr")
 _ORDERBY = Lark(_GRAMMAR, start="orderby", parser="lalr")
-SYSTEM_OPTIONS: frozenset[str] = frozenset({
-    "$select", "$filter", "$orderby", "$top", "$skip", "$skiptoken", "$count", "$format",
-})
+SYSTEM_OPTIONS: frozenset[str] = frozenset(
+    {
+        "$select",
+        "$filter",
+        "$orderby",
+        "$top",
+        "$skip",
+        "$skiptoken",
+        "$count",
+        "$format",
+    }
+)
 UNSUPPORTED_OPTIONS: frozenset[str] = frozenset({"$expand", "$apply", "$search", "$compute", "$levels"})
 _CMP: dict[str, str] = {"eq": "==", "ne": "!=", "gt": ">", "ge": ">=", "lt": "<", "le": "<="}
 _REVERSED_CMP: dict[str, str] = {"==": "==", "!=": "!=", ">": "<", ">=": "<=", "<": ">", "<=": ">="}
@@ -319,8 +329,10 @@ def parse_query_options(schema: EntitySchema, query: Mapping[str, str]) -> dict:
     offset = _window(options, "$skip")
     needed = {caps.FILTER, *_filter_capabilities(filter_)} if filter_ is not None else set()
     for present, capability in (
-        (bool(fields), caps.SELECT), (bool(sort), caps.SORT),
-        (limit is not None, caps.LIMIT), (offset is not None, caps.OFFSET),
+        (bool(fields), caps.SELECT),
+        (bool(sort), caps.SORT),
+        (limit is not None, caps.LIMIT),
+        (offset is not None, caps.OFFSET),
     ):
         if present:
             needed.add(capability)

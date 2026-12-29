@@ -1,4 +1,5 @@
 """OData grammar, query-option validation, and qsurl IR integration tests."""
+
 import json
 from pathlib import Path
 
@@ -24,8 +25,13 @@ def schema() -> EntitySchema:
         EdmProperty(name="created_at_date", column="created_at", edm_type="Edm.Date", virtual=True),
     )
     return EntitySchema(
-        entity_set="Sales", slug="sales", properties=props, key=("sale_id",),
-        partition_column="created_at", revision="r1", source="declared",
+        entity_set="Sales",
+        slug="sales",
+        properties=props,
+        key=("sale_id",),
+        partition_column="created_at",
+        revision="r1",
+        source="declared",
     )
 
 
@@ -71,11 +77,13 @@ def test_date_literals_dtype(schema: EntitySchema, literal: str, dtype: str) -> 
     [
         (
             "created_at_date ge 2024-03-10 and created_at_date lt 2024-03-11",
-            (">=", "<"), ("2024-03-10T00:00:00-05:00", "2024-03-11T00:00:00-04:00"),
+            (">=", "<"),
+            ("2024-03-10T00:00:00-05:00", "2024-03-11T00:00:00-04:00"),
         ),
         (
             "created_at_date eq 2024-11-03",
-            (">=", "<"), ("2024-11-03T00:00:00-04:00", "2024-11-04T00:00:00-05:00"),
+            (">=", "<"),
+            ("2024-11-03T00:00:00-04:00", "2024-11-04T00:00:00-05:00"),
         ),
         ("created_at_date gt 2024-03-10", (">=",), ("2024-03-11T00:00:00-04:00",)),
         ("created_at_date le 2024-03-10", ("<",), ("2024-03-11T00:00:00-04:00",)),
@@ -109,10 +117,17 @@ def test_physical_date_bounds(schema: EntitySchema) -> None:
 @pytest.mark.parametrize(
     ("name", "value"),
     [
-        ("$expand", "items"), ("$apply", "aggregate"), ("$search", "text"),
-        ("$compute", "sale_id"), ("$levels", "1"), ("$unknown", "1"),
-        ("$count", "true"), ("$format", "xml"), ("$filter", "length(note) gt 1"),
-        ("$orderby", "__rowid"), ("$orderby", "created_at_date,sale_id"),
+        ("$expand", "items"),
+        ("$apply", "aggregate"),
+        ("$search", "text"),
+        ("$compute", "sale_id"),
+        ("$levels", "1"),
+        ("$unknown", "1"),
+        ("$count", "true"),
+        ("$format", "xml"),
+        ("$filter", "length(note) gt 1"),
+        ("$orderby", "__rowid"),
+        ("$orderby", "created_at_date,sale_id"),
     ],
 )
 def test_unsupported_options(schema: EntitySchema, name: str, value: str) -> None:
@@ -134,9 +149,15 @@ def test_unknown_property(schema: EntitySchema, name: str) -> None:
 @pytest.mark.parametrize(
     ("name", "value"),
     [
-        ("$top", "-1"), ("$top", "1.5"), ("$top", "1_000"), ("$skip", ""),
-        ("$count", "TRUE"), ("$select", "sale_id,"), ("$orderby", "sale_id,"),
-        ("$orderby", ""), ("$orderby", "sale_id sideways"),
+        ("$top", "-1"),
+        ("$top", "1.5"),
+        ("$top", "1_000"),
+        ("$skip", ""),
+        ("$count", "TRUE"),
+        ("$select", "sale_id,"),
+        ("$orderby", "sale_id,"),
+        ("$orderby", ""),
+        ("$orderby", "sale_id sideways"),
     ],
 )
 def test_malformed_options(schema: EntitySchema, name: str, value: str) -> None:
@@ -198,7 +219,10 @@ def test_split_accepts_ir(schema: EntitySchema) -> None:
     assert ir["requires"] == [caps.SELECT, caps.FILTER, caps.IN_LIST, caps.SORT, caps.LIMIT, caps.OFFSET]
     conditions, plan = split(ir, frozenset(caps.ALL))
     assert conditions == {
-        "fields": ["sale_id", "created_at"], "filter": {"sale_id": [1, 2]},
-        "ordering": ["sale_id", "created_at DESC"], "_limit": 12, "_offset": 0,
+        "fields": ["sale_id", "created_at"],
+        "filter": {"sale_id": [1, 2]},
+        "ordering": ["sale_id", "created_at DESC"],
+        "_limit": 12,
+        "_offset": 0,
     }
     assert plan.filter is None
