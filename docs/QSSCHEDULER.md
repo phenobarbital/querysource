@@ -226,6 +226,9 @@ optional extra provides the MongoDB dependencies:
 uv sync --extra scheduler-history
 ```
 
+If your checkout's `pyproject.toml` does not declare that extra, install
+`motor` and `pymongo` directly. Without them run history is disabled.
+
 Each run has a unique occurrence ID for scheduled executions or a UUID4 for a
 manual run. DocumentDB creates the TTL index on `created_at` with
 `QS_SCHEDULER_HISTORY_TTL_DAYS * 86400` seconds (90 days by default), plus
@@ -306,8 +309,8 @@ PATCH /api/v1/qs/scheduler/jobs/{job_id}
 
 Run-list endpoints return newest-first `{runs, total, limit, offset}` and cap
 `limit` at 200. A single-run response includes its complete `error` and
-`details`. `GET /jobs` adds `paused`, `last_run`, and `history_available` to
-each job. When history is disabled or a bounded read times out, history reads
+`details`. `GET /jobs` adds `paused` and `last_run` to each job, and
+`history_available` to the response envelope. When history is disabled or a bounded read times out, history reads
 return `503 {"error_code": "history_unavailable"}`; `GET /jobs` still returns
 with `last_run: null` and `history_available: false`. Unknown jobs and runs
 return `404`; run now returns `503 {"error_code": "history_unavailable"}` when
@@ -326,7 +329,8 @@ pause.
 
 Failures send one alert per failed occurrence through the configured async
 provider. A job-level `attributes.scheduler.notify` override takes precedence
-over `QS_SCHEDULER_NOTIFY`. Telegram uses `EVENT_CHAT_BOT` and `EVENT_CHAT_ID`;
+over `QS_SCHEDULER_NOTIFY`, except when `QS_SCHEDULER_NOTIFY` is `none`, which
+turns alerting off for every job. Telegram uses `EVENT_CHAT_BOT` and `EVENT_CHAT_ID`;
 email uses the comma-separated `QS_SCHEDULER_ALERT_EMAILS`; Slack uses
 `QS_SCHEDULER_ALERT_SLACK_CHANNEL` and falls back to `SLACK_DEFAULT_CHANNEL`.
 Send failures are logged and never raised. Fail-open history-unavailable alerts
