@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-183 — Modin Extra Best-Effort Documentation and Pip Compatibility
 **Spec**: `sdd/specs/fixgroup-f56d33e1fe34.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: S (< 2h)
 **Depends-on**: none
@@ -191,10 +191,15 @@ When you pick up this task:
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+**Completed by**: sdd-worker (orchestrator, attempt 3)
+**Date**: 2026-12-29
+**Notes**: The `pyproject.toml` comments and the `modinFormat` class docstring were already on `dev`
+(commit `7a133626`); the task had never been closed. Added the missing module docstring (spec AC-2,
+task Scope). Coder attempts `gpt-6.1-terra` and `gpt-6.2-sol` delivered no change and reported the
+module/class docstring conflict (empty_delivery; not filed as model feedback).
+AC-3: 4 passed, engine merge-tier validation green (after `setup.py build_ext --inplace` in the worktree).
+AC-4: `ruff check` reports two pre-existing findings (B026, B012) in `modinFormat.serialize`, not touched.
 
-**Completed by**:
-**Date**:
-**Notes**:
-
-**Deviations from spec**: none | describe if any
+**Deviations from spec**: `black` was not run on `modin.py` (keeps the diff docstring-only). Spec goal G2
+(clear pip-time signal) is met only by comments; spec §2 mentions a dependency marker that §2 Key
+Design Decision 2 rules out.
