@@ -83,6 +83,8 @@ class QS(BaseQuery):
         self._timeout = 360000
         self._qs: BaseProvider = None
         self._query: str = None
+        # Scope of the per-user credential override, part of the result-cache key.
+        self._credential_scope: str | None = None
         self._type: str = ''
         self.is_cached: bool = False
         self._residual: ResidualPlan | None = residual
@@ -271,6 +273,10 @@ class QS(BaseQuery):
             try:
                 self._conn, self._provider = await self.connection.get_provider(
                     objquery, session=_pbac_session, app=_pbac_app
+                )
+                # Same arguments as get_provider, so that key and connection agree.
+                self._credential_scope = self.connection.credential_scope(
+                    objquery.provider, session=_pbac_session, app=_pbac_app
                 )
             except (QueryException, DriverError, ProviderError) as ex:
                 raise QueryException(
