@@ -45,7 +45,7 @@ class DatasourceDrivers(BaseHandler):
         except (TypeError, DriverError) as err:
             return self.error(
                 request,
-                str(err),
+                _mask_text(str(err)),
                 state=400
             )
         headers = {
@@ -60,7 +60,7 @@ class DatasourceDrivers(BaseHandler):
         except (TypeError, DriverError) as err:
             return self.error(
                 request,
-                str(err),
+                _mask_text(str(err)),
                 state=400
             )
         # get connection parameters from data:
@@ -95,7 +95,7 @@ class DatasourceDrivers(BaseHandler):
         except (TypeError, DriverError) as err:
             return self.error(
                 request,
-                str(err),
+                _mask_text(str(err)),
                 state=400
             )
         # get connection parameters from data:
