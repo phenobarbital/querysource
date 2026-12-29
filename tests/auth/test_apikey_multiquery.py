@@ -362,6 +362,17 @@ async def test_effective_allow_requires_exact_grant(
 
 
 @pytest.mark.asyncio
+async def test_grant_with_extra_wildcard_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An exact child grant is refused when the same policy also lists a wildcard slug."""
+    handler, request = _handler_request(
+        tmp_path,
+        monkeypatch,
+        _grant("slug:multi_execute", resources=["slug:report", "slug:*"]),
+    )
+    await _refused(handler, request, web.HTTPForbidden)
+
+
+@pytest.mark.asyncio
 async def test_capability_denied_is_404(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Execute alone does not grant a write step."""
     handler, request = _handler_request(tmp_path, monkeypatch, _grant("slug:multi_execute"))
@@ -752,6 +763,24 @@ async def test_key_specific_deny_on_child_datasource_or_driver(keyed: Callable, 
     assert await _call(run) == 404
     assert run.started == []
     assert (await run.client.get(_PATH)).status == 200
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("resource, action", [("datasource", "datasource:use"), ("driver", "driver:use")])
+async def test_session_child_source_deny_starts_nothing(keyed: Callable, resource: str, action: str) -> None:
+    """Session callers also need source grants before any stored child starts."""
+    deny = _grant(
+        action,
+        name=f"no_session_{resource}",
+        effect="deny",
+        resources=[f"{resource}:*"],
+        subjects={"groups": ["readers"]},
+        priority=700,
+    )
+    run = await keyed(_grant("slug:multi_execute"), deny)
+
+    assert (await run.client.get(_PATH)).status == 404
+    assert run.started == []
 
 
 @pytest.mark.asyncio
