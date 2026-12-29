@@ -126,7 +126,7 @@
       "feature_id": "FEAT-189",
       "feature": "apikeys-scoped-multiquery",
       "spec": "sdd/specs/apikeys-scoped-multiquery.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "L",
       "depends_on": [
@@ -136,8 +136,9 @@
       "parallelism_notes": "Calls QueryHandler._authorize_key from TASK-1003 and modifies the same files (querysource/handlers/multi.py, tests/auth/test_apikey_multiquery.py).",
       "assigned_to": null,
       "started_at": "2026-12-29T01:26:09+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1004-keyed-multiquery-http-path.md"
+      "completed_at": "2026-12-29T02:45:07+00:00",
+      "file": "sdd/tasks/completed/TASK-1004-keyed-multiquery-http-path.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-1005",
