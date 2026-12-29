@@ -163,7 +163,7 @@
       "feature_id": "FEAT-189",
       "feature": "apikeys-scoped-multiquery",
       "spec": "sdd/specs/apikeys-scoped-multiquery.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "medium",
       "effort": "S",
       "depends_on": [
@@ -173,8 +173,9 @@
       "parallelism_notes": "Copies the grant example and the default-deny policy name from policies/apikeys.yaml, which TASK-1001 creates.",
       "assigned_to": null,
       "started_at": "2026-12-29T01:26:09+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1006-hardening-guide-apikey-multiquery.md"
+      "completed_at": "2026-12-29T01:29:38+00:00",
+      "file": "sdd/tasks/completed/TASK-1006-hardening-guide-apikey-multiquery.md",
+      "verification": "verified"
     }
   ]
 }
