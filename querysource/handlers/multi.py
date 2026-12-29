@@ -35,8 +35,8 @@ from ..queries import MultiQS
 from ..queries.multi import (
     RESERVED_CONDITION_KEYS,
     WRITE_DESTINATIONS,
-    _has_raw_child,
     _declares_hooks,
+    _has_raw_child,
     _output_step_names,
     pipeline_capabilities,
 )
@@ -45,7 +45,6 @@ from ..semantic.governance import principal_from_session
 from ..tenant_errors import TenantError
 from ..tenants import QueryIdentity
 from .abstract import AbstractHandler
-
 
 #: Reserved device for the synthetic check; no real key may use it.
 _NIL_DEVICE = "00000000-0000-0000-0000-000000000000"

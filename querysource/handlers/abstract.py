@@ -9,6 +9,7 @@ from navigator.views import BaseHandler
 from navigator_session import SessionData, get_session
 
 from ..auth import ResourceType
+
 # Config:
 from ..auth.enforcement import build_eval_context, evaluate, resolve_evaluator
 from ..auth.request_gate import enforce_request_pbac, get_request_session
