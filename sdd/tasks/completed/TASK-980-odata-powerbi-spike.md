@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-188 — QuerySource OData v4 endpoint for Power BI
 **Spec**: `sdd/specs/querysource-powerbi.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h of engineering; the Power BI trials are run by the owner)
 **Depends-on**: none
@@ -291,10 +291,16 @@ def spike(monkeypatch):
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-980
+- Feature: querysource-powerbi
+- Implementation SHA: 295ed96a003a3402bf24b7b8e64b12cfe43a465d
+- Closed at (UTC): 2026-12-29T12:58:51+00:00
+- Fix commits: none
 
-**Deviations from spec**: none
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| merge_tier | red on tests/auth/test_service_apikey.py and tests/test_query_log.py, files this feature does not touch (issue:3b86ce370b7e); task tier 17 passed |
+| seat_summary | Seat: gpt-6.2-sol · Backend: codex · Model: gpt-6.2-sol · Attempts: 2 · Duration: 293s · Tokens: n/a |

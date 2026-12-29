@@ -80,7 +80,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [],
@@ -88,8 +88,9 @@
       "parallelism_notes": "No dependency: a standalone aiohttp script with no querysource imports. Owns scripts/odata_spike/, sdd/state/FEAT-188/spike-results.md and tests/test_odata_spike.py only.",
       "assigned_to": null,
       "started_at": "2026-12-29T12:50:58+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-980-odata-powerbi-spike.md"
+      "completed_at": "2026-12-29T12:58:51+00:00",
+      "file": "sdd/tasks/completed/TASK-980-odata-powerbi-spike.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-981",
