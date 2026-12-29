@@ -156,11 +156,9 @@ def setup_pbac(
         # time: "argument 'default_effect': 'PolicyEffect' object cannot be
         # converted to 'PyString'".
 
-        # Load the policies into the evaluator (PDP.__init__ may not do it if
-        # policies were passed as a list — call explicitly to be safe).
-        if policies:
-            evaluator.load_policies(policies)
-
+        # ``PDP(policies=...)`` already registers every policy in the evaluator.
+        # Loading them again here would index each one twice and break callers
+        # that require a policy name to resolve to exactly one policy.
         guardian = Guardian(pdp=pdp)
     except Exception as exc:
         _log.error("PBAC bootstrap failed building PDP/Guardian: %s", exc)
