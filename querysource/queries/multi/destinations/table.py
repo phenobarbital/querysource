@@ -660,12 +660,15 @@ class TableDestination(AbstractDestination):
                     self._schema,
                     self._table,
                 )
-                record_detail("table", {
-                    "schema": self._schema,
-                    "table": self._table,
-                    "rows": len(df),
-                    "method": self._method,
-                })
+                record_detail(
+                    "table",
+                    {
+                        "schema": self._schema,
+                        "table": self._table,
+                        "rows": len(df),
+                        "method": self._method,
+                    },
+                )
             else:
                 # --- External engine path: db_upsert ---
                 on_conflict = "replace" if self._method == "append" else "upsert"
@@ -682,12 +685,15 @@ class TableDestination(AbstractDestination):
                     self._schema,
                     self._table,
                 )
-                record_detail("table", {
-                    "schema": self._schema,
-                    "table": self._table,
-                    "rows": len(df),
-                    "method": self._method,
-                })
+                record_detail(
+                    "table",
+                    {
+                        "schema": self._schema,
+                        "table": self._table,
+                        "rows": len(df),
+                        "method": self._method,
+                    },
+                )
         except Exception as err:
             raise OutputError(
                 f"TableDestination: write to {self._schema}.{self._table} failed: {err}"
