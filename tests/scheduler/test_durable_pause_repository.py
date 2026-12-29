@@ -1,4 +1,5 @@
 """Repository contracts for durable scheduler pause state."""
+
 import json
 
 import pytest
@@ -71,9 +72,7 @@ async def test_set_schedule_paused_is_atomic_and_returns_presence() -> None:
     connection = _FakeConnection([{"?column?": 1}])
     repo = DefinitionRepository(registry=None, connection_factory=_factory(connection))
 
-    assert await repo.set_schedule_paused(
-        store, "slug", paused=True, user="alice", reason="maintenance"
-    ) is True
+    assert await repo.set_schedule_paused(store, "slug", paused=True, user="alice", reason="maintenance") is True
     call = connection.calls[0]
     payload = json.loads(call[2][0])
     assert payload["paused"] is True
@@ -114,4 +113,3 @@ async def test_patch_preserves_pause_keys_when_attributes_omits_them() -> None:
     assert attributes["scheduler"]["pause_reason"] == "maintenance"
     assert attributes["scheduler"]["schedule"] == {}
     assert payload["attributes"] == '{"scheduler": {"schedule": {}}}'
-

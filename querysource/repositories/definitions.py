@@ -659,9 +659,7 @@ class DefinitionRepository:
 
         return self._project(dict(row), store)
 
-    async def _preserve_schedule_pause(
-        self, store: QueryStore, slug: str, data: Mapping[str, Any]
-    ) -> dict[str, Any]:
+    async def _preserve_schedule_pause(self, store: QueryStore, slug: str, data: Mapping[str, Any]) -> dict[str, Any]:
         """Carry stored scheduler pause keys into incoming attributes when omitted."""
         incoming_attributes = data["attributes"]
         if isinstance(incoming_attributes, (str, bytes)):
