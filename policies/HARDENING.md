@@ -397,8 +397,11 @@ API»). Las sesiones y bearer conservan sus controles habituales.
 7. **Respuestas de error.** Una solicitud con clave que no supera la validación
    del cuerpo responde 400. Una evidencia de política ausente, insegura o
    inconclusa, un componente no compatible o la falta de una concesión exacta
-   responde 403. Una denegación ordinaria de la política responde 404. En todos
-   los casos el rechazo ocurre antes de iniciar los hijos.
+   responde 403. Una denegación ordinaria de la política responde 404. Los
+   rechazos de la comprobación previa ocurren antes de iniciar los hijos. Si un
+   hijo es denegado durante su ejecución, también responde 404 y no se ejecutan
+   las transformaciones ni los destinos, pero otros hijos y sus hooks concedidos
+   pueden haberse ejecutado ya; la respuesta no revierte sus efectos.
 
 8. **Cuenta de baja confianza.** Emite las claves de informes a un usuario
    dedicado y de privilegios mínimos, nunca a una cuenta personal o de
