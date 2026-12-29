@@ -270,6 +270,6 @@ def test_range_merge():
 
 **Completed by**:
 **Date**:
-**Notes**:
+**Notes**: BLOCKED, not implemented (2026-12-29; no files changed). Spec Module 8 merges a second comparison whenever its operator is not already present; this task keeps same-direction pairs such as > and >= in memory. Owner decision needed.
 
 **Deviations from spec**: none

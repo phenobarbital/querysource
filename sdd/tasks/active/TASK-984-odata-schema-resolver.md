@@ -325,6 +325,6 @@ def test_schema_declared_wins():
 
 **Completed by**:
 **Date**:
-**Notes**:
+**Notes**: BLOCKED, not implemented (2026-12-29; two seats stopped, no files changed). Spec section 2 and Module 4 require datasource:use and driver:use before any schema cache read or prepare, including both discovery documents. This task's visible() calls get() with no way to run those checks, and TASK-991 calls visible() directly. The task also keys the cache by (store, slug, revision), while the spec requires caller and credential-profile scope, or a cache bypass, when visible columns can vary. Owner decision needed.
 
 **Deviations from spec**: none
