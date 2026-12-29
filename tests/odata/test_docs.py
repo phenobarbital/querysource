@@ -1,4 +1,5 @@
 """The OData documentation names every setting and route, and its examples build (spec AC14)."""
+
 from __future__ import annotations
 
 import json
