@@ -689,7 +689,10 @@ class QSScheduler:
             if not present:
                 self.logger.info(
                     "QSScheduler: '%s' no longer exists in %s.%s; skipping and removing job %s",
-                    slug, store.schema, store.table, job_id,
+                    slug,
+                    store.schema,
+                    store.table,
+                    job_id,
                 )
                 if job_id:
                     self.remove_job(job_id)
@@ -707,8 +710,12 @@ class QSScheduler:
         slot = scheduled_slot(job.trigger, now, lookback=timedelta(seconds=QS_SCHEDULER_SLOT_LOOKBACK))
         try:
             ticket = await self._history.claim(
-                occurrence_id=occurrence_id(job_id, slot), job_id=job_id, slug=slug,
-                kind=_kind_of(job_id), owner=(job.kwargs or {}).get("owner"), scheduled_for=slot,
+                occurrence_id=occurrence_id(job_id, slot),
+                job_id=job_id,
+                slug=slug,
+                kind=_kind_of(job_id),
+                owner=(job.kwargs or {}).get("owner"),
+                scheduled_for=slot,
             )
         except Exception as exc:
             self.logger.error("QSScheduler: claim failed for %s, running untracked: %s", job_id, exc)
@@ -810,7 +817,7 @@ class QSScheduler:
             self._timezone,
             QS_SCHEDULER_COALESCE,
             QS_SCHEDULER_MAX_INSTANCES,
-    QS_SCHEDULER_SLOT_LOOKBACK,
+            QS_SCHEDULER_SLOT_LOOKBACK,
         )
         if not self._loop:
             self._loop = asyncio.get_event_loop()
