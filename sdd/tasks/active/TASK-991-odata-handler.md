@@ -243,6 +243,17 @@ __all__ = ("ERROR_STATUS", "EdmProperty", "EntitySchema", "ODataError", "SchemaR
 
 ---
 
+## Review note (from TASK-988)
+
+`bind_identity` is synchronous and, for a cookie or Navigator bearer, only reads `request["user_session"]`;
+it raises `401` if nothing loaded it. Before calling it, when the mechanism is neither `apikey` nor `entra`
+and there is no `X-API-KEY` header, `await self._get_user_session(request)`. Never load a session for a key
+or Entra caller. For a Navigator bearer, refuse (`401`) if the loaded session's user differs from the token
+owner in `request["userdata"]` (a foreign cookie must not win). Test a cookie caller, a bearer caller and a
+bearer with another user's cookie.
+
+---
+
 ## Acceptance Criteria
 
 - [ ] Discovery and `$metadata` list exactly the enabled, eligible, authorised sets (AC1).
