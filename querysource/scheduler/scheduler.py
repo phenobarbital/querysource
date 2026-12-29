@@ -23,6 +23,7 @@ from datetime import datetime, timedelta, timezone
 from functools import partial
 from typing import Any, Optional, Union
 from urllib.parse import quote
+from uuid import uuid4
 
 from aiohttp import web
 from apscheduler.events import EVENT_JOB_MAX_INSTANCES, EVENT_JOB_MISSED, JobExecutionEvent
@@ -36,6 +37,7 @@ from navconfig.logging import logging
 
 from querysource.conf import (
     QS_SCHEDULER_COALESCE,
+    QS_SCHEDULER_HISTORY_DRAIN_TIMEOUT,
     QS_SCHEDULER_INTERVAL_ANCHOR,
     QS_SCHEDULER_MAX_INSTANCES,
     QS_SCHEDULER_NOTIFY,
@@ -44,7 +46,14 @@ from querysource.conf import (
 )
 from querysource.repositories import DefinitionRepository
 from querysource.repositories.definitions import RUN_AS_COLUMN
-from querysource.scheduler.history import HistoryWriter, RunHistory, RunTicket, occurrence_id, scheduled_slot
+from querysource.scheduler.history import (
+    HistoryUnavailable,
+    HistoryWriter,
+    RunHistory,
+    RunTicket,
+    occurrence_id,
+    scheduled_slot,
+)
 from querysource.scheduler.jobs import (
     cache_refresh_job,
     scheduled_multiqs_job,
@@ -142,6 +151,14 @@ def _kind_of(job_id: str) -> str:
     return "unknown"
 
 
+class RunInProgress(Exception):
+    """A manual run of the job is still running."""
+
+    def __init__(self, run_id: str) -> None:
+        super().__init__(run_id)
+        self.run_id = run_id
+
+
 class QSScheduler:
     """Embedded APScheduler for QuerySource.
 
@@ -174,6 +191,9 @@ class QSScheduler:
         # not a scheduler-owned one.
         self._repository: DefinitionRepository | None = None
         self._job_notify: dict[str, str] = {}
+        self._manual_tasks: set[asyncio.Task] = set()
+        # Serializes check-and-claim so simultaneous requests cannot both start a run.
+        self._manual_lock = asyncio.Lock()
 
     def _create_scheduler(self) -> AsyncIOScheduler:
         """Create an AsyncIOScheduler with MemoryJobStore and AsyncIOExecutor."""
@@ -715,6 +735,72 @@ class QSScheduler:
             return False
         return self.set_job_paused(job_id, paused)
 
+    async def run_now(self, job_id: str, *, user: str | None) -> RunTicket:
+        """Start an on-demand run of a registered job.
+
+        Args:
+            job_id: Scheduler job id.
+            user: User who asked for the run.
+
+        Returns:
+            The ticket of the claimed ``manual`` run; the job runs in the background.
+
+        Raises:
+            KeyError: unknown job in this worker.
+            RunInProgress: a manual run of job_id is still running.
+            RuntimeError: history unavailable (cannot record a manual run).
+        """
+        job = self._scheduler.get_job(job_id) if self._scheduler is not None else None
+        if job is None:
+            raise KeyError(job_id)
+        if self._history is None:
+            raise RuntimeError("history unavailable")
+        kwargs = dict(job.kwargs or {})
+        async with self._manual_lock:
+            running = await self._history.manual_running(job_id)
+            if running:
+                raise RunInProgress(running)
+            try:
+                ticket = await self._history.claim(
+                    occurrence_id=uuid4().hex,
+                    job_id=job_id,
+                    slug=kwargs.get("slug"),
+                    kind=_kind_of(job_id),
+                    owner=kwargs.get("owner"),
+                    scheduled_for=datetime.now(timezone.utc),
+                    trigger="manual",
+                    requested_by=user,
+                )
+            except Exception as exc:
+                raise HistoryUnavailable(f"history unavailable: {exc!r}") from exc
+        if ticket is None:
+            raise RuntimeError(f"manual run of {job_id} could not be claimed")
+
+        async def _preclaimed(_slug: str, _job_id: str | None) -> RunTicket:
+            return ticket
+
+        kwargs["guard"] = _preclaimed
+        kwargs["writer"] = self._writer
+        task = asyncio.get_running_loop().create_task(job.func(**kwargs))
+        self._manual_tasks.add(task)
+        task.add_done_callback(self._manual_tasks.discard)
+        return ticket
+
+    async def _cancel_manual_runs(self) -> None:
+        """Cancel pending manual runs and wait, bounded, for them to finish."""
+        if not getattr(self, "_manual_tasks", None):
+            return
+        # A task cancelled before its first step never records its failure.
+        await asyncio.sleep(0)
+        tasks = set(self._manual_tasks)
+        if not tasks:
+            return
+        for task in tasks:
+            task.cancel("worker shutdown")
+        _, pending = await asyncio.wait(tasks, timeout=QS_SCHEDULER_HISTORY_DRAIN_TIMEOUT)
+        if pending:
+            self.logger.warning("QSScheduler: %d manual run(s) did not stop in time", len(pending))
+
     def pause_slug_jobs(self, slug: str, store: QueryStore) -> list:
         """Pause this worker's running jobs for ``slug`` in ``store``; return the paused ids.
 
@@ -1028,6 +1114,8 @@ class QSScheduler:
         Args:
             app: The aiohttp web application.
         """
+        # Before the drain, so the "failed" updates of cancelled runs are flushed.
+        await self._cancel_manual_runs()
         if self._writer is not None:
             await self._writer.drain()
         if self._scheduler and self._scheduler.running:
