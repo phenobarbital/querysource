@@ -267,7 +267,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [],
@@ -275,8 +275,9 @@
       "parallelism_notes": "No dependency: modifies existing qsurl and provider files only. First task to modify querysource/providers/bigquery.py (TASK-990 follows it on that file).",
       "assigned_to": null,
       "started_at": "2026-12-29T14:05:33+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-989-qsurl-range-pushdown.md"
+      "completed_at": "2026-12-29T14:11:21+00:00",
+      "file": "sdd/tasks/completed/TASK-989-qsurl-range-pushdown.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-990",
