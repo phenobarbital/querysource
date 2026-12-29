@@ -7,7 +7,6 @@ import pytest
 
 from querysource.scheduler.history import HistoryWriter, RunTicket, tracked_run
 
-
 TICKET = RunTicket(
     run_id="run-1",
     job_id="job-1",
