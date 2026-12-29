@@ -160,7 +160,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "L",
       "depends_on": [
@@ -172,8 +172,9 @@
       "parallelism_notes": "Raises ODataError from TASK-981 (querysource/odata/errors.py) and calls edm_type / EDM_TYPES from TASK-983 (querysource/odata/edm.py).",
       "assigned_to": null,
       "started_at": "2026-12-29T14:18:30+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-984-odata-schema-resolver.md"
+      "completed_at": "2026-12-29T14:27:05+00:00",
+      "file": "sdd/tasks/completed/TASK-984-odata-schema-resolver.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-985",

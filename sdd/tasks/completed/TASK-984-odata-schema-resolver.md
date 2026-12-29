@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-188 — QuerySource OData v4 endpoint for Power BI
 **Spec**: `sdd/specs/querysource-powerbi.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: L (4-8h)
 **Depends-on**: TASK-981, TASK-983
@@ -343,10 +343,19 @@ def test_schema_declared_wins():
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-984
+- Feature: querysource-powerbi
+- Implementation SHA: a37ac8ae30b758405a2c2a21d3a510d7cc1cfa3e
+- Closed at (UTC): 2026-12-29T14:27:05+00:00
+- Fix commits: 9617ca515214675a4e919accbdcc3863ee44d079
 
-**Deviations from spec**: none
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 1 |
+| contract_findings | Listing: query_slug select on attributes.odata.enabled; raw flag: QueryModel.is_raw; loader: DefinitionRepository.get |
+| declared_nullability | a declared key or stable_order column must say nullable false; omitting it is rejected |
+| deferred | issue:6a52a4cb3093 |
+| merge_tier | after the review fix: 229 passed, only the 2 failures and 8 errors of issue:3b86ce370b7e |
+| seat_summary | Seat: gpt-6.2-sol · Backend: codex · Model: gpt-6.2-sol · Attempts: 2 (gpt-6.1-terra stopped on missing contract imports) · Duration: 382s · Tokens: n/a |
