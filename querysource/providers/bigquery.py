@@ -86,9 +86,7 @@ class bigqueryProvider(sqlProvider):
                 schema = job.schema
             return [{"name": field.name, "type": field.field_type} for field in schema]
         except AttributeError as ex:
-            raise ParserError(
-                f"Invalid Query or Column for query: {self._query}"
-            ) from ex
+            raise ParserError(f"Invalid Query or Column for query: {self._query}") from ex
 
     def accepts(self) -> str:
         return None

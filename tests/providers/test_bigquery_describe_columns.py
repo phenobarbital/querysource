@@ -1,4 +1,5 @@
 """Tests for BigQuery typed column discovery."""
+
 from types import SimpleNamespace
 
 import pytest
