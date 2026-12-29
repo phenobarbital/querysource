@@ -160,7 +160,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "high",
       "effort": "L",
       "depends_on": [
@@ -171,7 +171,7 @@
       "parallel": true,
       "parallelism_notes": "Raises ODataError from TASK-981 (querysource/odata/errors.py) and calls edm_type / EDM_TYPES from TASK-983 (querysource/odata/edm.py).",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T14:18:30+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-984-odata-schema-resolver.md"
     },
@@ -204,7 +204,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "medium",
       "effort": "S",
       "depends_on": [
@@ -213,7 +213,7 @@
       "parallel": true,
       "parallelism_notes": "Takes EntitySchema / EdmProperty from TASK-984 (querysource/odata/schema.py).",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T14:18:30+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-986-odata-csdl-service-document.md"
     },
@@ -224,7 +224,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "high",
       "effort": "M",
       "depends_on": [
@@ -235,7 +235,7 @@
       "parallel": true,
       "parallelism_notes": "Raises ODataError from TASK-981 (errors.py); calls normalize_value from TASK-983 (edm.py); takes EntitySchema from TASK-984 (schema.py).",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T14:18:30+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-987-odata-payload-paging.md"
     },
