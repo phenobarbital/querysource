@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 from aiohttp import web
 
-from .edm import normalize_value
+from .edm import normalize_value, parse_timestamp
 from .errors import ODataError
 from .schema import ROWID, EntitySchema
 
@@ -114,7 +114,7 @@ def build_collection(
             if prop.name == ROWID and prop.virtual:
                 value = first_rowid + index
             elif prop.virtual and schema.partition_column and prop.name == f"{schema.partition_column}_date":
-                value = row.get(prop.column)
+                value = parse_timestamp(row.get(prop.column))
                 if isinstance(value, datetime):
                     if value.tzinfo is None or value.utcoffset() is None:
                         value = value.replace(tzinfo=zone)

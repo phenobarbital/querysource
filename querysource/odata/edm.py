@@ -53,6 +53,16 @@ def edm_type(source_type: str | None) -> str:
     return EDM_TYPES.get(normalized, EDM_STRING)
 
 
+def parse_timestamp(value: Any) -> Any:
+    """Return a datetime for ISO timestamp text (as cached rows carry it), else the value unchanged."""
+    if isinstance(value, str) and len(value) > 10:
+        try:
+            return datetime.fromisoformat(value)
+        except ValueError:
+            return value
+    return value
+
+
 def normalize_value(value: Any, edm: str, *, tz: tzinfo = timezone.utc) -> Any:
     """Return a JSON-ready value for the Edm type.
 
@@ -65,8 +75,8 @@ def normalize_value(value: Any, edm: str, *, tz: tzinfo = timezone.utc) -> Any:
         None for None/NaN; ISO text for dates and times; Decimal in plain notation; JSON text for
         dict and list; base64url text for bytes; the value unchanged otherwise.
     """
-    # ``edm`` is part of the public interface; these conversions are based on the Python value.
-    del edm
+    if edm == "Edm.DateTimeOffset":
+        value = parse_timestamp(value)
     if value is None:
         return None
     if isinstance(value, float) and math.isnan(value):

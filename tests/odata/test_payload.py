@@ -134,3 +134,29 @@ def test_next_link_token_survives_count_and_format():
     link = payload.next_link("https://example.test/odata", schema, query, token)
     followed = dict(parse_qsl(urlsplit(link).query))
     assert payload.decode_skiptoken(followed["$skiptoken"], schema, followed, order) == 5
+
+
+@pytest.mark.parametrize("cached", ["2026-01-02T02:00:00+00:00", "2026-01-02T02:00:00Z", "2026-01-02T02:00:00"])
+def test_cached_timestamp_strings_are_normalised(cached):
+    """Rows from the result cache carry timestamps as text; dates must still derive in the schema zone."""
+    schema = EntitySchema(
+        entity_set="S",
+        slug="s",
+        properties=(
+            EdmProperty(name="ts", column="ts", edm_type="Edm.DateTimeOffset"),
+            EdmProperty(name="ts_date", column="ts", edm_type="Edm.Date", virtual=True),
+        ),
+        key=("ts",),
+        partition_column="ts",
+        timezone="America/New_York",
+        revision="r1",
+        source="declared",
+    )
+    body = payload.build_collection(
+        [{"ts": cached}], schema, base_url="x", select=None, first_rowid=0, next_link=None
+    )
+    row = body["value"][0]
+    expected = ("2026-01-02T07:00:00Z", "2026-01-02") if cached.endswith("00:00:00") else None
+    if cached.endswith(("Z", "+00:00")):
+        expected = ("2026-01-02T02:00:00Z", "2026-01-01")
+    assert (row["ts"], row["ts_date"]) == expected
