@@ -14,6 +14,7 @@ import logging
 from collections.abc import Awaitable, Callable, Mapping
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
 
 from asyncdb.drivers.pg import UndefinedColumnError, UndefinedTableError, pg
@@ -190,6 +191,54 @@ class DefinitionRepository:
         sql = f"SELECT 1 AS present FROM {self._qualified_table(store)} WHERE query_slug = $1"
         async with await self.connection_factory() as conn:
             return await conn.fetch_one(sql, slug) is not None
+
+    async def schedule_state(self, store: QueryStore, slug: str) -> tuple[bool, bool]:
+        """Return ``(present, paused)`` for ``slug`` in ``store``."""
+        sql = (
+            f"SELECT COALESCE((attributes->'scheduler'->>'paused')::boolean, false) AS paused "
+            f"FROM {self._qualified_table(store)} WHERE query_slug = $1"
+        )
+        async with await self.connection_factory() as conn:
+            row = await conn.fetch_one(sql, slug)
+        if row is None:
+            return False, False
+        return True, bool(row["paused"])
+
+    async def set_schedule_paused(
+        self,
+        store: QueryStore,
+        slug: str,
+        *,
+        paused: bool,
+        user: str | None,
+        reason: str | None = None,
+    ) -> bool:
+        """Atomically set scheduler pause metadata, returning False for a missing slug."""
+        pause_patch = {
+            "paused": paused,
+            "paused_by": user,
+            "paused_at": datetime.now(timezone.utc).isoformat(),
+            "pause_reason": reason if paused else None,
+        }
+        table = self._qualified_table(store)
+        sql = f"""
+            UPDATE {table}
+            SET attributes = jsonb_set(
+                COALESCE(attributes, '{{}}'::jsonb),
+                '{{scheduler}}',
+                COALESCE(attributes->'scheduler', '{{}}'::jsonb) || $1::jsonb,
+                true
+            )
+            WHERE query_slug = $2
+            RETURNING 1
+        """
+        try:
+            async with await self.connection_factory() as conn:
+                row = await conn.fetch_one(sql, json.dumps(pause_patch), slug)
+        except Exception as exc:
+            self._translate_write_error(exc, store)
+            raise
+        return row is not None
 
     def _translate_write_error(self, err: Exception, store: QueryStore) -> None:
         """Translate a mutation failure to the correct TenantError and raise it.
@@ -559,6 +608,9 @@ class DefinitionRepository:
                 error_code="invalid_tenant",
             )
 
+        if "attributes" in data:
+            data = await self._preserve_schedule_pause(store, identity.slug, data)
+
         # Build the SET clause with only the provided fields
         set_clauses = []
         values = []
@@ -606,6 +658,43 @@ class DefinitionRepository:
             )
 
         return self._project(dict(row), store)
+
+    async def _preserve_schedule_pause(self, store: QueryStore, slug: str, data: Mapping[str, Any]) -> dict[str, Any]:
+        """Carry stored scheduler pause keys into incoming attributes when omitted."""
+        incoming_attributes = data["attributes"]
+        if isinstance(incoming_attributes, (str, bytes)):
+            try:
+                incoming_attributes = json.loads(incoming_attributes)
+            except (TypeError, ValueError):
+                return dict(data)
+        if not isinstance(incoming_attributes, Mapping):
+            return dict(data)
+
+        current_row = await self._fetch_row(store, slug)
+        if current_row is None:
+            return dict(data)
+        stored_scheduler = _scheduler_of(current_row.get("attributes"))
+        if not isinstance(stored_scheduler, Mapping):
+            return dict(data)
+
+        incoming_attributes = dict(incoming_attributes)
+        incoming_scheduler = incoming_attributes.get("scheduler", {})
+        if isinstance(incoming_scheduler, (str, bytes)):
+            try:
+                incoming_scheduler = json.loads(incoming_scheduler)
+            except (TypeError, ValueError):
+                incoming_scheduler = {}
+        if not isinstance(incoming_scheduler, Mapping):
+            incoming_scheduler = {}
+        incoming_scheduler = dict(incoming_scheduler)
+        for key in ("paused", "paused_by", "paused_at", "pause_reason"):
+            if key not in incoming_scheduler and key in stored_scheduler:
+                incoming_scheduler[key] = stored_scheduler[key]
+        incoming_attributes["scheduler"] = incoming_scheduler
+
+        preserved = dict(data)
+        preserved["attributes"] = incoming_attributes
+        return preserved
 
     @staticmethod
     def _reject_run_as(data: Mapping[str, Any]) -> None:
