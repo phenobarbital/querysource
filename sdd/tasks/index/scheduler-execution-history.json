@@ -240,7 +240,8 @@
       "priority": "medium",
       "effort": "S",
       "depends_on": [
-        "TASK-929"
+        "TASK-929",
+        "TASK-941"
       ],
       "parallel": false,
       "parallelism_notes": "exclusive: edits pyproject.toml + uv.lock (shared lockfile); depends on TASK-929 so the relock happens after the conf keys land (no shared file, ordering only for a clean lock on a settled tree)",
