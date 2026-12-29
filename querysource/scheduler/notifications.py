@@ -7,6 +7,7 @@ Telegram, Slack, or webhook callbacks.
 import asyncio
 import time
 from collections.abc import Callable, Mapping
+from datetime import datetime, timezone
 
 from navconfig.logging import logging
 
@@ -42,6 +43,7 @@ class AlertCallback:
         environment: str = ENVIRONMENT,
         link: str | None = QS_SCHEDULER_ALERT_URL,
     ) -> None:
+        """Configure the default provider, per-job overrides and message context."""
         self.provider = (provider or "none").lower()
         self.per_job: dict[str, str] = dict(per_job or {})
         self.environment = environment
@@ -53,7 +55,12 @@ class AlertCallback:
     def __call__(self, job_id: str, slug: str, error: Exception) -> None:
         """Schedule a failure alert for job_id; never raises."""
         try:
-            message = f"🛑 [{self.environment} QSScheduler] {slug} ({job_id}) failed: {str(error)[:500]}"
+            # Untracked runs have no scheduled time: report when the failure was seen.
+            failed_at = getattr(error, "scheduled_for", None) or datetime.now(timezone.utc)
+            message = (
+                f"🛑 [{self.environment} QSScheduler] {slug} ({job_id}) failed at "
+                f"{failed_at.isoformat(timespec='seconds')}: {str(error)[:500]}"
+            )
             self._schedule(self.per_job.get(job_id, self.provider), message)
         except Exception:
             logger.exception("Unable to schedule scheduler failure alert")

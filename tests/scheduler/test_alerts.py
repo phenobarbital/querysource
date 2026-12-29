@@ -3,10 +3,14 @@
 import asyncio
 import sys
 import types
+from datetime import datetime, timezone
+from unittest.mock import MagicMock
 
 import pytest
 
 from querysource.scheduler import notifications
+from querysource.scheduler.history import RunTicket, tracked_run
+from querysource.scheduler.notifications import AlertCallback
 
 
 class FakeConnection:
@@ -109,7 +113,9 @@ async def test_alert_callback_sends_telegram_failure(fake_notify: list[FakeNotif
     assert len(fake_notify) == 1
     assert fake_notify[0].provider == "telegram"
     assert fake_notify[0].kwargs == {"bot_token": "bot-token"}
-    assert "[test QSScheduler] daily (job-1) failed: database is down" in fake_notify[0].sent[0]["message"]
+    message = fake_notify[0].sent[0]["message"]
+    assert "[test QSScheduler] daily (job-1) failed at " in message
+    assert message.split("\n")[0].endswith(": database is down")
 
 
 @pytest.mark.asyncio
@@ -207,3 +213,19 @@ async def test_missing_recipient_sends_nothing(
     await drain_tasks()
 
     assert not fake_notify
+
+
+async def test_alert_names_the_scheduled_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A tracked run's failure reports when the occurrence was due."""
+    alerts = AlertCallback("telegram", environment="test", link=None)
+    sent: list[str] = []
+    monkeypatch.setattr(alerts, "_schedule", lambda provider, message: sent.append(message))
+    due = datetime(2026, 10, 20, 10, 0, tzinfo=timezone.utc)
+    ticket = RunTicket("run", "job-1", "daily", "query", due, "scheduled", due)
+
+    with pytest.raises(RuntimeError) as error:
+        async with tracked_run(ticket, MagicMock()):
+            raise RuntimeError("boom")
+    alerts("job-1", "daily", error.value)
+
+    assert sent == ["🛑 [test QSScheduler] daily (job-1) failed at 2026-10-20T10:00:00+00:00: boom"]

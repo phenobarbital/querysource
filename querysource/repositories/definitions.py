@@ -103,6 +103,9 @@ def _with_stored_pause(stored: Any, incoming: Any) -> Any:
     scheduler = attributes.get("scheduler")
     if not isinstance(scheduler, Mapping):
         scheduler = {}
+    if not scheduler and not stored_scheduler.get("paused"):
+        # A resumed job whose schedule is being removed: nothing left to protect.
+        return incoming
     carried = {
         key: stored_scheduler[key]
         for key in _PAUSE_KEYS

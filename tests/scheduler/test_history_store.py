@@ -314,3 +314,13 @@ async def test_existing_ttl_index_keeps_history_enabled(store: RunHistory, drive
 
     driver.collection.create_index = reject_ttl_only
     assert await store.ensure_indexes() is True
+
+
+@pytest.mark.asyncio
+async def test_running_pids_asks_for_this_host(store: RunHistory, driver: FakeDriver) -> None:
+    async def distinct(key: str, query: dict) -> list:
+        assert (key, query) == ("pid", {"host": store.host, "status": "running"})
+        return [11, 12, None]
+
+    driver.collection.distinct = distinct
+    assert await store.running_pids() == {11, 12}

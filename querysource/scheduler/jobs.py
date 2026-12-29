@@ -42,6 +42,24 @@ def _owner_key(owner: TenantOwnerEnvelope | None, slug: str) -> tuple:
     return (owner.get("schema"), owner.get("table"), slug)
 
 
+def kind_of(job_id: str) -> str:
+    """Return ``query``, ``multi``, ``cache`` or ``unknown`` for a scheduler job id.
+
+    Recognizes the legacy ``<kind>_<slug>`` shape of the default store and the
+    ``qsj2-<kind>-<store digest>-<slug>`` shape of every other store.
+
+    Args:
+        job_id: APScheduler job id.
+    """
+    if job_id.startswith("qsj2-"):
+        parts = job_id.split("-", 2)
+        return parts[1] if len(parts) >= 2 and parts[1] in ("query", "multi", "cache") else "unknown"
+    for kind in ("query", "multi", "cache"):
+        if job_id.startswith(f"{kind}_"):
+            return kind
+    return "unknown"
+
+
 def has_runs_in_flight() -> bool:
     """True while any scheduled or manual run is executing in this worker."""
     return bool(_IN_FLIGHT)

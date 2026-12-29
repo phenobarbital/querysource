@@ -174,3 +174,13 @@ async def test_paused_slugs_reads_one_store() -> None:
     assert await repo.paused_slugs(_store()) == {"a", "b"}
     sql = connection.calls[0][1]
     assert '"tenant1"."queries"' in sql and "->>'paused'" in sql
+
+
+def test_removing_a_resumed_schedule_leaves_no_pause_keys() -> None:
+    stored = {"scheduler": {"schedule": {}, "paused": False, "paused_by": "alice"}}
+    assert _with_stored_pause(stored, {"other": 1}) == {"other": 1}
+
+
+def test_removing_a_paused_schedule_keeps_the_pause() -> None:
+    stored = {"scheduler": {"schedule": {}, "paused": True}}
+    assert _with_stored_pause(stored, {"other": 1}) == {"other": 1, "scheduler": {"paused": True}}

@@ -60,6 +60,9 @@ from querysource.scheduler.jobs import (
     scheduled_multiqs_job,
     scheduled_query_job,
 )
+from querysource.scheduler.jobs import (
+    kind_of as _kind_of,
+)
 from querysource.scheduler.notifications import AlertCallback, NotificationManager
 from querysource.tenant_errors import TenantError
 from querysource.tenants import (
@@ -139,17 +142,6 @@ def _biweekly_anchor(
     while anchor.weekday() != target_dow:
         anchor = anchor + timedelta(days=1)
     return anchor
-
-
-def _kind_of(job_id: str) -> str:
-    """Return the kind encoded in a legacy or qualified job ID."""
-    if job_id.startswith("qsj2-"):
-        parts = job_id.split("-", 2)
-        return parts[1] if len(parts) >= 2 and parts[1] in ("query", "multi", "cache") else "unknown"
-    for kind in ("query", "multi", "cache"):
-        if job_id.startswith(f"{kind}_"):
-            return kind
-    return "unknown"
 
 
 class RunInProgress(Exception):
@@ -1077,19 +1069,14 @@ class QSScheduler:
             self._writer = HistoryWriter(self._history)
             self._writer.start()
             try:
-                running, _ = await self._history.list_runs(status="running", limit=200)
                 dead_pids = set()
-                for run in running:
-                    if run.get("host") != self._history.host:
+                for pid in await self._history.running_pids():
+                    try:
+                        os.kill(pid, 0)
+                    except ProcessLookupError:
+                        dead_pids.add(pid)
+                    except PermissionError:
                         continue
-                    pid = run.get("pid")
-                    if isinstance(pid, int):
-                        try:
-                            os.kill(pid, 0)
-                        except ProcessLookupError:
-                            dead_pids.add(pid)
-                        except PermissionError:
-                            continue
                 if dead_pids:
                     self._writer.abandon_local(self._history.host, sorted(dead_pids))
             except Exception as exc:

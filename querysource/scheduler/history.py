@@ -345,6 +345,16 @@ class RunHistory:
         document = await self._read(lambda collection: collection.find_one(query))
         return None if document is None else str(document["_id"])
 
+    async def running_pids(self) -> set[int]:
+        """Return the pids of this host that own a document still ``running``.
+
+        Raises:
+            HistoryUnavailable: The store failed or timed out.
+        """
+        query = {"host": self.host, "status": "running"}
+        pids = await self._read(lambda collection: collection.distinct("pid", query))
+        return {pid for pid in pids if isinstance(pid, int)}
+
     async def last_runs(self, job_ids: Sequence[str]) -> dict[str, dict[str, Any]]:
         """Return the latest run of each job that has one.
 
@@ -607,6 +617,8 @@ async def tracked_run(admission: RunTicket | bool, writer: HistoryWriter | None)
     try:
         yield
     except BaseException as exc:
+        # The alert is sent after this block; let it name the occurrence that failed.
+        exc.scheduled_for = admission.scheduled_for
         writer.finish(admission, status="failed", error=truncate_error(exc), details=run_details.get() or {})
         raise
     else:
