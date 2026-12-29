@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-181 — Scheduler Execution History
 **Spec**: `sdd/specs/scheduler-execution-history.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: TASK-930
@@ -257,4 +257,5 @@ Add to `RunHistory` (inside the class, after `get_run`):
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+Seat: gpt-5.6-luna (codex), 1 attempt, 196 s; review fix ac8989ec (drain cancellation; store-write tests).
+Verification: tests/scheduler + destination tests 202 passed, 1 skipped.

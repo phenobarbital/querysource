@@ -56,7 +56,7 @@
       "feature_id": "FEAT-181",
       "feature": "scheduler-execution-history",
       "spec": "sdd/specs/scheduler-execution-history.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [
@@ -66,8 +66,9 @@
       "parallelism_notes": "extends RunHistory/RunTicket from TASK-930 and modifies the same file (querysource/scheduler/history.py)",
       "assigned_to": null,
       "started_at": "2026-12-29T00:40:40+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-931-history-writer.md"
+      "completed_at": "2026-12-29T00:50:41+00:00",
+      "file": "sdd/tasks/completed/TASK-931-history-writer.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-932",
@@ -136,7 +137,7 @@
       "feature_id": "FEAT-181",
       "feature": "scheduler-execution-history",
       "spec": "sdd/specs/scheduler-execution-history.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "medium",
       "effort": "S",
       "depends_on": [
@@ -146,8 +147,9 @@
       "parallelism_notes": "imports record_detail/run_details from TASK-930 (querysource/scheduler/history.py)",
       "assigned_to": null,
       "started_at": "2026-12-29T00:40:40+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-935-details-collector-hooks.md"
+      "completed_at": "2026-12-29T00:50:42+00:00",
+      "file": "sdd/tasks/completed/TASK-935-details-collector-hooks.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-936",

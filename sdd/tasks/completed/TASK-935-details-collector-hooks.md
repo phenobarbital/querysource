@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-181 — Scheduler Execution History
 **Spec**: `sdd/specs/scheduler-execution-history.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: medium
 **Estimated effort**: S (< 2h)
 **Depends-on**: TASK-930
@@ -145,4 +145,6 @@ class TableDestination(AbstractDestination):                        # line 58
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+Seat: gpt-6.2-sol (codex), attempt 2, 119 s (attempt 1 stopped on the contract conflict); merged by hand and fixed in e5e71584.
+The blueprint's record_detail("execute_sql", list(...)) nested the tags; each tag is now appended (repo lesson).
+Verification: tests/scheduler + destination tests 202 passed, 1 skipped.
