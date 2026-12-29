@@ -71,6 +71,21 @@ def _declares_hooks(cfg: object) -> bool:
     return isinstance(cfg, dict) and any(key in cfg for key in HOOK_KEYS)
 
 
+def _has_raw_child(queries: object) -> bool:
+    """Tell whether any pipeline entry carries inline SQL instead of a stored slug.
+
+    Args:
+        queries: The ``queries`` mapping of a pipeline; other types count as empty.
+
+    Returns:
+        True when at least one entry has ``query`` and no ``slug``.
+    """
+    return isinstance(queries, dict) and any(
+        isinstance(cfg, dict) and "query" in cfg and not cfg.get("slug")
+        for cfg in queries.values()
+    )
+
+
 #: Keys that decide which query runs, where and as whom. Only the pipeline entry may set them.
 RESERVED_CONDITION_KEYS: frozenset[str] = frozenset(
     {"slug", "tenant", "query", "driver", "datasource", "remote", "worker", *HOOK_KEYS}
@@ -387,7 +402,7 @@ class MultiQS(BaseQuery):
             identity_context: "SourceIdentityContext | None" = None,
             keyed_body_validator: "Callable[[Mapping[str, Any]], None] | None" = None,
             authorize: "Callable[[dict, dict, list, dict], Awaitable[None]] | None" = None,
-            authorize_children: "Callable[[Mapping[str, LoadedDefinition]], Awaitable[None]] | None" = None,
+            authorize_children: "Callable[[Mapping[str, LoadedDefinition], Mapping[str, Any]], Awaitable[None]] | None" = None,
             **kwargs
     ):
         super().__init__(
@@ -437,7 +452,7 @@ class MultiQS(BaseQuery):
         self._authorize = authorize
         # Keyed HTTP runs only: called with the loaded child mapping before any owner check.
         self._keyed_body_validator = keyed_body_validator
-        # Keyed HTTP runs only: awaited with the loaded child definitions before any source starts.
+        # HTTP runs: awaited with loaded child definitions and raw child configuration before any source starts.
         self._authorize_children = authorize_children
         # FEAT-101: track names of queries dispatched to remote qworker.
         self._remote_queries: list = []
@@ -849,7 +864,7 @@ class MultiQS(BaseQuery):
 
         if self._authorize_children is not None:
             # The definitions the children will execute: nothing is re-read after this check.
-            await self._authorize_children(child_definitions)
+            await self._authorize_children(child_definitions, self._queries or {})
 
         if self._queries:
             for name, query in self._queries.items():

@@ -31,15 +31,22 @@ policies:
     priority: 10
   - name: writers
     effect: allow
-    resources: ["datasource:pg_admin"]
-    actions: ["datasource:use"]
+    resources: ["datasource:pg_admin", "datasource:db", "driver:db"]
+    actions: ["datasource:use", "driver:use"]
     subjects:
       groups: ["writers"]
     priority: 10
+  - name: readers_sources
+    effect: allow
+    resources: ["datasource:db", "driver:db"]
+    actions: ["datasource:use", "driver:use"]
+    subjects:
+      groups: ["readers"]
+    priority: 10
   - name: raw
     effect: allow
-    resources: ["raw_query:raw_query"]
-    actions: ["raw_query:execute"]
+    resources: ["raw_query:raw_query", "driver:pg"]
+    actions: ["raw_query:execute", "driver:use"]
     subjects:
       groups: ["raw"]
     priority: 10

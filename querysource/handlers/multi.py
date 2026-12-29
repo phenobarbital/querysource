@@ -35,6 +35,7 @@ from ..queries import MultiQS
 from ..queries.multi import (
     RESERVED_CONDITION_KEYS,
     WRITE_DESTINATIONS,
+    _has_raw_child,
     _declares_hooks,
     _output_step_names,
     pipeline_capabilities,
@@ -44,21 +45,6 @@ from ..semantic.governance import principal_from_session
 from ..tenant_errors import TenantError
 from ..tenants import QueryIdentity
 from .abstract import AbstractHandler
-
-
-def _has_raw_child(queries: object) -> bool:
-    """Tell whether any pipeline entry carries inline SQL instead of a stored slug.
-
-    Args:
-        queries: The ``queries`` mapping of a pipeline; other types count as empty.
-
-    Returns:
-        True when at least one entry has ``query`` and no ``slug``.
-    """
-    return isinstance(queries, dict) and any(
-        isinstance(cfg, dict) and "query" in cfg and not cfg.get("slug")
-        for cfg in queries.values()
-    )
 
 
 #: Reserved device for the synthetic check; no real key may use it.
@@ -377,6 +363,11 @@ class QueryHandler(AbstractHandler):
                     and (owner, device.lower()) in selectors
                     and (owner, None) not in selectors
                     and slug_pattern in {(p.resource_type, p.pattern) for p in grant._resource_patterns}
+                    and not any(
+                        "*" in str(p.pattern) or "?" in str(p.pattern)
+                        for p in grant._resource_patterns
+                        if p.resource_type == ResourceType.SLUG
+                    )
                     and action in grant._actions
                 ):
                     raise refuse("allow without an exact grant")
@@ -385,30 +376,36 @@ class QueryHandler(AbstractHandler):
         request["qs_capabilities"] = needed
 
     async def _authorize_children(
-        self, request: web.Request, definitions: Mapping[str, Any]
+        self,
+        request: web.Request,
+        definitions: Mapping[str, Any],
+        queries: Mapping[str, Any],
     ) -> None:
-        """Apply the single-query route's datasource and driver checks to keyed children.
+        """Apply the single-query route's datasource and driver checks to every child.
 
         Args:
-            request: The verified API-key request, so that key-specific policies apply.
-            definitions: The loaded child definitions, by alias.
+            request: The current request, so that key-specific policies apply.
+            definitions: The loaded definitions of the stored children, by alias.
+            queries: The configuration of all children; raw ones have no definition.
 
         Raises:
-            web.HTTPNotFound: When the datasource or the driver is denied.
+            web.HTTPNotFound: When a datasource or a driver is denied.
         """
-        if not definitions:
-            return
         datasources = {
             getattr(definition.runtime, "provider", None) or "db"
             for definition in definitions.values()
         }
-        for datasource in sorted(datasources):
-            await self._enforce_pbac(
-                request, ResourceType.DATASOURCE, datasource, "datasource:use"
-            )
-        # The single-query route names the driver from a provider attribute that
-        # no provider declares, so its resource is always "db".
-        await self._enforce_pbac(request, ResourceType.DRIVER, "db", "driver:use")
+        drivers: set[str] = set()
+        for cfg in queries.values():
+            if not isinstance(cfg, Mapping) or cfg.get("slug"):
+                continue
+            if cfg.get("datasource"):
+                datasources.add(cfg["datasource"])
+            elif cfg.get("driver"):
+                drivers.add(cfg["driver"])
+            else:
+                drivers.add("pg")
+        await self._enforce_sources(request, datasources, drivers)
 
     async def _authorize_pipeline(
         self, request: web.Request, queries: dict, files: dict, sources: list, options: dict
@@ -802,7 +799,7 @@ class QueryHandler(AbstractHandler):
             principal=principal,
             keyed_body_validator=_validate_keyed_body if keyed else None,
             authorize_children=(
-                functools.partial(self._authorize_children, request) if keyed else None
+                functools.partial(self._authorize_children, request)
             ),
             user_session=_user_session,
             identity_context=SourceIdentityContext.from_request(request, _user_session),
