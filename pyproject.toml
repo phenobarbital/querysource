@@ -341,3 +341,17 @@ override-dependencies = ["aiobotocore[boto3]>=2.25,<2.26", "aioboto3>=15", "pand
 
 [tool.parrot.sdd]
 sandbox = "required"
+
+# Compiled artifacts are gitignored, so `parrot sdd worktree ensure` copies them
+# from the main checkout into new worktrees (building them there if missing).
+[tool.parrot.worktree]
+enabled = true
+
+[[tool.parrot.worktree.native_group]]
+name = "cython"
+copy_globs = ["querysource/**/*.so"]
+pair_sources = ["querysource/**/*.pyx"]
+abi_scoped = true
+autobuild = true
+build = ["{python}", "setup.py", "build_ext", "--inplace"]
+manual_hint = "make build-inplace"
