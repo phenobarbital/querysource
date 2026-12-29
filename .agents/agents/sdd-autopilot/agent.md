@@ -11,7 +11,7 @@ model: inherit
 
 ## Overview
 
-A two-phase orchestration pipeline for Claude Code that takes a Jira ticket
+A two-phase orchestration pipeline for the Antigravity CLI (`agy`) that takes a Jira ticket
 from inception to reviewed PR with minimal human intervention.
 
 **Phase 1 — Planning (interactive):** `/sdd-fromjira` command
@@ -27,11 +27,11 @@ once the spec is approved.
 
 ### The Key Insight: Shell-Level AgentCrew
 
-Claude Code agents run as separate CLI processes. Orchestration happens at the
-shell level via `claude -p "prompt"` (non-interactive) and `claude --agent <name>`
+`agy` agents run as separate CLI processes. Orchestration happens at the
+shell level via `agy -p "prompt"` (non-interactive) and `agy --agent <name>`
 invocations. This mirrors the `AgentCrew.run_flow()` DAG pattern but with:
 
-- **Agents** = Claude Code agent definitions (`.claude/agents/*.md`)
+- **Agents** = `agy` agent definitions (`.agents/agents/<name>/agent.md`)
 - **Tasks** = CLI invocations with structured prompts
 - **Dependencies** = sequential execution with exit code checks
 - **Context passing** = files on disk (reports, diffs, task index)
@@ -107,14 +107,18 @@ can execute without asking questions.
 #### 1. Fetch Jira Context
 
 ```bash
-# Fetch ticket via Jira REST API (same pattern as /pr-review)
-curl -s -u "$JIRA_USERNAME:$JIRA_TOKEN" \
-  "$JIRA_SERVER_URL/rest/api/3/issue/$JIRA_KEY?expand=renderedFields" \
-  | jq '{
+# Fetch ticket via Jira REST API with the standard SDD credentials (as /sdd-fromjira):
+# JIRA_INSTANCE, JIRA_USERNAME and JIRA_API_TOKEN. Never print or log the token.
+# AC_FIELD: an acceptance-criteria custom field ID, only when the user supplied one. Without
+# it, acceptance_criteria is null and the criteria come from the description.
+JIRA_INSTANCE="${JIRA_INSTANCE%/}"
+curl -s -u "$JIRA_USERNAME:$JIRA_API_TOKEN" \
+  "$JIRA_INSTANCE/rest/api/3/issue/$JIRA_KEY?expand=renderedFields" \
+  | jq --arg ac "${AC_FIELD:-}" '{
     key: .key,
     summary: .fields.summary,
     description: .renderedFields.description,
-    acceptance_criteria: (.fields.customfield_10021 // .fields.customfield_10022 // .fields.customfield_10035),
+    acceptance_criteria: (if $ac == "" then null else .fields[$ac] end),
     type: .fields.issuetype.name,
     priority: .fields.priority.name,
     components: [.fields.components[].name],
@@ -163,7 +167,11 @@ enough detail that `sdd-worker` is pre-authorized to implement without asking:
 ##### a) Mandatory Pseudo-Code Sections
 
 Every section in "Architectural Design" must include pseudo-code with
-detailed comments, not just prose descriptions:
+detailed comments, not just prose descriptions.
+
+The example is a section of a sample feature's spec (an OAuth login for a toolkit). Its
+settings belong to that feature; the autopilot itself reads Jira only with `JIRA_INSTANCE`,
+`JIRA_USERNAME` and `JIRA_API_TOKEN` and needs no OAuth credentials:
 
 ```markdown
 ## 4. Architectural Design
@@ -203,9 +211,9 @@ async def handle_oauth_callback(request: web.Request) -> web.Response:
     # Exchange code for token
     token_response = await exchange_oauth_code(
         code=code,
-        redirect_uri=OAUTH_REDIRECT_URI,  # from env
-        client_id=JIRA_OAUTH_CLIENT_ID,
-        client_secret=JIRA_OAUTH_CLIENT_SECRET,
+        redirect_uri=settings.redirect_uri,  # the sample feature's own settings
+        client_id=settings.client_id,
+        client_secret=settings.client_secret,
     )
     
     # Store token
@@ -260,7 +268,7 @@ After spec approval, automatically runs task decomposition.
 
 ```bash
 git worktree add -b feat-<FEAT-ID>-<slug> \
-  .claude/worktrees/feat-<FEAT-ID>-<slug> HEAD
+  .parrot/worktrees/feat-<FEAT-ID>-<slug> HEAD
 ```
 
 #### 7. Output & Handoff
@@ -271,17 +279,17 @@ git worktree add -b feat-<FEAT-ID>-<slug> \
    Jira: PROJ-123 — "Add OAuth 2.0 support for JiraToolkit"
    Spec: sdd/specs/jira-oauth.spec.md (committed to dev)
    Tasks: 4 tasks generated (committed to dev)
-   Worktree: .claude/worktrees/feat-071-jira-oauth
+   Worktree: .parrot/worktrees/feat-071-jira-oauth
 
    AC Coverage: 3/3 criteria mapped to tasks
 
    To execute autonomously:
-     cd .claude/worktrees/feat-071-jira-oauth
-     claude --agent sdd-autopilot --verbose
+     cd "$WORKTREES_DIR/feat-071-jira-oauth"
+     agy --agent sdd-autopilot --dangerously-skip-permissions -p "run FEAT-071"
 
    Or manually:
-     cd .claude/worktrees/feat-071-jira-oauth
-     claude --agent sdd-worker --setting-sources project,local --verbose
+     cd "$WORKTREES_DIR/feat-071-jira-oauth"
+     parrot sdd launch worker <FEAT-ID> --host google
 ```
 
 ---
@@ -292,25 +300,36 @@ git worktree add -b feat-<FEAT-ID>-<slug> \
 
 Autonomous orchestrator that chains: worker → reviewer → QA → done → pr-review.
 Runs inside the feature worktree. Each sub-agent is invoked as a separate
-Claude Code process via `claude -p` or `claude --agent`.
+`agy` process via `agy -p` or `agy --agent`.
+
+Approval: every unattended stage passes `--dangerously-skip-permissions`; leave
+`--mode` unset (its `auto` value is account-gated). Only `parrot sdd launch worker <FEAT-ID>
+--host google` sets the unattended guard (`PARROT_SDD_AGY_UNATTENDED=1`, Bubblewrap,
+the hook's `deny` as the per-call guard), so the autopilot prefers it wherever it
+launches the worker. A raw `agy --agent sdd-worker --dangerously-skip-permissions`
+call (needed for the review/QA fix prompts below) runs WITHOUT that guard: under
+`--dangerously-skip-permissions` only a hook `deny` stops a call.
 
 ### Agent Definition
 
-File: `.claude/agents/sdd-autopilot.md`
+File: `.agents/agents/sdd-autopilot/agent.md`
 
 ```markdown
 ---
 name: sdd-autopilot
-description: |
+description: >-
   End-to-end autonomous feature pipeline. Orchestrates sdd-worker,
   code-reviewer, qa-runner, sdd-done, and pr-review sequentially
   with quality gates between each stage.
-model: sonnet
-color: green
-permissionMode: bypassPermissions
-tools: Read, Write, Edit, Bash, Glob, Grep
+subagent: true
+mainAgent: false
+model: inherit
 ---
 ```
+
+`agy` agent frontmatter carries no `tools`, `permissionMode` or `color` keys:
+approval comes from `--dangerously-skip-permissions` on the command line plus
+the SDD permission hook.
 
 ### Orchestration Engine
 
@@ -331,14 +350,13 @@ REVIEW_ITERATION=0
 # ──────────────────────────────────────────────
 # Stage 1: IMPLEMENT (sdd-worker)
 # ──────────────────────────────────────────────
-claude --agent sdd-worker --setting-sources project,local \
-  --model sonnet \
-  --verbose \
-  --output-format json \
-  -p "Implement all tasks for $FEAT_ID" \
+# The supported unattended worker launch: it runs
+# `agy --agent sdd-worker --dangerously-skip-permissions -p "run $FEAT_ID"`
+# with PARROT_SDD_AGY_UNATTENDED=1 inside Bubblewrap, and fails closed without it.
+parrot sdd launch worker "$FEAT_ID" --host google \
   2>&1 | tee .autopilot/worker-output.log
 
-WORKER_EXIT=$?
+WORKER_EXIT=${PIPESTATUS[0]}
 if [[ $WORKER_EXIT -ne 0 ]]; then
     echo "❌ sdd-worker failed. Check .autopilot/worker-output.log"
     exit 1
@@ -348,8 +366,8 @@ fi
 # Stage 2: CODE REVIEW (code-reviewer)
 # ──────────────────────────────────────────────
 while [[ $REVIEW_ITERATION -lt $MAX_REVIEW_ITERATIONS ]]; do
-    claude --agent code-reviewer \
-      --model sonnet \
+    agy --agent code-reviewer \
+      --dangerously-skip-permissions \
       -p "Review all code in this worktree for $FEAT_ID. \
           Check: correctness, security, performance, tests. \
           Output a structured report to .autopilot/review-report.md \
@@ -366,8 +384,9 @@ while [[ $REVIEW_ITERATION -lt $MAX_REVIEW_ITERATIONS ]]; do
     echo "⚠️ Code review: NEEDS_CHANGES (iteration $((REVIEW_ITERATION + 1)))"
     
     # Feed review findings back to worker for fixes
-    claude --agent sdd-worker --setting-sources project,local \
-      --model sonnet \
+    # Raw call: `parrot sdd launch worker` takes no custom prompt, so this run lacks the unattended guard.
+    agy --agent sdd-worker \
+      --dangerously-skip-permissions \
       -p "Fix the issues found in .autopilot/review-report.md for $FEAT_ID. \
           Only fix the issues listed — no scope creep." \
       2>&1 | tee .autopilot/fix-output-$REVIEW_ITERATION.log
@@ -384,12 +403,14 @@ fi
 # ──────────────────────────────────────────────
 # Stage 3: QA / TESTING (qa-runner)
 # ──────────────────────────────────────────────
-claude --agent qa-runner \
-  --model sonnet \
+agy --agent qa-runner \
+  --dangerously-skip-permissions \
   -p "Run test suite for $FEAT_ID. Execute: \
       1. Unit tests for all new/modified files \
       2. Integration tests if test fixtures exist \
-      3. Linting (ruff check + mypy) \
+      3. Lint with only the tools this repository configures (ruff, mypy): report an \
+         unconfigured tool as skipped (not configured); a configured one that fails or \
+         cannot run makes the verdict FAIL \
       Output report to .autopilot/qa-report.md \
       with verdict: PASS | FAIL" \
   2>&1 | tee .autopilot/qa-output.log
@@ -400,15 +421,16 @@ if [[ "$QA_VERDICT" != "PASS" ]]; then
     echo "❌ QA failed. See .autopilot/qa-report.md"
     echo "   Attempting auto-fix..."
     
-    claude --agent sdd-worker --setting-sources project,local \
-      --model sonnet \
+    # Raw call: `parrot sdd launch worker` takes no custom prompt, so this run lacks the unattended guard.
+    agy --agent sdd-worker \
+      --dangerously-skip-permissions \
       -p "Fix failing tests described in .autopilot/qa-report.md for $FEAT_ID." \
       2>&1 | tee .autopilot/qa-fix-output.log
     
     # Re-run QA once
-    claude --agent qa-runner \
-      --model sonnet \
-      -p "Re-run test suite for $FEAT_ID after fixes." \
+    agy --agent qa-runner \
+      --dangerously-skip-permissions \
+      -p "Re-run test suite for $FEAT_ID after fixes. Lint only the configured tools; report the others as skipped (not configured)." \
       2>&1 | tee .autopilot/qa-rerun-output.log
 
     QA_VERDICT=$(grep -oP '(?<=verdict:\s)(PASS|FAIL)' .autopilot/qa-report.md)
@@ -424,11 +446,14 @@ fi
 # Push feature branch
 git push origin HEAD
 
+# This feature's spec only: `sdd/specs/` holds every feature's spec.
+SPEC_FILE=$(jq -r --arg id "$FEAT_ID" 'select(.feature_id? == $id) | .spec' sdd/tasks/index/*.json | head -1)
+
 # Create PR against the flow's base_branch
 PR_URL=$(gh pr create \
   --base "$BASE_BRANCH" \
   --head "$(git branch --show-current)" \
-  --title "feat($FEAT_ID): $(cat sdd/specs/*.spec.md | head -1 | sed 's/# //')" \
+  --title "feat($FEAT_ID): $(grep -m1 '^# ' "${SPEC_FILE:-/dev/null}" | sed 's/^# //')" \
   --body-file .autopilot/review-report.md \
   2>&1)
 
@@ -438,12 +463,23 @@ echo "PR created: $PR_URL"
 # Stage 5: PR REVIEW against Jira AC (pr-review)
 # ──────────────────────────────────────────────
 # Extract Jira key from spec metadata
-JIRA_KEY=$(grep -oP '(?<=jira:\s)\S+' sdd/specs/*.spec.md || echo "")
+JIRA_KEY=$(grep -ohP '(?<=jira:\s)\S+' "${SPEC_FILE:-/dev/null}" | head -1)
 
-if [[ -n "$JIRA_KEY" ]]; then
-    claude -p "/pr-review $PR_URL $JIRA_KEY --auto-draft" \
+# /pr-review is optional: `parrot sdd install` does not ship it, so the stage runs only where the repository has it.
+if [[ -z "$JIRA_KEY" ]]; then
+    PR_REVIEW="⏭ skipped (no Jira key)"
+elif [[ ! -f .agent/workflows/pr-review.md ]]; then
+    PR_REVIEW="⏭ skipped (/pr-review not installed)"
+else
+    agy --dangerously-skip-permissions -p "/pr-review $PR_URL $JIRA_KEY --auto-draft" \
       2>&1 | tee .autopilot/pr-review-output.log
+    if [[ ${PIPESTATUS[0]} -eq 0 ]]; then  # `$?` would be tee's status
+        PR_REVIEW="✅"
+    else
+        PR_REVIEW="❌ failed (see .autopilot/pr-review-output.log)"
+    fi
 fi
+echo "Jira AC review: $PR_REVIEW"
 
 # ──────────────────────────────────────────────
 # Stage 6: NOTIFY
@@ -456,7 +492,7 @@ echo "
 ║  Review:      ✅ Approved (iter: $REVIEW_ITERATION)║
 ║  QA:          ✅ $QA_VERDICT                       ║
 ║  PR:          $PR_URL                             ║
-║  Jira review: $([ -n "$JIRA_KEY" ] && echo "✅" || echo "⏭ skipped") ║
+║  Jira review: $PR_REVIEW ║
 ╚══════════════════════════════════════════════════╝
 
 Next: Review and merge the PR.
@@ -465,7 +501,10 @@ Next: Review and merge the PR.
 
 ### Gate System
 
-Each stage produces a checkpoint file in `.autopilot/`:
+Each stage produces a checkpoint file in `.autopilot/`. It is local run output, never
+committed: ai-parrot's `.gitignore` carries `/.autopilot/`, and any other repository should add
+the same line (or put it in `.git/info/exclude`) before the first run. The review report reaches
+the PR through `--body-file`, so nothing in the directory needs to be committed:
 
 ```
 .autopilot/
@@ -549,17 +588,17 @@ Produces a structured report.
 
 ### Agent Definition
 
-File: `.claude/agents/qa-runner.md`
+File: `.agents/agents/qa-runner/agent.md`
 
 ```markdown
 ---
 name: qa-runner
-description: |
+description: >-
   QA agent that validates a feature implementation by running tests,
   linting, and type checking. Produces a structured qa-report.md.
-model: sonnet
-color: yellow
-tools: Read, Bash, Glob, Grep
+subagent: true
+mainAgent: false
+model: inherit
 ---
 
 # QA Runner
@@ -573,8 +612,12 @@ You validate feature implementations. You do NOT fix code — you report issues.
 3. Run the test suite:
    a. `pytest` for the specific test files related to the feature
    b. `pytest --tb=short` for a quick full-suite sanity check
-   c. `ruff check` on modified files
-   d. `mypy --strict` on modified files (if mypy config exists)
+   c. `ruff check` on modified files, only when ruff is configured (`ruff.toml`, `.ruff.toml`
+      or `[tool.ruff]` in `pyproject.toml`)
+   d. `mypy --strict` on modified files, only when mypy is configured (`mypy.ini`, `.mypy.ini`,
+      `[mypy]` in `setup.cfg` or `[tool.mypy]` in `pyproject.toml`)
+   An unconfigured tool is reported as "⏭ skipped (not configured)" and does not fail QA; a
+   configured one that reports errors or cannot run makes the verdict FAIL.
 4. Verify acceptance criteria can be tested:
    - Each AC should have at least one test
    - Flag AC without test coverage
@@ -591,8 +634,8 @@ Write `.autopilot/qa-report.md`:
 ## Test Results
 - Unit tests: 15/15 passed
 - Integration tests: 3/3 passed
-- Linting: 0 errors, 2 warnings
-- Type checking: 0 errors
+- Linting: 0 errors, 2 warnings   (or "⏭ skipped (not configured)")
+- Type checking: 0 errors   (or "⏭ skipped (not configured)")
 
 ## Coverage
 - New code coverage: 87%
@@ -614,7 +657,7 @@ Write `.autopilot/qa-report.md`:
 
 ### The Problem
 
-`sdd-worker` runs with `permissionMode: bypassPermissions` but still needs
+`sdd-worker` runs with `--dangerously-skip-permissions` but still needs
 to understand WHAT to build. If tasks are vague ("implement OAuth support"),
 the worker either asks questions (blocking automation) or guesses (producing
 wrong code).
@@ -708,8 +751,8 @@ async def test_oauth_callback_invalid_state():
 /sdd-fromjira PROJ-123
 
 # Then walk away
-cd .claude/worktrees/feat-071-jira-oauth
-claude --agent sdd-autopilot --verbose
+cd "$WORKTREES_DIR/feat-071-jira-oauth"
+agy --agent sdd-autopilot --dangerously-skip-permissions -p "run FEAT-071"
 # ... coffee ...
 # Come back to a ready-to-review PR
 ```
@@ -721,21 +764,21 @@ claude --agent sdd-autopilot --verbose
 /sdd-fromjira PROJ-123
 
 # Run worker + reviewer only
-cd .claude/worktrees/feat-071-jira-oauth
-claude --agent sdd-worker --setting-sources project,local --verbose
-claude --agent code-reviewer -p "Review feat-071"
+cd "$WORKTREES_DIR/feat-071-jira-oauth"
+parrot sdd launch worker <FEAT-ID> --host google
+agy --agent code-reviewer --dangerously-skip-permissions -p "Review feat-071"
 
 # Human reviews code, then:
 /sdd-done FEAT-071
-/pr-review <PR_URL> PROJ-123
+/pr-review <PR_URL> PROJ-123   # optional: only where the repository provides /pr-review
 ```
 
 ### Background Execution (tmux)
 
 ```bash
-cd .claude/worktrees/feat-071-jira-oauth
+cd "$WORKTREES_DIR/feat-071-jira-oauth"
 tmux new -s feat-071 \
-  "claude --agent sdd-autopilot --verbose 2>&1 | tee .autopilot/full.log"
+  "agy --agent sdd-autopilot --dangerously-skip-permissions -p 'run FEAT-071' 2>&1 | tee .autopilot/full.log"
 # Ctrl+B, D to detach
 # tmux attach -t feat-071 to check progress
 ```
@@ -776,8 +819,8 @@ On completion (success or failure), the autopilot can notify via:
 
 ```bash
 # Option 1: Jira comment
-curl -s -u "$JIRA_USERNAME:$JIRA_TOKEN" \
-  -X POST "$JIRA_SERVER_URL/rest/api/3/issue/$JIRA_KEY/comment" \
+curl -s -u "$JIRA_USERNAME:$JIRA_API_TOKEN" \
+  -X POST "${JIRA_INSTANCE%/}/rest/api/3/issue/$JIRA_KEY/comment" \
   -H "Content-Type: application/json" \
   -d "{\"body\": {\"type\": \"doc\", \"version\": 1, \"content\": [...]}}"
 
@@ -794,19 +837,20 @@ curl -s -X POST "$SLACK_WEBHOOK_URL" \
 
 | File | Type | Purpose | Status |
 |------|------|---------|--------|
-| `.claude/commands/sdd-fromjira.md` | Command | Interactive Jira-seeded planner | exists |
-| `.claude/agents/sdd-autopilot.md` | Agent | Autonomous orchestrator (this doc) | exists |
-| `.claude/agents/qa-runner.md` | Agent | Test execution & reporting | exists |
-| `.claude/commands/pr-review.md` | Command | PR vs Jira AC review | see `pr-review` skill |
+| `.agents/skills/sdd-fromjira/SKILL.md` | Skill | Interactive Jira-seeded planner | exists |
+| `.agents/agents/sdd-autopilot/agent.md` | Agent | Autonomous orchestrator (this doc) | exists |
+| `.agents/agents/code-reviewer/agent.md` | Agent | Code review with structured verdict | exists |
+| `.agents/agents/qa-runner/agent.md` | Agent | Test execution & reporting | exists |
+| `/pr-review` | Prompt | PR vs Jira AC review | optional — not shipped by `parrot sdd install` |
 
 ---
 
 ## Comparison with ai-parrot AgentCrew
 
-| Aspect | AgentCrew (ai-parrot) | sdd-autopilot (Claude Code) |
+| Aspect | AgentCrew (ai-parrot) | sdd-autopilot (`agy`) |
 |--------|----------------------|----------------------------|
-| Runtime | Python asyncio | Bash + Claude CLI processes |
-| Agent type | `BasicAgent` / `AbstractBot` | `.claude/agents/*.md` files |
+| Runtime | Python asyncio | Bash + `agy` CLI processes |
+| Agent type | `BasicAgent` / `AbstractBot` | `.agents/agents/*/agent.md` files |
 | Context passing | In-memory `AgentContext` | Files on disk (`.autopilot/`) |
 | Dependency graph | `task_flow()` + DAG resolver | Sequential with gates |
 | Error handling | `on_error` transitions | Exit codes + retry loops |

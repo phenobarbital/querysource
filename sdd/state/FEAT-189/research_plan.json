@@ -1,0 +1,130 @@
+{
+  "schema_version": "1.0",
+  "feat_id": "FEAT-189",
+  "note": "Queries executed directly and interactively; this file records them after the fact. The plan gate was merged into the synthesis review.",
+  "queries": [
+    {
+      "id": "Q001",
+      "type": "read",
+      "intent": "Where are API keys stopped for a stored MultiQuery?",
+      "priority": 1,
+      "targets": [
+        "querysource/handlers/tenant.py"
+      ]
+    },
+    {
+      "id": "Q002",
+      "type": "read",
+      "intent": "Does the HTTP preflight check the children of a stored MultiQuery?",
+      "priority": 1,
+      "targets": [
+        "querysource/handlers/multi.py"
+      ]
+    },
+    {
+      "id": "Q003",
+      "type": "read",
+      "intent": "Does caller identity reach MultiQS and its children?",
+      "priority": 1,
+      "targets": [
+        "querysource/handlers/multi.py",
+        "querysource/queries/multi/__init__.py",
+        "querysource/queries/obj.py"
+      ]
+    },
+    {
+      "id": "Q004",
+      "type": "read",
+      "intent": "What does the library preflight cover?",
+      "priority": 1,
+      "targets": [
+        "querysource/queries/multi/__init__.py"
+      ]
+    },
+    {
+      "id": "Q005",
+      "type": "read",
+      "intent": "What can a stored pipeline do beyond reading?",
+      "priority": 1,
+      "targets": [
+        "querysource/queries/multi/__init__.py",
+        "querysource/queries/multi/destinations/table.py",
+        "querysource/queries/multi/destinations/dwh.py",
+        "querysource/queries/multi/destinations/s3.py",
+        "querysource/queries/multi/destinations/sharepoint.py",
+        "querysource/queries/multi/sources/__init__.py"
+      ]
+    },
+    {
+      "id": "Q006",
+      "type": "read",
+      "intent": "Which stored child settings can the request body influence?",
+      "priority": 1,
+      "targets": [
+        "querysource/queries/multi/__init__.py",
+        "querysource/queries/multi/sources/executors.py"
+      ]
+    },
+    {
+      "id": "Q007",
+      "type": "read",
+      "intent": "What would a leaked key be able to reach with the shipped policies?",
+      "priority": 1,
+      "targets": [
+        "policies/baseline.yaml",
+        "policies/defaults.yaml"
+      ]
+    },
+    {
+      "id": "Q008",
+      "type": "read",
+      "intent": "Can ABAC target one API key?",
+      "priority": 1,
+      "targets": [
+        ".venv/lib/python3.11/site-packages/navigator_auth/abac/policies/resources.py",
+        ".venv/lib/python3.11/site-packages/navigator_auth/abac/context.py",
+        ".venv/lib/python3.11/site-packages/navigator_auth/backends/api.py"
+      ]
+    },
+    {
+      "id": "Q009",
+      "type": "read",
+      "intent": "Can QSPrincipal alone carry a keyed request?",
+      "priority": 1,
+      "targets": [
+        "querysource/auth/enforcement.py",
+        "querysource/interfaces/queries.py"
+      ]
+    },
+    {
+      "id": "Q010",
+      "type": "read",
+      "intent": "Do API keys carry scopes?",
+      "priority": 1,
+      "targets": [
+        "../navigator-auth/sdd/specs/entra-resource-bearer-apikey-rotation.spec.md",
+        ".venv/lib/python3.11/site-packages/navigator_auth/abac/guardian.py"
+      ]
+    },
+    {
+      "id": "Q011",
+      "type": "read",
+      "intent": "Which tests and documents fix today behaviour?",
+      "priority": 1,
+      "targets": [
+        "tests/auth/test_service_apikey.py",
+        "policies/HARDENING.md",
+        "querysource/queries/query_log.py"
+      ]
+    },
+    {
+      "id": "Q012",
+      "type": "git_log",
+      "intent": "What changed recently on these paths?",
+      "priority": 1,
+      "targets": [
+        "querysource/handlers/tenant.py"
+      ]
+    }
+  ]
+}

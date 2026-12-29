@@ -8,10 +8,11 @@ description: Verify a completed SDD feature worktree, check for merge blockers, 
 **Run it on the host, never from inside a sandboxed `sdd-worker` session** — pushing needs
 `github.com`, which that sandbox deliberately cannot reach.
 
-## Full procedure and Codex adaptations
+## Full procedure and host adaptations
 
 Before executing, read the [full sdd-done procedure](../../../.claude/commands/sdd-done.md)
-and the [Codex adaptation contract](../../../docs/sdd/CODEX.md#codex-adaptation-contract).
+and your host's adaptation contract: the [Codex adaptation contract](../../../docs/sdd/CODEX.md#codex-adaptation-contract)
+on Codex, or the [Antigravity adaptation contract](../../../docs/sdd/AGY.md#antigravity-adaptation-contract) on Google Antigravity (`agy`).
 Follow the full procedure for details omitted from this summary. The adaptation
 contract and the Codex-specific instructions below override Claude runtime syntax
 and legacy shell examples; retain all workflow gates and evidence requirements.
@@ -37,10 +38,11 @@ when safe.
 - Always show a verification report before writing closeout state.
 - Never push directly to the `hotfix_base` and never merge into it (`--merge` with that base is refused before any push).
 - `$sdd-done` opens the PR itself in every flow against `base_branch`, the `hotfix_base` included; on `gh` failure keep the worktree/branch, print the manual command and exit non-zero.
-- A brief (`sdd/briefs/<slug>.index.json`, no FEAT id) uses its own lane: resolve by scanning worktrees, verify the per-brief index + Validation Commands, close in place, never check out a branch in the shared checkout; close its `ledger_issue` only after a confirmed merge.
+- A brief (`sdd/briefs/<slug>.index.json`, no FEAT id) uses its own lane: resolve by scanning worktrees, verify the per-brief index + Validation Commands, close in place, never check out a branch in the shared checkout; close its `ledger_issue` only after a confirmed merge. For a fix-group brief (FEAT-965) evaluate `parrot sdd closeout resolve-issues --dry-run` over the per-brief index before pushing, unclaim the ids that fail a key, and close each passing id of `ledger_issues` after the confirmed merge with the brief's `claim_actor` (fallback `agent:sdd-brief`). When `sdd/config.json` has a `jira` block, follow each of those closes with `wikitoolkit ledger jira push --close-only --issue <id>` (print it next to the close command on a PR-only finish); a Jira failure never fails the finish.
+- During brief validation, apply the host reconciliation and environment-error rules in the test report step before verifying a required check. When `test_command` is set, run it once from the worktree root too; an outstanding or failed required check stops the brief.
 - Use `--sync-down` only after the hotfix PR has merged to the `hotfix_base`.
 - Use `--sync-dev` only as a deprecated alias for `--sync-down`.
-- Merge gate checks apply only to `--merge` flag, not PR flow.
+- Merge gate checks apply only to `--merge` flag, not PR flow. An outstanding or failed required check is a merge blocker: `--merge` is refused.
 - Ledger snapshots use throwaway worktrees and never modify active worktrees.
 - Hotfixes skip ledger snapshots.
 - Bounded retry for rejected pushes (max 3 attempts).
@@ -71,7 +73,7 @@ do not run task closure again on base_branch and do not clean worktrees with unk
    - read `feature`, `feature_id`, `spec`, `type`, and `base_branch`
 2. Verify branch and location:
    - resolve `MAIN_ROOT` from the absolute `git-common-dir` parent and
-     `WORKTREES_DIR` as `<MAIN_ROOT>/.claude/worktrees`
+     `WORKTREES_DIR` as the output of `parrot sdd worktree root --root <MAIN_ROOT>`
    - compare absolute `git-dir` and `git-common-dir` to detect `IN_WORKTREE`
    - in the main checkout, current branch must equal `base_branch`
    - in a linked worktree, verify it is the selected feature's worktree;
@@ -87,18 +89,16 @@ do not run task closure again on base_branch and do not clean worktrees with unk
      worktree
    - do not rerun the whole test suite here; tests should have run during task
      execution
-4.5. Full lint pass, once per feature, only when the repository configures ruff (`ruff.toml`,
-   `.ruff.toml` or `[tool.ruff]` in `pyproject.toml`); otherwise skip it and report "lint: ruff not configured":
-   - resolve changed Python files with `git diff --name-only --diff-filter=ACMR
-     origin/<base_branch>...HEAD -- '*.py'` from the feature worktree
-   - `--dry-run`: run only `ruff check` and report; never fix or commit
-   - otherwise run Ruff fixes and the configured Black formatter on those
-     files, inspect the diff, commit only those paths, then run full `ruff check`
-   - keep fixes behavior-neutral; when behavior changes, run the feature-tier
-     selector from `parrot.sdd.scripts.select_tests` with this feature's task files
-     (or, when `test_command` in `sdd/config.json` is set, that command from the repo root) before committing; refresh checkpoint/review evidence after any change
-   - report unfixable findings under Lint residual; residual `E9`, `F63`, `F7`
-     or `F82` errors block normal closeout and enter the issues/confirmation path
+4.5. Full lint pass, once per feature, through the shared diff-scoped command (never direct `ruff --fix`/`black`,
+   never your own staging or commit of formatter output). Use the feature index's own `base_branch`:
+   - normal: `parrot sdd lint apply --worktree <wt> --base origin/<base_branch>`
+   - `--dry-run`: `parrot sdd lint check --worktree <wt> --base origin/<base_branch>` (writes nothing)
+   - read `skipped`, `errors`, `residual` and `tool_error` on every exit, including exit 1; exit 2, or a
+     failure-class skip (`scope_unavailable`, `invalid_config`, `dirty_worktree`, `stale_snapshot`,
+     `tool_unavailable`, `tool_failed`, `interrupted_pass`, `deadline_exceeded`), is not a performed pass
+   - findings on lines the feature did not change are residual debt, not deliberate cleanup
+   - residual `E9`, `F63`, `F7` or `F82` errors block normal closeout and enter the issues/confirmation path;
+     refresh checkpoint/review evidence after any commit the command made
 4.6. Verify E2E evidence (FEAT-581/FEAT-703), before any stamp/push/
    merge-blocker/PR/merge/cleanup step below — the gate is code, not prose:
    - run `parrot sdd tests e2e-closeout --spec <spec-path>
@@ -152,8 +152,8 @@ do not run task closure again on base_branch and do not clean worktrees with unk
      (`--event on_failure`, `abort_reason` set, `|| true`). `--force` does not bypass this
    - the pre_pr hook decision is the exit code; never re-derive it here
 5. Classify:
-   - `VERIFIED`: commit found and files exist
-   - `PARTIAL`: commit found but files are missing
+   - `VERIFIED`: commit found, files exist and no required check is outstanding or failed
+   - `PARTIAL`: commit found but files are missing, or a required check is outstanding or failed
    - `NO EVIDENCE`: neither commits nor files support completion
 6. Present verification report:
    - worktree
@@ -162,7 +162,8 @@ do not run task closure again on base_branch and do not clean worktrees with unk
    - task count by status
    - task-by-task evidence
    - E2E policy/status/gate_satisfied recorded in step 4.6
-   - Test report (FEAT-695): the FEAT-699 report below never blocks; a configured `test_command` does. When `test_command` in `sdd/config.json` is set (non-blank), skip `select_tests` and `test_report` and run that command once from the repository root instead: record the command, its exit code and the tail of its output, and treat a non-zero exit as a merge blocker. When it is null, the FEAT-699 steps below run unchanged. If the run executed zero tests (no `pytest` invocation, or 0 collected), report "⚠️ not run — no tests selected", never ✅ — even when `test_report render` prints its ✅ gate line. Otherwise run
+   - Run the host checks against the feature worktree, including its import paths. Read sandbox-deferred IDs and prerequisites from the Completion Notes (the `host_deferred` row `finalize` renders, or the hand-written note). Verify commands and selectors against project-owned test configuration before running them. Reconcile the normal host run with the deferred list using per-test results: a skip, deselection, cached worker result or zero collection does not establish host execution. Run the outstanding IDs or bounded suite on the host. Run every deferred ID explicitly unless per-test output (`-rA` or a junit report) shows it ran and passed. Record each command, affected tests, exit status when run and outcome. Report a confirmed missing prerequisite as an environment error with a rerun command. An assertion or unexplained import/collection error remains a failure, including when another test lacked configuration. A required check that never ran stays pending and blocks verification. Preserve the nonzero configured-command merge blocker and omit credential values from evidence.
+   - Test report (FEAT-695): the FEAT-699 report below never blocks; a configured `test_command` does. When `test_command` in `sdd/config.json` is set (non-blank), skip `select_tests` and `test_report` and run that command once from the feature worktree root instead: record the command, its exit code and the tail of its output, and treat a non-zero exit as a merge blocker. When it is null, the FEAT-699 steps below run unchanged. If the run executed zero tests (no `pytest` invocation, or 0 collected), report "⚠️ not run — no tests selected", never ✅ — even when `test_report render` prints its ✅ gate line. Otherwise run
      `parrot sdd tests report decide-rerun --index sdd/tasks/index/<feature-slug>.json`;
      when it says `rerun`, run in the background
      `timeout -k 10 1800 parrot sdd tests select --tier feature --base origin/<base_branch> --worktree <wt> --index <idx> $(printf -- '--task-file %s ' <every task file of the index>) --feature FEAT-<ID> --report-task _rerun --no-ledger --timeout 300 --run`;
@@ -170,6 +171,7 @@ do not run task closure again on base_branch and do not clean worktrees with unk
      (always writes the file and exits 0; an unusable index renders a visible `## Tests — no data`
      section rather than failing — issue:326c8c0da36c) (a path under the report root). Report `Tests: <passed>/<tests> (<failed> failed) - re-run: done`. The feature tier always re-runs fresh at the final HEAD, driven by the index's `test_contract`; the table has New red / Baseline red / Unknown columns and a `cached` line, and the PR is blocked only by new reds or unknowns; baseline reds are reported, not blocking; rows are labeled `<runner>:<distribution>` with `n/a` for cache/baseline for non-pytest runners
    - lint residuals and any missing review evidence
+   **Outstanding or failed required checks.** A task closed `partial` for a deferred check stays so until the host run of that check passes; then stamp it `verified`. While one is outstanding or failed, stop before closing anything. `--force` overrides the stop but stamps those tasks `forced`, never `verified`, lists the checks in the PR body and is refused together with `--merge`.
 7. Respect flags:
    - `--dry-run`: stop after the report
    - `--force`: allow forced closeout with partial/no evidence noted
@@ -191,6 +193,12 @@ do not run task closure again on base_branch and do not clean worktrees with unk
    - run `parrot sdd task heal <feature-slug>` inside the worktree
      (PR flow and `--merge` alike)
    - stage only the index and this feature's task files, verify cached names
+   - close out experience inside the feature worktree: run
+     `parrot sdd experience sync` (advisory; warn and continue on failure),
+     then `parrot sdd experience export`, which returns one newly-created
+     `sdd/experience/lessons/<digest>.jsonl` path; stage only that returned
+     path with `git -C "$WORKTREE_PATH" add -- <path>`;
+     never stage the whole lessons directory
    - commit `sdd: close tasks for FEAT-NNN - <feature-slug>`
 8.1. Close resolved ledger issues (feature flows only, after step 8, before step 11's snapshot):
    - the `$sdd-fix` SDD lane hands issue closure to this step; without it fixed
@@ -210,6 +218,7 @@ do not run task closure again on base_branch and do not clean worktrees with unk
    - First run `wikitoolkit ledger outbox status --repo-root <worktree> --json`; on exit 4 report the
      `contaminated_paths` and point to `wiki/sdd-tooling/sdd/ledger-outbox.md` § Legacy feature diff — do not restore or
      drop them and do not block the code PR
+   - Never use `git remote set-url --push` or `git config remote.origin.pushurl` to get past the guard: from a worktree they write the shared `.git/config` and block every checkout (issue:d0c89274743b). If `push-protection disable` refuses, stop and report its message to the operator.
    - Then `parrot sdd worktree push-protection disable <worktree>` (FEAT-813: removes the `no_push` guard a
      sandboxed worker left; idempotent) — on failure warn and continue
    - `git -C <worktree> push origin <branch>`
@@ -286,7 +295,7 @@ E2E: <policy> - <status> (gate_satisfied: <bool>)
 Hooks: pre_pr <n pass / m fail>, post_pr <n pass / m fail, or skipped (--dry-run)>
 Hook evidence: <absolute artifact paths from evidence_md, or none>
 Tests: <passed>/<tests> (<failed> failed) - re-run: done
-Worktree removed: .claude/worktrees/<name>
+Worktree removed: .parrot/worktrees/<name>
 ```
 
 ## References

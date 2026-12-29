@@ -11,7 +11,7 @@ Replaces `/sdd-spec --type hotfix`.
 ## Usage
 
 ```
-/sdd-brief <source> [--base-branch <branch>] [--no-interview] [--split] [--research full|light]
+/sdd-brief <source> [--base-branch <branch>] [--no-interview] [--split] [--research full|light] [--inline]
 ```
 
 ## Guardrails
@@ -33,7 +33,7 @@ Parse `<source>` and the optional flags from the usage line. Accept for
 `--base-branch` only a long-lived branch configured in `sdd/config.json`
 (`hotfix_base`, `base_branch`, and `staging_branch` when it is set; `main`
 and `dev` by default), and only `full` or `light` for `--research`. If questions cannot be asked, behave as though
-`--no-interview` was supplied.
+`--no-interview` was supplied. `--inline` keeps the pre-FEAT-965 hand-off: step 12 launches nothing.
 
 ### 2. Detect and Fetch the Source
 
@@ -45,7 +45,7 @@ draft. Use the following source-specific fetch operation:
 | Code-scanning alert | `cs:<n>` or a GitHub `/security/code-scanning/<n>` URL | `gh api repos/{owner}/{repo}/code-scanning/alerts/<n>` |
 | GitHub issue | issue URL or `owner/repo#<n>` | `gh issue view <n> --repo <owner>/<repo> --json number,title,body,labels,state,url` |
 | GitHub pull request | PR URL or `owner/repo!<n>` | `gh pr view <n> --repo <owner>/<repo> --json number,title,body,files,state,url` |
-| Jira | Jira key | Fetch with `jiratoolkit` |
+| Jira | Jira key | Fetch with the `jira_get_issue` MCP tool when available, else the Jira REST call of `/sdd-fromjira` (`JIRA_INSTANCE`, `JIRA_USERNAME`, `JIRA_API_TOKEN`) |
 | Ledger | `issue:<hex>` or a bare hex id | `wikitoolkit ledger show <id>` and `wikitoolkit ledger plan-fix --json` |
 | Text | any other non-file input | Record the supplied text verbatim |
 | File | an existing local file path | Read the file and record its path and contents |
@@ -145,7 +145,11 @@ upstream; do not add one until step 11.
 
 Inside `<wt>`, render `sdd/briefs/<slug>.brief.md` from
 `sdd/templates/brief.md`, including `ledger_issue` in its frontmatter for a
-ledger source. Materialize one task file for every fix chunk from
+ledger source. For a ledger source also write `ledger_issues: [<id>]` and `claim_actor: agent:sdd-brief` (the actor of the
+step 4 claim). Write every ledger id in its full `issue:<12 hex>` form, as `wikitoolkit ledger show` prints it, even
+when the source was given as a bare hex id: `/sdd-done` finds the issues to close by that form. Pass the issue's severity and kind to the index writer —
+`parrot sdd brief write-index <brief.md> --tasks <tasks.json> --worktree-root <wt> --max-severity <severity> --kind <kind>` —
+so it records the worker's review profile; omit both flags for any other source. Materialize one task file for every fix chunk from
 `sdd/templates/task.md` at:
 
 ```text
@@ -162,25 +166,65 @@ parrot sdd task graph <wt>/sdd/briefs/<slug>.index.json
 
 ### 11. Commit and Push from the Worktree
 
-Stage only the generated brief, task files, and per-brief index in `<wt>`,
+Stage only the generated brief, task files, per-brief index and the returned Jira intent path (if any) in `<wt>`,
 then commit and set the branch's upstream to itself:
 
+On first publication, run `parrot sdd jira prepare "$brief" --work-kind hotfix` from the brief
+worktree using the actual brief path. Pass through Jira-source and ledger-source metadata for adoption or group
+references. Capture stdout as a single optional path while leaving diagnostics visible; if it is returned, stage
+exactly that path with the existing artifacts. A configuration error reports the setting but does not prevent
+publication of the source. After a successful push, run `parrot sdd jira dispatch --ref
+"$published_branch"` in the same checkout, then fast-forward it with `git -C <wt> pull --ff-only origin <branch>` because dispatch may push a metadata commit. Report pending/conflict status with that retry command and continue the
+existing handoff. A failed push stops before dispatch. Edits to existing artifacts skip prepare and may drain
+already-published intents after a successful push.
+
 ```bash
+# Prepare the optional Jira intent before staging (first publication only; prints nothing for historical sources)
+brief="sdd/briefs/<slug>.brief.md"   # relative to <wt>
+intent="$(cd <wt> && parrot sdd jira prepare "$brief" --work-kind hotfix)" || {
+  echo "⚠️  Jira intent preparation failed; preserve source publication and inspect the reported setting."
+  intent=""
+}
 git -C <wt> add sdd/briefs/<slug>.brief.md sdd/briefs/<slug>/tasks/ sdd/briefs/<slug>.index.json
+if [ -n "$intent" ]; then
+  git -C <wt> add -- "$intent"
+fi
 git -C <wt> commit -m "sdd: add brief for <KEY> — <slug>"
-git -C <wt> push -u origin <branch>
+published_branch="<branch>"
+if git -C <wt> push -u origin "$published_branch"; then
+  if ! (cd <wt> && parrot sdd jira dispatch --ref "$published_branch"); then
+    echo "⚠️  Jira publication is pending/conflicted. Retry: parrot sdd jira dispatch --ref \"$published_branch\""
+  fi
+  # dispatch may push a metadata commit to the branch: fast-forward before any later push
+  git -C <wt> pull --ff-only origin "$published_branch" || echo "⚠️  Fast-forward failed; run git -C <wt> pull --ff-only origin \"$published_branch\" before the next push."
+else
+  echo "⚠️  The source push failed; Jira dispatch was not attempted."
+  exit 1
+fi
 ```
 
 Do not push to or merge into the `hotfix_base` branch (`main` by default).
 
 ### 12. Hand Off
 
-Report the worktree path, brief path, materialized task IDs, and the next
-step. Offer either manual implementation or:
+Report the worktree path, brief path and materialized task IDs. Unless `--inline` was given, launch the
+worker yourself, detached:
 
-```text
-Open <wt> in agy and ask: Use the sdd-worker subagent to implement <KEY>.
+```bash
+parrot sdd launch worker <KEY> --host google --tmux --detach
 ```
+
+If the launcher refuses with `network domain restrictions are not supported with --host google`, no agy worker was started:
+run the same command once without `--host google`. That starts a Claude worker, whose sandbox enforces the configured
+domains; report that a Claude worker is building, and treat a failure of that launch like any other launch failure.
+Never remove or override the configured domains to get an agy worker.
+
+On success print the tmux session it names, `tmux attach -t <session>`, and `/sdd-done <KEY>` as the closing
+step, then stop: the worker builds the brief. If `tmux` is not installed, say so and fall back to the
+`--inline` hand-off. If the launch fails for any other reason, keep the brief and any ledger claim, print the
+exact command above for the owner to run, and report `launch pending`. Never retry the launch in a loop and
+never start a second worker for the same KEY. With `--inline`, launch nothing and offer manual
+implementation or that same command.
 
 Finish by directing the owner to run `/sdd-done <KEY>` after implementation: it verifies the
 brief's tasks, opens the PR against `base_branch`, and removes this worktree. `/sdd-brief`
@@ -193,5 +237,6 @@ Return:
 - Worktree: `<wt>`
 - Brief: `<wt>/sdd/briefs/<slug>.brief.md`
 - Tasks: `HOTFIX-<KEY>-<N>` list
-- Next step: open `<wt>` in agy and ask the `sdd-worker` subagent to implement `<KEY>`,
-  manual implementation, then `/sdd-done <KEY>`
+- Next step: the worker's tmux session — or, when the launch is pending,
+  `parrot sdd launch worker <KEY> --host google --tmux --detach`, or manual implementation with `--inline` —
+  then `/sdd-done <KEY>`

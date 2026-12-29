@@ -1,0 +1,469 @@
+{
+  "schema_version": "1.0",
+  "feat_id": "FEAT-189",
+  "mode": "enrichment",
+  "summary_oneline": "Allow API keys on stored MultiQuery, limited by per-key scopes and strict ABAC",
+  "localization": [
+    {
+      "path": "querysource/handlers/tenant.py",
+      "symbol": "TenantQueryHandler.service_query",
+      "lines": "277-304",
+      "role": "entrypoint and gate that rejects keyed stored multis",
+      "evidence": [
+        "F001"
+      ]
+    },
+    {
+      "path": "querysource/handlers/tenant.py",
+      "symbol": "TenantQueryHandler.query",
+      "lines": "325-330",
+      "role": "entrypoint and gate that rejects keyed stored multis",
+      "evidence": [
+        "F001"
+      ]
+    },
+    {
+      "path": "querysource/handlers/tenant.py",
+      "symbol": "TenantQueryHandler._prepare",
+      "lines": "200-202",
+      "role": "entrypoint and gate that rejects keyed stored multis",
+      "evidence": [
+        "F001"
+      ]
+    },
+    {
+      "path": "querysource/handlers/multi.py",
+      "symbol": "QueryHandler.query",
+      "lines": "411-413",
+      "role": "HTTP preflight blind to stored children",
+      "evidence": [
+        "F002"
+      ]
+    },
+    {
+      "path": "querysource/handlers/multi.py",
+      "symbol": "QueryHandler.query",
+      "lines": "467-493",
+      "role": "HTTP preflight blind to stored children",
+      "evidence": [
+        "F002"
+      ]
+    },
+    {
+      "path": "querysource/handlers/multi.py",
+      "symbol": "QueryHandler._preflight_multiquery",
+      "lines": "32-34",
+      "role": "HTTP preflight blind to stored children",
+      "evidence": [
+        "F002"
+      ]
+    },
+    {
+      "path": "querysource/handlers/multi.py",
+      "symbol": "QueryHandler.query",
+      "lines": "517-528",
+      "role": "identity not forwarded to MultiQS",
+      "evidence": [
+        "F003"
+      ]
+    },
+    {
+      "path": "querysource/queries/multi/__init__.py",
+      "symbol": "MultiQS.query",
+      "lines": "747",
+      "role": "identity not forwarded to MultiQS",
+      "evidence": [
+        "F003"
+      ]
+    },
+    {
+      "path": "querysource/queries/obj.py",
+      "symbol": "QueryObject.build_provider",
+      "lines": "145",
+      "role": "identity not forwarded to MultiQS",
+      "evidence": [
+        "F003"
+      ]
+    },
+    {
+      "path": "querysource/queries/multi/__init__.py",
+      "symbol": "MultiQS._preflight_principal",
+      "lines": "429-479",
+      "role": "library preflight that sees stored children",
+      "evidence": [
+        "F004"
+      ]
+    },
+    {
+      "path": "querysource/queries/multi/__init__.py",
+      "symbol": "WRITE_DESTINATIONS",
+      "lines": "93",
+      "role": "library preflight that sees stored children",
+      "evidence": [
+        "F004"
+      ]
+    },
+    {
+      "path": "querysource/queries/multi/__init__.py",
+      "symbol": "MultiQS.query",
+      "lines": "685-691",
+      "role": "merge of request conditions into children",
+      "evidence": [
+        "F006"
+      ]
+    },
+    {
+      "path": "querysource/queries/multi/__init__.py",
+      "symbol": "MultiQS.query",
+      "lines": "678-681",
+      "role": "merge of request conditions into children",
+      "evidence": [
+        "F006"
+      ]
+    },
+    {
+      "path": "querysource/queries/multi/sources/executors.py",
+      "symbol": "RemoteExecutor.execute",
+      "lines": "224",
+      "role": "merge of request conditions into children",
+      "evidence": [
+        "F006"
+      ]
+    },
+    {
+      "path": "policies/baseline.yaml",
+      "symbol": "authenticated_allow_all",
+      "lines": "21-42",
+      "role": "shipped policies",
+      "evidence": [
+        "F007"
+      ]
+    },
+    {
+      "path": "policies/defaults.yaml",
+      "symbol": "admin_full_access",
+      "lines": "7-42",
+      "role": "shipped policies",
+      "evidence": [
+        "F007"
+      ]
+    },
+    {
+      "path": ".venv/lib/python3.11/site-packages/navigator_auth/abac/policies/resources.py",
+      "symbol": "SubjectSpec",
+      "lines": "183-192",
+      "role": "per-key policy selectors (installed navigator-auth)",
+      "evidence": [
+        "F008"
+      ]
+    },
+    {
+      "path": ".venv/lib/python3.11/site-packages/navigator_auth/abac/context.py",
+      "symbol": "snapshot_request_credentials",
+      "lines": "217-230",
+      "role": "per-key policy selectors (installed navigator-auth)",
+      "evidence": [
+        "F008"
+      ]
+    },
+    {
+      "path": ".venv/lib/python3.11/site-packages/navigator_auth/backends/api.py",
+      "symbol": "APIKeyAuth.authorize",
+      "lines": "261",
+      "role": "per-key policy selectors (installed navigator-auth)",
+      "evidence": [
+        "F008"
+      ]
+    },
+    {
+      "path": "querysource/auth/enforcement.py",
+      "symbol": "enforce_principal",
+      "lines": "194",
+      "role": "request-less policy evaluation",
+      "evidence": [
+        "F009"
+      ]
+    },
+    {
+      "path": "querysource/auth/enforcement.py",
+      "symbol": "_ServiceRequest",
+      "lines": "48-67",
+      "role": "request-less policy evaluation",
+      "evidence": [
+        "F009"
+      ]
+    },
+    {
+      "path": "querysource/interfaces/queries.py",
+      "symbol": "AbstractQuery.__init__",
+      "lines": "127",
+      "role": "request-less policy evaluation",
+      "evidence": [
+        "F009"
+      ]
+    },
+    {
+      "path": "tests/auth/test_service_apikey.py",
+      "symbol": "test_key_cannot_dispatch_stored_multi",
+      "lines": "121-123",
+      "role": "tests, audit and docs that pin the boundary",
+      "evidence": [
+        "F011"
+      ]
+    },
+    {
+      "path": "tests/auth/test_service_apikey.py",
+      "symbol": "test_key_restrictions",
+      "lines": "103-105",
+      "role": "tests, audit and docs that pin the boundary",
+      "evidence": [
+        "F011"
+      ]
+    },
+    {
+      "path": "policies/HARDENING.md",
+      "symbol": "HARDENING",
+      "lines": "330",
+      "role": "tests, audit and docs that pin the boundary",
+      "evidence": [
+        "F011"
+      ]
+    },
+    {
+      "path": "querysource/queries/query_log.py",
+      "symbol": "query_middleware",
+      "lines": "108",
+      "role": "tests, audit and docs that pin the boundary",
+      "evidence": [
+        "F011"
+      ]
+    }
+  ],
+  "constraints": [
+    {
+      "statement": "Key evidence is read only from the request",
+      "evidence": [
+        "F009"
+      ],
+      "implication": "Key decisions must be evaluated with the real request; a QSPrincipal alone would lift key-specific denies"
+    },
+    {
+      "statement": "MultiQS refuses request= together with principal=",
+      "evidence": [
+        "F009"
+      ],
+      "implication": "The keyed preflight needs an explicit seam instead of passing both"
+    },
+    {
+      "statement": "Single slugs keep inheriting the owner permissions",
+      "evidence": [
+        "F007"
+      ],
+      "implication": "The key default deny must use new actions, not slug:execute"
+    },
+    {
+      "statement": "baseline.yaml grants every action to any authenticated caller",
+      "evidence": [
+        "F007"
+      ],
+      "implication": "A missing deny policy would open the new actions; the code must detect that and refuse"
+    },
+    {
+      "statement": "A rotated key gets a new device_id",
+      "evidence": [
+        "F010"
+      ],
+      "implication": "Device-pinned grants must be updated on rotation until scopes live on the key"
+    },
+    {
+      "statement": "Unmarked handlers reject keys and executions are audited",
+      "evidence": [
+        "F011"
+      ],
+      "implication": "Keep the opt-in marker and the usage audit"
+    }
+  ],
+  "investigation": null,
+  "enrichment": {
+    "new": [
+      "capability actions for keyed pipelines",
+      "keyed preflight over the loaded definition",
+      "shipped default-deny policy and startup check"
+    ],
+    "modified": [
+      "querysource/handlers/tenant.py",
+      "querysource/handlers/multi.py",
+      "querysource/queries/multi/__init__.py",
+      "policies/HARDENING.md",
+      "tests/auth/test_service_apikey.py"
+    ],
+    "untouched": [
+      "v2 and v3 routes",
+      "inline MultiQuery",
+      "single stored queries"
+    ],
+    "evidence": [
+      "F001",
+      "F002",
+      "F004",
+      "F007",
+      "F011"
+    ],
+    "confidence": "medium"
+  },
+  "confidence_map": [
+    {
+      "id": "C1",
+      "statement": "Keyed requests to a stored multi are stopped by one gate in TenantQueryHandler.query",
+      "evidence": [
+        "F001"
+      ],
+      "confidence": "high",
+      "reasoning": "read directly; the 403 was also observed on a live instance"
+    },
+    {
+      "id": "C2",
+      "statement": "Stored children, files, raw SQL, hooks and writes are not authorised over HTTP for any caller",
+      "evidence": [
+        "F002",
+        "F003",
+        "F004"
+      ],
+      "confidence": "high",
+      "reasoning": "three independent reads agree; reproduced in-process"
+    },
+    {
+      "id": "C3",
+      "statement": "A request body can set remote and worker on a child that does not define them",
+      "evidence": [
+        "F006"
+      ],
+      "confidence": "high",
+      "reasoning": "reproduced in-process; reach depends on deployment network access"
+    },
+    {
+      "id": "C4",
+      "statement": "Table, DWH, S3 and SharePoint outputs need no extra grant",
+      "evidence": [
+        "F004",
+        "F005"
+      ],
+      "confidence": "high",
+      "reasoning": "WRITE_DESTINATIONS and the registry read directly"
+    },
+    {
+      "id": "C5",
+      "statement": "With the shipped policies a key reaches everything its owner reaches",
+      "evidence": [
+        "F007"
+      ],
+      "confidence": "high",
+      "reasoning": "policy files read; the production policy set was not inspected"
+    },
+    {
+      "id": "C6",
+      "statement": "ABAC can target one key by owner and device in navigator-auth 1.1.0",
+      "evidence": [
+        "F008"
+      ],
+      "confidence": "high",
+      "reasoning": "selector and evidence code read"
+    },
+    {
+      "id": "C7",
+      "statement": "Evaluating a keyed request through QSPrincipal alone lifts key-specific denies",
+      "evidence": [
+        "F009"
+      ],
+      "confidence": "medium",
+      "reasoning": "inferred from both code paths; needs a regression test"
+    },
+    {
+      "id": "C8",
+      "statement": "Per-key scopes need new work in navigator-auth",
+      "evidence": [
+        "F010"
+      ],
+      "confidence": "high",
+      "reasoning": "explicit non-goal in FEAT-144"
+    },
+    {
+      "id": "C9",
+      "statement": "New slug actions with a high-priority deny isolate MultiQuery from single slugs",
+      "evidence": [
+        "F007",
+        "F008"
+      ],
+      "confidence": "medium",
+      "reasoning": "consistent with documented priority rules; wildcard action matching was not tested"
+    }
+  ],
+  "unknowns": [
+    {
+      "id": "U1",
+      "question": "Where do per-key scopes live?",
+      "blocks_claims": [
+        "C6",
+        "C8"
+      ],
+      "plausible_answers": [],
+      "ask_user": true,
+      "user_answer": "Ambos, por fases: ABAC policies per key in QuerySource first, then scopes stored on the key in navigator-auth"
+    },
+    {
+      "id": "U2",
+      "question": "Does the default deny also apply to single stored queries?",
+      "blocks_claims": [
+        "C5",
+        "C9"
+      ],
+      "plausible_answers": [],
+      "ask_user": true,
+      "user_answer": "Solo a MultiQuery"
+    },
+    {
+      "id": "U3",
+      "question": "What may a keyed MultiQuery contain?",
+      "blocks_claims": [
+        "C4"
+      ],
+      "plausible_answers": [],
+      "ask_user": true,
+      "user_answer": "Todo con permiso explícito"
+    },
+    {
+      "id": "U4",
+      "question": "How are the gaps that also affect sessions handled?",
+      "blocks_claims": [
+        "C2",
+        "C3"
+      ],
+      "plausible_answers": [],
+      "ask_user": true,
+      "user_answer": "Arreglo aparte y antes"
+    }
+  ],
+  "recommended_next_command": {
+    "command": "sdd-spec",
+    "rationale": "Scope and boundaries are fixed by four user decisions; two medium-confidence behaviours can be settled by tests in the first task."
+  },
+  "overall_confidence": "medium",
+  "meta": {
+    "findings_used": [
+      "F001",
+      "F002",
+      "F003",
+      "F004",
+      "F005",
+      "F006",
+      "F007",
+      "F008",
+      "F009",
+      "F010",
+      "F011",
+      "F012"
+    ],
+    "findings_unused": [],
+    "notes": "Budget counters are approximate. Files and greps went slightly over the default profile; nothing planned was skipped. C2 and C3 updated after an in-process reproduction."
+  }
+}
