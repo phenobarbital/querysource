@@ -373,3 +373,18 @@ def test_schema_requires_order_and_appends_rowid() -> None:
     assert result.stable_order == ("sale_id",)
     rowid = result.property("__rowid")
     assert rowid is not None and rowid.virtual and not rowid.nullable
+
+
+@pytest.mark.asyncio
+async def test_unexpected_driver_error_hides_only_that_set(
+    resolver: SchemaResolver, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A driver-specific error while describing omits the set instead of failing discovery."""
+    loaded = definition(odata=PREPARE)
+    request, _, _ = discovery_request(monkeypatch, [loaded])
+    provider = PreparedProvider()
+    monkeypatch.setattr(PreparedProvider, "describe_columns", AsyncMock(side_effect=RuntimeError("driver")))
+    _, closer = install_probe(monkeypatch, provider)
+
+    assert await resolver.visible(request, None, authorize=AsyncMock(return_value=SchemaAccess(True))) == []
+    closer.assert_awaited_once()

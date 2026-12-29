@@ -370,6 +370,9 @@ class SchemaResolver:
             raise
         except (QueryException, DriverError, ProviderError, asyncio.TimeoutError) as err:
             raise ODataError("schema", f"Column description failed ({type(err).__name__}).") from err
+        except Exception as err:  # drivers raise their own types; one bad slug must not break discovery
+            self.logger.exception("OData schema probe failed for slug %r", definition.identity.slug)
+            raise ODataError("schema", f"Column description failed ({type(err).__name__}).") from err
         finally:
             try:
                 await qs.close()
