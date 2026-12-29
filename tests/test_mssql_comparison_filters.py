@@ -42,6 +42,8 @@ CORPUS = [
     ({"name": {">": "o'brien"}}, "name > 'o''brien'"),
     ({"quoted": {">": "'already'"}}, "quoted > 'already'"),
     ({"text": {">": "true"}}, "text > 'true'"),
+    ({"text": {">": "True"}}, "text > 'True'"),
+    ({"text": {">": "False"}}, "text > 'False'"),
     ({"created": {">": date(2024, 1, 2)}}, "created > '2024-01-02'"),
     ({"not_finite": {">": float("nan")}}, "not_finite > 'nan'"),
     ({"not_finite": {">": float("inf")}}, "not_finite > 'inf'"),

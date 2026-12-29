@@ -63,7 +63,8 @@ fn comparison_operand(value: &FilterValue) -> String {
         FilterValue::Float(f) if f.is_sign_negative() => "'-inf'".to_string(),
         FilterValue::Float(_) => "'inf'".to_string(),
         FilterValue::Bool(b) => if *b { "1" } else { "0" }.to_string(),
-        FilterValue::Str(value) if value == "true" || value == "false" => {
+        // `quote_string` leaves these bare; T-SQL would read them as column names.
+        FilterValue::Str(value) if matches!(value.as_str(), "true" | "false" | "True" | "False") => {
             format!("'{}'", value)
         }
         FilterValue::Str(value) => crate::validators::quote_string(value, true),
