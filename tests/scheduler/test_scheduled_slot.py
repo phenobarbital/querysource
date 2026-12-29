@@ -1,4 +1,5 @@
 """Tests for deterministic scheduler slots and interval anchors."""
+
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -37,9 +38,7 @@ def scheduler():
         ),
     ],
 )
-def test_workers_share_latest_slot_for_each_schedule_type(
-    scheduler, schedule_type, schedule
-):
+def test_workers_share_latest_slot_for_each_schedule_type(scheduler, schedule_type, schedule):
     now = datetime(2026, 6, 15, 6, 14, 30, tzinfo=timezone.utc)
     trigger = scheduler._parse_trigger(schedule_type, schedule)
 
@@ -55,15 +54,11 @@ def test_minute_cron_returns_latest_minute(scheduler):
     now = datetime(2026, 6, 15, 6, 14, 30, 400000, tzinfo=timezone.utc)
     trigger = scheduler._parse_trigger("cron", {"minute": "*/1", "timezone": "UTC"})
 
-    assert scheduled_slot(trigger, now, lookback=timedelta(days=1)) == datetime(
-        2026, 6, 15, 6, 14, tzinfo=timezone.utc
-    )
+    assert scheduled_slot(trigger, now, lookback=timedelta(days=1)) == datetime(2026, 6, 15, 6, 14, tzinfo=timezone.utc)
 
 
 def test_daily_slot_at_fire_time_and_after(scheduler):
-    trigger = scheduler._parse_trigger(
-        "daily", {"hour": 6, "minute": 0, "timezone": "America/New_York"}
-    )
+    trigger = scheduler._parse_trigger("daily", {"hour": 6, "minute": 0, "timezone": "America/New_York"})
     fire_time = datetime(2026, 6, 15, 6, 0, 0, 400000, tzinfo=timezone(timedelta(hours=-4)))
     after = datetime(2026, 6, 15, 6, 14, tzinfo=timezone(timedelta(hours=-4)))
 
@@ -76,9 +71,7 @@ def test_interval_without_start_date_uses_fixed_anchor(scheduler):
     trigger = scheduler._parse_trigger("interval", {"hours": 1})
 
     assert isinstance(trigger, IntervalTrigger)
-    assert trigger.start_date.replace(tzinfo=None) == datetime.fromisoformat(
-        QS_SCHEDULER_INTERVAL_ANCHOR
-    )
+    assert trigger.start_date.replace(tzinfo=None) == datetime.fromisoformat(QS_SCHEDULER_INTERVAL_ANCHOR)
 
 
 def test_interval_explicit_start_date_is_untouched(scheduler):
@@ -93,9 +86,7 @@ def test_scheduled_slot_falls_back_to_second(scheduler):
     trigger = scheduler._parse_trigger("daily", {"hour": 6, "minute": 0, "timezone": "UTC"})
     now = datetime(2026, 6, 15, 6, 14, 30, 123456, tzinfo=timezone.utc)
 
-    assert scheduled_slot(trigger, now, lookback=timedelta(seconds=1)) == now.replace(
-        microsecond=0
-    )
+    assert scheduled_slot(trigger, now, lookback=timedelta(seconds=1)) == now.replace(microsecond=0)
 
 
 def test_occurrence_id_uses_utc_iso8601():

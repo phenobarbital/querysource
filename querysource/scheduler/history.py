@@ -624,9 +624,7 @@ def scheduled_slot(trigger: Any, now: datetime, *, lookback: timedelta) -> datet
             iterations += 1
             if iterations >= _SCHEDULED_SLOT_MAX_ITERATIONS:
                 break
-            fire_time = trigger.get_next_fire_time(
-                fire_time, fire_time + timedelta(microseconds=1)
-            )
+            fire_time = trigger.get_next_fire_time(fire_time, fire_time + timedelta(microseconds=1))
         if iterations < _SCHEDULED_SLOT_MAX_ITERATIONS:
             if latest is not None:
                 return latest
