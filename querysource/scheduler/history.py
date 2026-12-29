@@ -1,0 +1,422 @@
+"""QSScheduler run history on DocumentDB (FEAT-181).
+
+Logs are not relational data: runs live in a TTL-indexed DocumentDB collection,
+reached through ``AsyncDB("mongo")``. Only ``RunHistory.claim`` is ever awaited
+by job code; every other write goes through the fire-and-forget writer.
+"""
+from __future__ import annotations
+
+import asyncio
+import os
+import socket
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from contextvars import ContextVar
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from typing import Any, Literal, TypeVar
+from urllib.parse import quote_plus
+
+from asyncdb import AsyncDB
+from navconfig.logging import logging
+
+from querysource.conf import (
+    DOCUMENTDB_HOSTNAME,
+    DOCUMENTDB_PASSWORD,
+    DOCUMENTDB_PORT,
+    DOCUMENTDB_TLSFILE,
+    DOCUMENTDB_USE_SSL,
+    DOCUMENTDB_USERNAME,
+    QS_SCHEDULER_CLAIM_TIMEOUT,
+    QS_SCHEDULER_ERROR_MAX,
+    QS_SCHEDULER_HISTORY,
+    QS_SCHEDULER_HISTORY_COLLECTION,
+    QS_SCHEDULER_HISTORY_DATABASE,
+    QS_SCHEDULER_HISTORY_READ_TIMEOUT,
+    QS_SCHEDULER_HISTORY_TTL_DAYS,
+    QS_SCHEDULER_RUN_TIMEOUT,
+)
+
+logger = logging.getLogger("QSScheduler.History")
+
+RunStatus = Literal["running", "success", "failed", "missed", "skipped", "abandoned"]
+RunTriggerType = Literal["scheduled", "manual"]
+
+MAX_PAGE_SIZE = 200
+
+run_details: ContextVar[dict[str, Any] | None] = ContextVar("qs_run_details", default=None)
+
+T = TypeVar("T")
+
+
+class HistoryUnavailable(RuntimeError):
+    """History store disabled, unreachable or too slow for a bounded read."""
+
+
+@dataclass(frozen=True, slots=True)
+class RunTicket:
+    """An admitted run: the claim document exists in the history store."""
+
+    run_id: str
+    job_id: str
+    slug: str
+    kind: str
+    scheduled_for: datetime
+    trigger: RunTriggerType
+    started_at: datetime
+
+
+def record_detail(key: str, value: Any) -> None:
+    """Append ``value`` under ``key`` in the active run's details; no-op outside a tracked run.
+
+    Args:
+        key: Detail name, e.g. ``execute_sql``.
+        value: Value to append.
+    """
+    details = run_details.get()
+    if details is None:
+        return
+    details.setdefault(key, []).append(value)
+
+
+def truncate_error(exc: BaseException) -> str:
+    """Return ``"<ExcType>: <message>"`` truncated to QS_SCHEDULER_ERROR_MAX.
+
+    Args:
+        exc: The failure to describe.
+    """
+    return f"{type(exc).__name__}: {exc}"[:QS_SCHEDULER_ERROR_MAX]
+
+
+def _as_utc(value: datetime) -> datetime:
+    """Return ``value`` as tz-aware UTC (the Mongo client returns naive UTC datetimes)."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _stale_cutoff() -> datetime:
+    """Start time before which a ``running`` document counts as abandoned."""
+    return datetime.now(timezone.utc) - timedelta(seconds=QS_SCHEDULER_RUN_TIMEOUT)
+
+
+class RunHistory:
+    """DocumentDB-backed run history (TTL-retained). Only ``claim`` is awaited by jobs."""
+
+    def __init__(
+        self,
+        params: Mapping[str, Any],
+        *,
+        database: str,
+        collection: str = "qs_scheduler_runs",
+        ttl_days: int = 90,
+        claim_timeout: float = 2.0,
+        read_timeout: float = 3.0,
+    ) -> None:
+        """Keep the settings; the connection is opened on first use.
+
+        Args:
+            params: ``AsyncDB("mongo")`` connection parameters.
+            database: Database holding the runs collection.
+            collection: Runs collection name.
+            ttl_days: Retention, in days.
+            claim_timeout: Upper bound, in seconds, for connecting plus claiming.
+            read_timeout: Upper bound, in seconds, for each read.
+        """
+        self._params = dict(params)
+        self._database = database
+        self._collection_name = collection
+        self._ttl_days = ttl_days
+        self.claim_timeout = claim_timeout
+        self.read_timeout = read_timeout
+        self._driver: Any = None
+        self._lock = asyncio.Lock()
+        self.host = socket.gethostname()
+        self.pid = os.getpid()
+
+    @classmethod
+    def from_conf(cls) -> RunHistory | None:
+        """Build from configuration.
+
+        Returns:
+            The store, or None when history is disabled, not configured, or
+            ``motor``/``pymongo`` are not installed.
+        """
+        if not QS_SCHEDULER_HISTORY:
+            return None
+        try:
+            import motor.motor_asyncio  # noqa: F401 - availability probe
+            import pymongo  # noqa: F401 - availability probe
+        except ImportError:
+            logger.warning("QSScheduler: run history disabled: install querysource[scheduler-history]")
+            return None
+        if not DOCUMENTDB_HOSTNAME:
+            logger.warning("QSScheduler: run history disabled: DOCUMENTDB_HOSTNAME is not configured")
+            return None
+        params: dict[str, Any] = {
+            "host": DOCUMENTDB_HOSTNAME,
+            "port": int(DOCUMENTDB_PORT),
+            "database": QS_SCHEDULER_HISTORY_DATABASE,
+            "dbtype": "documentdb",
+            # The documentdb DSN ignores "authsource"; it only takes extra query options.
+            "connection_params": {"authSource": "admin"},
+            "ssl": DOCUMENTDB_USE_SSL,
+            "tlsCAFile": str(DOCUMENTDB_TLSFILE),
+            # DocumentDB has no retryable writes; claims must be read where they were written.
+            "retryWrites": "false",
+            "readPreference": "primary",
+        }
+        if DOCUMENTDB_USERNAME and DOCUMENTDB_PASSWORD:
+            # The driver formats credentials into the DSN without escaping them.
+            params["username"] = quote_plus(str(DOCUMENTDB_USERNAME))
+            params["password"] = quote_plus(str(DOCUMENTDB_PASSWORD))
+        return cls(
+            params,
+            database=QS_SCHEDULER_HISTORY_DATABASE,
+            collection=QS_SCHEDULER_HISTORY_COLLECTION,
+            ttl_days=QS_SCHEDULER_HISTORY_TTL_DAYS,
+            claim_timeout=QS_SCHEDULER_CLAIM_TIMEOUT,
+            read_timeout=QS_SCHEDULER_HISTORY_READ_TIMEOUT,
+        )
+
+    async def _collection(self) -> Any:
+        """Connect once through asyncdb and return the runs collection."""
+        async with self._lock:
+            if self._driver is None:
+                # Without timeout= the driver waits 600 s for a dead cluster.
+                driver = AsyncDB("mongo", params=dict(self._params), timeout=self.claim_timeout)
+                try:
+                    await driver.connection()
+                except BaseException:
+                    await self._close_driver(driver)
+                    raise
+                self._driver = driver
+            return self._driver.engine()[self._database][self._collection_name]
+
+    @staticmethod
+    async def _close_driver(driver: Any) -> None:
+        """Close an asyncdb driver, logging instead of raising."""
+        try:
+            await driver.close()
+        except Exception as exc:  # noqa: BLE001 - closing must not mask anything
+            logger.warning(f"QSScheduler: error closing the run history connection: {exc}")
+
+    async def close(self) -> None:
+        """Close the connection; safe when never opened. Never raises."""
+        driver, self._driver = self._driver, None
+        if driver is not None:
+            await self._close_driver(driver)
+
+    async def ensure_indexes(self) -> bool:
+        """Create the TTL and read indexes idempotently.
+
+        Returns:
+            False when they could not be created; the caller then disables history.
+        """
+        indexes: tuple[tuple[list[tuple[str, int]], dict[str, Any]], ...] = (
+            ([("created_at", 1)], {"expireAfterSeconds": self._ttl_days * 86400, "name": "ttl_created_at"}),
+            ([("job_id", 1), ("started_at", -1)], {}),
+            ([("slug", 1), ("started_at", -1)], {}),
+        )
+
+        async def create() -> None:
+            collection = await self._collection()
+            for keys, options in indexes:
+                await collection.create_index(keys, **options)
+
+        try:
+            await asyncio.wait_for(create(), self.claim_timeout + self.read_timeout)
+        except Exception as exc:  # noqa: BLE001 - history is optional
+            logger.warning(f"QSScheduler: could not create run history indexes: {exc!r}")
+            return False
+        return True
+
+    async def claim(
+        self,
+        *,
+        occurrence_id: str,
+        job_id: str,
+        slug: str,
+        kind: str,
+        owner: Mapping[str, Any] | None,
+        scheduled_for: datetime,
+        trigger: RunTriggerType = "scheduled",
+        requested_by: str | None = None,
+    ) -> RunTicket | None:
+        """Claim an occurrence by inserting its run document.
+
+        Args:
+            occurrence_id: Unique id of the occurrence, used as ``_id``.
+            job_id: Scheduler job id.
+            slug: Query slug.
+            kind: ``query``, ``multi`` or ``cache``.
+            owner: Tenant owner envelope, or None for the default store.
+            scheduled_for: Fire time of the occurrence.
+            trigger: ``scheduled`` or ``manual``.
+            requested_by: User who asked for a manual run.
+
+        Returns:
+            The ticket, or None when another worker already owns the occurrence.
+
+        Raises:
+            Exception: Any other failure or a timeout; the caller applies fail-open.
+        """
+        now = datetime.now(timezone.utc)
+        document = {
+            "_id": occurrence_id,
+            "job_id": job_id,
+            "slug": slug,
+            "kind": kind,
+            "store": {"schema": (owner or {}).get("schema"), "table": (owner or {}).get("table")},
+            "trigger": trigger,
+            "requested_by": requested_by,
+            "scheduled_for": _as_utc(scheduled_for),
+            "started_at": now,
+            "finished_at": None,
+            "duration_ms": None,
+            "status": "running",
+            "error": None,
+            "details": {},
+            "host": self.host,
+            "pid": self.pid,
+            "created_at": now,
+        }
+
+        async def insert() -> bool:
+            collection = await self._collection()
+            from pymongo.errors import DuplicateKeyError
+
+            try:
+                await collection.insert_one(document)
+            except DuplicateKeyError:
+                return False
+            return True
+
+        if not await asyncio.wait_for(insert(), self.claim_timeout):
+            return None
+        return RunTicket(
+            run_id=occurrence_id,
+            job_id=job_id,
+            slug=slug,
+            kind=kind,
+            scheduled_for=document["scheduled_for"],
+            trigger=trigger,
+            started_at=now,
+        )
+
+    async def _read(self, operation: Callable[[Any], Awaitable[T]]) -> T:
+        """Run a read against the collection, bounded by ``read_timeout``."""
+
+        async def run() -> T:
+            return await operation(await self._collection())
+
+        try:
+            return await asyncio.wait_for(run(), self.read_timeout)
+        except Exception as exc:
+            raise HistoryUnavailable(f"Run history read failed: {exc!r}") from exc
+
+    async def manual_running(self, job_id: str) -> str | None:
+        """Return the run_id of a manual run of ``job_id`` still in progress.
+
+        Args:
+            job_id: Scheduler job id.
+
+        Raises:
+            HistoryUnavailable: The store failed or timed out.
+        """
+        query = {"job_id": job_id, "trigger": "manual", "status": "running", "started_at": {"$gte": _stale_cutoff()}}
+        document = await self._read(lambda collection: collection.find_one(query))
+        return None if document is None else str(document["_id"])
+
+    async def last_runs(self, job_ids: Sequence[str]) -> dict[str, dict[str, Any]]:
+        """Return the latest run of each job that has one.
+
+        Args:
+            job_ids: Scheduler job ids.
+
+        Raises:
+            HistoryUnavailable: The store failed or timed out.
+        """
+        if not job_ids:
+            return {}
+        pipeline = [
+            {"$match": {"job_id": {"$in": list(job_ids)}}},
+            {"$sort": {"job_id": 1, "started_at": -1}},
+            {"$group": {"_id": "$job_id", "run": {"$first": "$$ROOT"}}},
+        ]
+        groups = await self._read(lambda collection: collection.aggregate(pipeline).to_list(length=None))
+        return {group["_id"]: self._present(group["run"]) for group in groups}
+
+    async def list_runs(
+        self,
+        *,
+        job_id: str | None = None,
+        slug: str | None = None,
+        status: str | None = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Return one newest-first page of runs and the total number of matches.
+
+        Args:
+            job_id: Only runs of this job.
+            slug: Only runs of this slug.
+            status: Only runs reported with this status.
+            since: Only runs started at or after this time.
+            until: Only runs started at or before this time.
+            limit: Page size, capped at 200.
+            offset: Matches to skip.
+
+        Raises:
+            HistoryUnavailable: The store failed or timed out.
+        """
+        clauses: list[dict[str, Any]] = []
+        if job_id is not None:
+            clauses.append({"job_id": job_id})
+        if slug is not None:
+            clauses.append({"slug": slug})
+        # "abandoned" is also computed at read time from stale "running" documents.
+        if status == "running":
+            clauses.append({"status": "running", "started_at": {"$gte": _stale_cutoff()}})
+        elif status == "abandoned":
+            stale = {"status": "running", "started_at": {"$lt": _stale_cutoff()}}
+            clauses.append({"$or": [{"status": "abandoned"}, stale]})
+        elif status is not None:
+            clauses.append({"status": status})
+        if since is not None:
+            clauses.append({"started_at": {"$gte": _as_utc(since)}})
+        if until is not None:
+            clauses.append({"started_at": {"$lte": _as_utc(until)}})
+        query: dict[str, Any] = {"$and": clauses} if clauses else {}
+        limit = max(1, min(limit, MAX_PAGE_SIZE))
+        offset = max(0, offset)
+
+        async def page(collection: Any) -> tuple[list[Any], int]:
+            cursor = collection.find(query).sort("started_at", -1).skip(offset).limit(limit)
+            return await cursor.to_list(length=limit), await collection.count_documents(query)
+
+        documents, total = await self._read(page)
+        return [self._present(document) for document in documents], total
+
+    async def get_run(self, run_id: str) -> dict[str, Any] | None:
+        """Return one run, or None when it does not exist.
+
+        Args:
+            run_id: The run's id.
+
+        Raises:
+            HistoryUnavailable: The store failed or timed out.
+        """
+        document = await self._read(lambda collection: collection.find_one({"_id": run_id}))
+        return None if document is None else self._present(document)
+
+    @staticmethod
+    def _present(doc: Mapping[str, Any]) -> dict[str, Any]:
+        """Serialize a document for the API; report a stale ``running`` run as ``abandoned``."""
+        run = dict(doc)
+        run["run_id"] = str(run.pop("_id"))
+        started_at = run.get("started_at")
+        if run.get("status") == "running" and started_at is not None and _as_utc(started_at) < _stale_cutoff():
+            run["status"] = "abandoned"
+        return {key: _as_utc(value).isoformat() if isinstance(value, datetime) else value for key, value in run.items()}
