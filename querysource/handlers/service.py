@@ -121,7 +121,8 @@ class QueryService(AbstractHandler):
             except (ProviderError, DriverError) as err:
                 raise self.Error(
                     message="Connection Error",
-                    exception=err
+                    exception=err,
+                    code=503
                 ) from err
             # query columns
             try:
@@ -366,7 +367,8 @@ class QueryService(AbstractHandler):
                 except (ProviderError, DriverError) as err:
                     raise self.Error(
                         message="Connection Error",
-                        exception=err
+                        exception=err,
+                        code=503
                     ) from err
                 except Exception as ex:
                     raise self.Except(
@@ -435,7 +437,8 @@ class QueryService(AbstractHandler):
         except (ProviderError, DriverError) as err:
             raise self.Error(
                 message='Query Failed',
-                exception=err
+                exception=err,
+                code=503
             ) from err
         except (QueryException, Exception) as ex:
             raise self.Except(
@@ -502,7 +505,8 @@ class QueryService(AbstractHandler):
                 except (ProviderError, DriverError) as err:
                     return self.Error(
                         message="Connection Error",
-                        exception=err
+                        exception=err,
+                        code=503
                     )
                 # query columns
                 try:
@@ -537,7 +541,8 @@ class QueryService(AbstractHandler):
         except (ProviderError, DriverError) as err:
             return self.Error(
                 message='Error on query Columns',
-                exception=err
+                exception=err,
+                code=503
             )
         except (QueryException, Exception) as ex:
             raise self.Except(
@@ -653,7 +658,8 @@ class QueryService(AbstractHandler):
                 except (ProviderError, DriverError) as err:
                     return self.Error(
                         message="Connection Error",
-                        exception=err
+                        exception=err,
+                        code=503
                     )
                 # query columns
                 try:
@@ -672,7 +678,8 @@ class QueryService(AbstractHandler):
         except (ProviderError, DriverError) as err:
             return self.Error(
                 message='Error on query Columns',
-                exception=err
+                exception=err,
+                code=503
             )
         except (QueryException, Exception) as ex:
             raise self.Except(
@@ -820,7 +827,8 @@ class QueryService(AbstractHandler):
         except (ProviderError, DriverError) as err:
             return self.Error(
                 message="Connection Error",
-                exception=err
+                exception=err,
+                code=503
             )
         except Exception as ex:
             raise self.Except(

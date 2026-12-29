@@ -216,6 +216,10 @@ class AbstractHandler(BaseHandler):
             obj = web.HTTPPreconditionRequired(**args)
         elif code == 422:  # Unprocessable Entity (e.g. data/validation errors)
             obj = web.HTTPUnprocessableEntity(**args)
+        elif code == 502:  # the datasource answered with an error
+            obj = web.HTTPBadGateway(**args)
+        elif code == 503:  # the datasource is unreachable or out of connections
+            obj = web.HTTPServiceUnavailable(**args)
         else:
             obj = web.HTTPBadRequest(**args)
         return obj
