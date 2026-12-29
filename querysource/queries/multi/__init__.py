@@ -29,6 +29,7 @@ from ...interfaces.source_hooks import (
     pop_hooks,
 )
 from ...ownership_logging import ownership_fields
+from ...semantic.governance import principal_from_session
 from ...tenant_errors import TenantError
 from ..base import BaseQuery
 from .operators.filter import Filter
@@ -400,6 +401,7 @@ class MultiQS(BaseQuery):
             definition: "LoadedDefinition | None" = None,
             principal: "QSPrincipal | None" = None,
             identity_context: "SourceIdentityContext | None" = None,
+            credential_context: tuple | None = None,
             keyed_body_validator: "Callable[[Mapping[str, Any]], None] | None" = None,
             authorize: "Callable[[dict, dict, list, dict], Awaitable[None]] | None" = None,
             authorize_children: "Callable[[Mapping[str, LoadedDefinition], Mapping[str, Any]], Awaitable[None]] | None" = None,
@@ -447,6 +449,8 @@ class MultiQS(BaseQuery):
         self._user_session = user_session
         # FEAT-159: delegated-credential context resolved by sources' prepare() on this loop.
         self._identity_context = identity_context
+        # Children carry no request: ``(app, session)`` picks their database credentials.
+        self._credential_context = credential_context
         # Awaited with the loaded (queries, files, sources, options) before any source starts;
         # it raises to refuse the whole run. The HTTP handler sets it for stored slugs.
         self._authorize = authorize
@@ -591,6 +595,20 @@ class MultiQS(BaseQuery):
             return build_hooks(pre, post)
         except GuardedSQLError as err:
             raise DriverError(f"{name}: {err}") from err
+
+    def _child_claims(self, principal: "QSPrincipal | None") -> dict[str, Any]:
+        """Return the session claims of ``principal``, or ``{}`` when they describe somebody else.
+
+        Args:
+            principal: The identity a child runs as.
+
+        Returns:
+            The raw session userinfo when its ``user_id`` is the principal's, else ``{}``.
+        """
+        if principal is None or principal.is_authz:
+            return {}
+        claims = session_userinfo(self._user_session)
+        return claims if str(claims.get("user_id")) == str(principal.user_id) else {}
 
     async def _preflight_principal(self) -> None:
         """With a principal: enforce slug:execute for every stored child slug in self._queries,
@@ -925,7 +943,10 @@ class MultiQS(BaseQuery):
                         )
                     self._remote_queries.append(name)
                 # Row rules may read claims the principal does not carry.
-                claims = session_userinfo(self._user_session) if self._principal is not None else {}
+                # self._principal stays as it is: it switches the keyed-only preflight and
+                # error collapsing, which session callers do not get.
+                child_principal = self._principal or principal_from_session(self._user_session)
+                claims = self._child_claims(child_principal)
                 try:
                     t = ThreadQuery(
                         name, query, self._request, self._queue,
@@ -939,8 +960,13 @@ class MultiQS(BaseQuery):
                         store=resolved_stores.get(name),
                         definition=child_definitions.get(name),
                         hooks=hooks,
-                        principal=self._principal,
+                        principal=child_principal,
                         **({"userinfo": claims} if claims else {}),
+                        **(
+                            {"credential_context": self._credential_context}
+                            if self._credential_context
+                            else {}
+                        ),
                     )
                 except Exception as ex:
                     raise self.Error(
