@@ -139,7 +139,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "S",
       "depends_on": [
@@ -149,8 +149,9 @@
       "parallelism_notes": "Needs the package files querysource/odata/__init__.py and tests/odata/__init__.py from TASK-981. Imports nothing else from the feature.",
       "assigned_to": null,
       "started_at": "2026-12-29T12:50:58+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-983-odata-edm-types.md"
+      "completed_at": "2026-12-29T13:02:33+00:00",
+      "file": "sdd/tasks/completed/TASK-983-odata-edm-types.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-984",
