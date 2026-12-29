@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-189 — Scoped API keys for stored MultiQuery pipelines under strict ABAC
 **Spec**: `sdd/specs/apikeys-scoped-multiquery.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: none
@@ -43,6 +43,9 @@ handler (TASK-1003) calls it; this task wires nothing.
 ---
 
 ## Codebase Contract (Anti-Hallucination)
+
+> Test layout: QuerySource is a single package; tests live in `tests/` at the repo root. The
+> `packages/<dist>/tests/` rule in `AGENTS.md` describes another repository and does not apply here.
 
 > Verified against `7a770724` (dev, 2026-12-29).
 
@@ -294,7 +297,10 @@ When you pick up this task:
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+Implemented by the orchestrator after two empty coder deliveries (gpt-6.1-terra, gpt-6.2-sol; no eligible retry seat).
+Merge-tier gate passed (86 passed, 1 baseline red). Commits 1bbc0f76 and lint fabca299.
+Reuse: no classifier existed (R7); reuses _declares_hooks, SOURCE_REGISTRY, WRITE_DESTINATIONS.
+Deviations: placed after pipeline_requires_write_grant per the spec (the blueprint said above); a child that is not a dict is also refused; docstring drops the line-number notes.
 
 **Completed by**: <session or agent ID>
 **Date**: YYYY-MM-DD

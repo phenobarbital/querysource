@@ -281,7 +281,10 @@ class TenantQueryHandler(AbstractHandler):
 
     @allow_apikeys()
     async def service_query(self, request: web.Request) -> web.StreamResponse:
-        """Allow verified API keys and TrocTokens only for single stored queries in the default store."""
+        """Allow verified API keys and TrocTokens for stored queries of the default store.
+
+        A stored MultiQuery needs explicit grants with an API key and is closed to TrocTokens.
+        """
         mechanism = request.get(AUTH_MECHANISM_KEY)
         keyed = mechanism == AUTH_MECHANISM_APIKEY
         partner = mechanism == AUTH_MECHANISM_PARTNER
@@ -335,7 +338,8 @@ class TenantQueryHandler(AbstractHandler):
             except TenantError as err:
                 return self.error(response={"message": str(err)}, status=err.code)
             if is_multi:
-                if request.get(AUTH_MECHANISM_KEY) in (AUTH_MECHANISM_APIKEY, AUTH_MECHANISM_PARTNER):
+                if request.get(AUTH_MECHANISM_KEY) == AUTH_MECHANISM_PARTNER:
+                    # The per-action MultiQuery authorizer only covers API keys.
                     raise web.HTTPForbidden()
                 from .multi import QueryHandler
 

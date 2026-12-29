@@ -34,7 +34,9 @@ independientemente de las políticas.
 **Tipos de recurso**: `slug`, `datasource`, `driver`, `raw_query`.
 **Acciones en uso**: `slug:execute`, `slug:list`, `slug:read`, `datasource:use`,
 `datasource:list`, `driver:use`, `driver:list`, `raw_query:execute`, y (FEAT-182)
-`slug:view`, `slug:manage`, `driver:query`.
+`slug:view`, `slug:manage`, `driver:query`, y (FEAT-189, solo claves API)
+`slug:multi_execute`, `slug:multi_source`, `slug:multi_export`, `slug:multi_write`,
+`slug:multi_raw`, `slug:multi_remote`.
 
 | Acción (FEAT-182) | Recurso | La comprueba |
 |---|---|---|
@@ -327,9 +329,96 @@ usa `/api/v1/queries/service/{slug}` con sesión o bearer.
 La clave no crea sesión. QS evalúa `slug:execute`, `datasource:use`,
 `driver:use` y los filtros con la identidad verificada del propietario. Las
 claves requieren PBAC operativo. Las credenciales en `?apikey=`, el Query
-Executor, MultiQuery (incluso guardado), las rutas de otros tenants y el acceso
-directo a drivers quedan fuera de este permiso. Las sesiones y bearer conservan
-sus controles habituales.
+Executor, MultiQuery en línea, las rutas de otros tenants y el acceso directo a
+drivers quedan fuera de este permiso. Un MultiQuery guardado solo se ejecuta
+con clave si existe una concesión explícita (ver «MultiQuery guardado con clave
+API»). Las sesiones y bearer conservan sus controles habituales.
+
+### MultiQuery guardado con clave API
+
+1. **Acciones concedibles.** En la fase 1, una concesión puede incluir estas
+   cuatro acciones, siempre sobre el slug padre exacto:
+
+   | Acción | Se necesita cuando el pipeline guardado… |
+   |---|---|
+   | `slug:multi_execute` | siempre; permite ejecutar el pipeline y sus hijos autorizados. |
+   | `slug:multi_source` | contiene entradas `files` o `sources`; permite usar esas fuentes. |
+   | `slug:multi_export` | tiene un paso `Output` `ToS3` o `ToSharepoint`, o una transformación `GoogleMaps`. |
+   | `slug:multi_write` | tiene un paso `Output` `Table`, `TableOutput`, `tableOutput`, `DWH`, `TableDelete` o `ExecuteSQL`, o un hijo con pre/post-hook. |
+
+   El propietario también debe conservar los permisos ordinarios del pipeline:
+   `slug:execute` sobre el padre y cada hijo, `slug:execute` sobre cada clave de
+   archivo y `datasource:use` sobre `pg_admin` para `TableDelete`, `ExecuteSQL`
+   y hooks.
+
+2. **Acciones reservadas.** `slug:multi_raw` y `slug:multi_remote` se anuncian
+   para completar la clasificación, pero no se pueden conceder en la fase 1.
+   Se rechaza el pipeline antes de iniciar hijos si contiene SQL sin slug o una
+   directiva `remote` verdadera: el SQL todavía no tiene resolución de conexión
+   autorizada y ejecución de solo lectura garantizada, y la ejecución remota aún
+   no tiene la aplicación verificada de las restricciones del propietario.
+
+3. **Denegación predeterminada obligatoria.** Debe estar cargado
+   `policies/apikeys.yaml`; su política `apikey_multiquery_default_deny` deniega
+   las seis acciones a todas las claves. Sin ese archivo, un MultiQuery guardado
+   con clave responde 403, aunque la cuenta propietaria sea superusuario. La
+   concesión no sustituye la denegación predeterminada.
+
+4. **Dispositivo reservado.** El UUID
+   `00000000-0000-0000-0000-000000000000` se reserva para la comprobación de la
+   denegación sintética. Si una política de claves nombra ese dispositivo,
+   QuerySource deshabilita el MultiQuery con clave y responde 403.
+
+5. **Cómo escribir una concesión.** Una concesión identifica la clave mediante
+   `user_id` y `device_id`, enumera el slug exacto y cada acción exacta, usa
+   `enforcing: true` y tiene una prioridad superior a 500. Mantén una política
+   por clave y pipeline. Este es el patrón de `policies/apikeys.yaml` (sustituye
+   únicamente los valores de ejemplo por los de la clave):
+
+   ```yaml
+   # - name: powerbi_roadshows_key
+   #   effect: allow
+   #   resources: ["slug:Roadshows_projected_exec"]
+   #   actions: ["slug:multi_execute"]
+   #   subjects:
+   #     auth_methods: ["apikey"]
+   #     api_keys:
+   #       - user_id: 1234
+   #         device_id: "00000000-0000-4000-8000-000000000001"
+   #   priority: 600
+   #   enforcing: true
+   ```
+
+   Además, igual que en una consulta guardada individual, la cuenta propietaria
+   necesita `datasource:use` sobre el datasource de cada consulta hija (`db` si
+   la definición no nombra otro) y `driver:use` sobre `driver:db`. Una
+   denegación para claves sobre cualquiera de esos recursos responde 404 antes
+   de iniciar los hijos. El nombre del driver es siempre `db`, también en la
+   ruta individual, así que una política sobre otro nombre de driver no aplica.
+
+6. **Rotación.** Una clave rotada recibe un `device_id` nuevo y pierde las
+   concesiones anteriores. Actualiza la política con el nuevo par
+   `user_id`/`device_id` durante el periodo de gracia; después retira la
+   concesión del dispositivo anterior.
+
+7. **Respuestas de error.** Una solicitud con clave que no supera la validación
+   del cuerpo responde 400. Una evidencia de política ausente, insegura o
+   inconclusa, un componente no compatible o un permiso que no constituye una
+   concesión exacta responde 403. Una denegación ordinaria de la política,
+   incluida la denegación predeterminada de una clave sin concesión, responde
+   404. Los rechazos de la comprobación previa ocurren antes de iniciar los hijos. Si un
+   hijo es denegado durante su ejecución, también responde 404 y no se ejecutan
+   las transformaciones ni los destinos, pero otros hijos y sus hooks concedidos
+   pueden haberse ejecutado ya; la respuesta no revierte sus efectos.
+
+8. **Cuenta de baja confianza.** Emite las claves de informes a un usuario
+   dedicado y de privilegios mínimos, nunca a una cuenta personal o de
+   superusuario: una clave filtrada puede leer todos los slugs que su propietario
+   pueda leer, aunque no tenga concesiones de MultiQuery.
+
+9. **Versión requerida.** Esta integración requiere `navigator-auth` 1.1.0 o
+   posterior, porque las concesiones usan los selectores `auth_methods` y
+   `api_keys` con el par verificado de usuario y dispositivo.
 
 Cada ejecución HTTP genera un log de invocación y un evento final
 `querysource.query.usage` en el AuditLog compartido. Incluye operación,
@@ -340,7 +429,7 @@ con 499. El evento omite SQL, parámetros, claves y mensajes de error.
 
 Activa `ENABLE_AUDIT_LOG=true` y `AUDIT_OTEL_ENABLED=true` para enviar una
 copia al colector OTLP, o usa `AUDIT_BACKEND=otel` para enviar solo por OTLP.
-Configura `OTEL_EXPORTER_OTLP_ENDPOINT` y `OTEL_SERVICE_NAME=querysource`
+Configura `NAVAUTH_OTEL_EXPORTER_OTLP_ENDPOINT` y `NAVAUTH_OTEL_SERVICE_NAME=querysource`
 en el entorno del proceso. Con un MeterProvider en la aplicación, OpenTelemetry
 también publica el contador `querysource.query.calls` y el histograma
 `querysource.query.duration` (segundos). Las etiquetas se limitan a operación,

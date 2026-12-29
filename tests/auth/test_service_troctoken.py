@@ -95,7 +95,7 @@ async def test_policies_decide(service: SimpleNamespace) -> None:
 
 
 async def test_token_runs_no_stored_multi(service: SimpleNamespace) -> None:
-    """A stored pipeline can write: it stays closed, as for API keys."""
+    """A stored pipeline can write: it stays closed, unlike for API keys with explicit grants."""
     service.definition.runtime.provider = "multi"
     assert (await service.client.get(_PATH, headers=_HEADERS)).status == 403
     service.source.assert_not_awaited()
