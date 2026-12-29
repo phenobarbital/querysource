@@ -411,7 +411,10 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
 - **Rules**:
   - Use one lookup path for discovery, metadata and direct reads. Build the default-store candidate
     map from enabled, single, parser-backed SQL definitions. Exclude raw SQL even with declared columns,
-    multi-query definitions and other providers. Verify the actual provider supports the parser path.
+    multi-query definitions and other providers. Eligibility and name collisions are decided from the
+    stored definition only, without resolving a provider or datasource. The actual provider is checked
+    after `datasource:use` / `driver:use`, in `get()`; a set whose provider does not qualify is hidden,
+    and still counts towards a name collision.
     Raw SQL bypasses conditions at `querysource/providers/sql.py:143-145`.
   - Resolve the principal for each request. Apply `build_program_predicate` with bound arguments,
     including deny-all, following `QueryDescribe._load_visible`. Intersect with `filter_visible` for
@@ -429,7 +432,9 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
     reserved virtual property names or invalid identifiers.
   - Properties: `attributes.odata.columns` when present (source `declared`); else
     `provider.describe_columns()` under `QS_DESCRIBE_COLUMNS_TIMEOUT`, accepted only when every column has a
-    type (source `prepare`). Otherwise the slug is not exposed and the reason is logged.
+    type (source `prepare`). It is called only on providers that override
+    `BaseProvider.describe_columns`; the default runs the query with `LIMIT 0`, so other providers need
+    declared columns. Otherwise the slug is not exposed and the reason is logged.
   - A slug whose rendered query keeps unresolved non-reserved placeholders is not exposed (same test as
     `QueryDescribe.columns`).
   - Validate a non-empty declared `key` or, if absent, a non-empty `stable_order`. The chosen tuple
@@ -1311,3 +1316,4 @@ open until §4 and §5 pass.
 | 0.4 | 2026-12-28 | Codex | Assigned gateway OAuth and end-to-end testing to TASK-979 and included the test in feature validation. |
 | 0.5 | 2026-12-28 | Jesus Lara | Owner decisions: spikes 1–3 first (Module 0), single tenant, environment-injected host and tenant, key rotation through navigator-auth FEAT-144. |
 | 0.6 | 2026-12-29 | Jesus Lara | Discovery takes an authorizer callback; prepared schemas are not cached without a caller scope; range merge needs opposite bounds. |
+| 0.7 | 2026-12-29 | Jesus Lara | Eligibility and collisions come from the stored definition; the provider is checked after authorization; column types only from providers with their own describe_columns. |

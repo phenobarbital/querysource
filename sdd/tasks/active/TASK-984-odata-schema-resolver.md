@@ -123,6 +123,9 @@ async def columns(self, request)                                    # line 299: 
 - SQL identifiers and predicates follow `_load_visible`: bound arguments only, never interpolated values.
 - The cache stores `EntitySchema` objects only, with a monotonic timestamp; it never stores a visibility decision or a failure. Declared schemas are keyed `(store, slug, revision, "")`. Prepared schemas are keyed `(store, slug, revision, cache_scope)` and are neither read nor written when `cache_scope` is `None` or empty.
 - `visible` awaits `authorize(definition)` for every survivor **before** `get`, so before any cache read or prepare. A refusal omits the set. `authorize` is a required keyword argument with no default. Test with a warm cache that a refused definition is omitted without `get`.
+- **Candidates (stored definition only; never resolve a provider or datasource here).** Exclude `is_raw`, `provider` equal to `"multi"`, `"semantic"`, `"http"` or `"rest"` (`EXTERNAL_PROVIDERS`), an empty `query_raw`, and anything not opted in. Any other `provider` value, including a datasource name, is a candidate. Collisions are computed over all candidates, before caller filtering.
+- **Actual provider (in `get`, which runs after authorization).** Build it once as `_describe` does (`QS(..., definition=definition)`, `build_provider()`, `get_source()`, always `close()`). It qualifies when it is an instance of `sqlProvider`, `mysqlProvider` or `sqlserverProvider` and not of `scylladbProvider`, and is not raw. Otherwise raise `ODataError("not_found")`; `visible` omits it. The unresolved-placeholder test applies on this provider to declared and prepared schemas alike. A cache hit skips all of it.
+- **Column types.** Call `describe_columns()` only when `type(provider).describe_columns is not BaseProvider.describe_columns` (today `pgProvider` and `bigqueryProvider`, so also `db`). Otherwise the slug needs declared columns: the base method runs the query with `LIMIT 0`.
 - Load default-store definitions through `DefinitionRepository` (`repo.registry.resolve(None)`, then `await repo.get(QueryIdentity(store=store, slug=slug))`), built as `get_definition_repository` does (`querysource/interfaces/connections.py:479-497`). `legacy_store().loader` returns a bare `QueryModel`, not a `LoadedDefinition`.
 - A collision of entity-set names drops both slugs from the name map before any caller filtering; log one warning per pair.
 - Unknown or hidden set → `ODataError("not_found", ...)` with a message that does not reveal whether the slug exists.
@@ -279,7 +282,9 @@ class SchemaResolver:
 ## Acceptance Criteria
 
 - [ ] Only `enabled is True` exposes a slug; `"true"`, `1`, `null`, missing → not exposed.
-- [ ] Raw SQL, multi-query and non-SQL definitions are never candidates, even with declared columns.
+- [ ] Raw SQL, multi-query, semantic and external definitions are never candidates, even with declared columns; a definition whose actual provider is not parser-backed SQL is `not_found` from `get` and absent from `visible`.
+- [ ] Building the candidate map resolves no provider or datasource.
+- [ ] A provider without its own `describe_columns` is never asked for columns.
 - [ ] Declared columns are used without a prepare call; a prepared column without type hides the slug with a logged reason.
 - [ ] Two slugs with one entity-set name are both unreachable.
 - [ ] A schema without `key` and without `stable_order`, with a nullable key field, an invalid zone or a virtual-name collision is rejected.
@@ -342,6 +347,6 @@ def test_schema_declared_wins():
 
 **Completed by**:
 **Date**:
-**Notes**: BLOCKED, not implemented (2026-12-29, second run). Spec Module 4 builds the candidate map (provider supports parser-backed SQL, name collisions removed) before caller filtering, but datasource:use and driver:use come before provider resolution, so eligibility cannot resolve providers there. Owner decision needed. The second point raised (BigQuery describe executing the query) is settled: TASK-990 is merged and is now a dependency.
+**Notes**:
 
 **Deviations from spec**: none
