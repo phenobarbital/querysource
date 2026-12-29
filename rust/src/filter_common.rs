@@ -147,6 +147,10 @@ pub fn process_entry(entry: &FilterEntry) -> Option<String> {
     match value {
         FilterValue::List(items) => process_list_value(key, items, &name, &end, _format),
         FilterValue::Str(s) => process_str_value(key, s, &name, &end),
+        FilterValue::Int(_) | FilterValue::Bool(_) | FilterValue::Float(_) if end == "!" => {
+            // SECURITY (FEAT-191): typed negated values use the base key.
+            Some(format!("{} != {}", name, value.as_str()))
+        }
         FilterValue::Int(i) => Some(format!("{} = {}", key, i)),
         FilterValue::Bool(b) => Some(format!("{} = {}", key, b)),
         FilterValue::Float(f) => Some(format!("{} = {}", key, f)),
