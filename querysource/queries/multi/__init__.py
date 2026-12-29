@@ -194,10 +194,23 @@ KEYED_WRITE_DESTINATIONS: frozenset[str] = WRITE_DESTINATIONS | frozenset(
 )
 
 #: Transform steps that run in-process on the DataFrame (no capability needed).
-LOCAL_TRANSFORMS: frozenset[str] = frozenset({
-    "correlation", "crosstab", "DropCols", "FilterCols", "Forecast", "Map", "NormalizeColumns",
-    "pivot", "PluckCols", "tDiff", "tExplode", "tOrder", "tPandas",
-})
+LOCAL_TRANSFORMS: frozenset[str] = frozenset(
+    {
+        "correlation",
+        "crosstab",
+        "DropCols",
+        "FilterCols",
+        "Forecast",
+        "Map",
+        "NormalizeColumns",
+        "pivot",
+        "PluckCols",
+        "tDiff",
+        "tExplode",
+        "tOrder",
+        "tPandas",
+    }
+)
 
 
 def _pipeline_step_names(options: Mapping[str, Any], option: str) -> list[str]:

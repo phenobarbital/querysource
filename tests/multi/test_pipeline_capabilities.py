@@ -1,4 +1,5 @@
 """Capability classification of loaded MultiQuery pipelines (FEAT-189, TASK-1000)."""
+
 from pathlib import Path
 from typing import Any
 
