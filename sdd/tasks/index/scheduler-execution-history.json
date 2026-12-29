@@ -94,7 +94,7 @@
       "feature_id": "FEAT-181",
       "feature": "scheduler-execution-history",
       "spec": "sdd/specs/scheduler-execution-history.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [],
@@ -102,8 +102,9 @@
       "parallelism_notes": "no dependencies; only touches querysource/repositories/definitions.py",
       "assigned_to": null,
       "started_at": "2026-12-29T00:14:16+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-933-durable-pause-repository.md"
+      "completed_at": "2026-12-29T00:27:22+00:00",
+      "file": "sdd/tasks/completed/TASK-933-durable-pause-repository.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-934",
