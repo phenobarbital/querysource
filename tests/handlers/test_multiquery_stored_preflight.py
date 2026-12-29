@@ -172,7 +172,7 @@ async def test_pbac_disabled_checks_nothing(v3: SimpleNamespace, monkeypatch: py
     handler.logger = MagicMock()
     request = MagicMock(spec=web.Request)
     request.app = {}
-    await handler._authorize_pipeline(request, {"b": {"slug": "secret"}, **_RAW}, {"f": {}}, {})
+    await handler._authorize_pipeline(request, {"b": {"slug": "secret"}, **_RAW}, {"f": {}}, [], {})
     enforce.assert_not_awaited()
 
 

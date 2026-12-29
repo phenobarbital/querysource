@@ -221,7 +221,7 @@ class QueryHandler(AbstractHandler):
                 raise
 
     async def _authorize_pipeline(
-        self, request: web.Request, queries: dict, files: dict, options: dict
+        self, request: web.Request, queries: dict, files: dict, sources: list, options: dict
     ) -> None:
         """Check every resource of a loaded stored pipeline before it runs.
 
@@ -232,6 +232,7 @@ class QueryHandler(AbstractHandler):
             request: The current aiohttp web request.
             queries: The ``queries`` mapping of the pipeline.
             files: The ``files`` mapping of the pipeline.
+            sources: The normalized ``sources`` list of the pipeline.
             options: The remaining pipeline options, ``Output`` included.
 
         Raises:
