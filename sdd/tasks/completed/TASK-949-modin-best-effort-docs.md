@@ -157,7 +157,7 @@ modin = ["modin>=0.37.1", "distributed"]
 
 - [x] AC-1: `pyproject.toml` `[modin]` extra has an inline comment stating best-effort status and the uv-override requirement.
 - [x] AC-2: `querysource/outputs/dt/modin.py` module docstring mentions best-effort and the pandas 3 incompatibility.
-- [ ] AC-3: All existing modin fallback tests pass (`pytest tests/unit/test_pandas3_modin_fallback.py`).
+- [x] AC-3: All existing modin fallback tests pass (`pytest tests/unit/test_pandas3_modin_fallback.py`).
 - [ ] AC-4: No functional regression — `ruff check` passes on the affected files.
 
 ---
@@ -199,6 +199,9 @@ task Scope). Coder attempts `gpt-6.1-terra` and `gpt-6.2-sol` delivered no chang
 module/class docstring conflict (empty_delivery; not filed as model feedback).
 AC-3: 4 passed, engine merge-tier validation green (after `setup.py build_ext --inplace` in the worktree).
 AC-4: `ruff check` reports two pre-existing findings (B026, B012) in `modinFormat.serialize`, not touched.
+
+**Review fix**: `88f76e0f` — the extra does not resolve for consumers under plain `uv` either; comments and
+docstrings now say a pandas override is required. 4 tests passed after the fix.
 
 **Deviations from spec**: `black` was not run on `modin.py` (keeps the diff docstring-only). Spec goal G2
 (clear pip-time signal) is met only by comments; spec §2 mentions a dependency marker that §2 Key
