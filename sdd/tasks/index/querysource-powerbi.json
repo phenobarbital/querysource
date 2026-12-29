@@ -118,7 +118,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "S",
       "depends_on": [
@@ -128,8 +128,9 @@
       "parallelism_notes": "Needs tests/odata/__init__.py from TASK-981 (the test package). Only task that modifies querysource/conf.py.",
       "assigned_to": null,
       "started_at": "2026-12-29T12:50:58+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-982-odata-settings.md"
+      "completed_at": "2026-12-29T13:02:32+00:00",
+      "file": "sdd/tasks/completed/TASK-982-odata-settings.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-983",
