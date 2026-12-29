@@ -131,6 +131,10 @@ BUILD_CASES = [
         0,
         "SELECT * FROM t",
     ),
+    ("SELECT * FROM t {filter} {limit}", {}, ["a"], 10, "SELECT TOP 10 a FROM t"),
+    ("SELECT {fields} FROM t {filter} {offset} {limit}", {}, ["a"], 10, "SELECT TOP 10 a FROM t"),
+    ("SELECT a FROM t {filter} {limit}", {}, [], 10, "SELECT a FROM t"),
+    ("SELECT {limit} {fields} FROM t {filter} {limit}", {}, ["a"], 10, "SELECT TOP 10 a FROM t"),
 ]
 
 

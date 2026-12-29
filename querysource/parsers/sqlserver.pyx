@@ -72,10 +72,12 @@ cdef class msSQLParser(SQLParser):
         cdef str _sql = sql
 
         # adding option if not exists:
+        # TOP gets its own slot: a slug may carry a trailing `{limit}` too.
         if '{fields}' in self.query_raw:
-            _sql = _sql.replace('SELECT {fields} FROM', 'SELECT {limit} {fields} FROM')
+            _sql = _sql.replace('SELECT {fields} FROM', 'SELECT {mssql_top} {fields} FROM')
         else:
-            _sql = _sql.replace('SELECT * FROM', 'SELECT {limit} {fields} FROM')
+            _sql = _sql.replace('SELECT * FROM', 'SELECT {mssql_top} {fields} FROM')
+        _sql = _sql.replace('SELECT {limit} ', 'SELECT {mssql_top} ')
         # verify FIELDS:
         if isinstance(self.fields, list) and len(self.fields) > 0:
             fields = ', '.join(self.fields)
@@ -93,11 +95,8 @@ cdef class msSQLParser(SQLParser):
 
         if self._procedure is True:
             return _sql
-        if limit:
-            _sql = _sql.format_map(SafeDict(limit=f"TOP {limit}"))
-        else:
-            _sql = _sql.format_map(SafeDict(limit=''))
-        return _sql
+        top = f"TOP {limit}" if limit else ''
+        return _sql.format_map(SafeDict(mssql_top=top, limit=''))
 
     async def filter_conditions(self, sql):
         """WHERE conditions (rayon-parallel Rust fast-path)."""

@@ -45,15 +45,18 @@ _SQL_TOKENS = re.compile(
     r"'(?:[^']|'')*'|\"[^\"]*\"|`[^`]*`|--[^\n]*|/\*.*?\*/|(?P<open>\()|(?P<close>\))|(?P<order>\border\s+by\b)",
     re.IGNORECASE | re.DOTALL,
 )
+# What `SQLParser.order_by` sees: it skips single-quoted strings only, so comments and quoted identifiers count.
+_PARSER_TOKENS = re.compile(
+    r"'(?:[^']|'')*'|(?P<open>\()|(?P<close>\))|(?P<order>(?<![a-z0-9])order by(?![a-z0-9]))",
+    re.IGNORECASE,
+)
 _ORDER_CAPABILITIES: frozenset[str] = frozenset({caps.SORT, caps.LIMIT, caps.OFFSET})
 
 
-def _has_own_order(runtime: Any) -> bool:
-    """Return whether the definition orders its own result, which the parser would put first."""
-    if (getattr(runtime, "conditions", None) or {}).get("order_by"):
-        return True
+def _has_outer_order(sql: str, tokens: re.Pattern[str]) -> bool:
+    """Return whether ``tokens`` finds an ``ORDER BY`` outside every parenthesis."""
     depth = 0
-    for token in _SQL_TOKENS.finditer(str(getattr(runtime, "query_raw", "") or "")):
+    for token in tokens.finditer(sql):
         if token["open"]:
             depth += 1
         elif token["close"]:
@@ -61,6 +64,18 @@ def _has_own_order(runtime: Any) -> bool:
         elif token["order"] and depth == 0:
             return True
     return False
+
+
+def _has_own_order(runtime: Any) -> bool:
+    """Return whether the requested order cannot safely be pushed into the definition's query.
+
+    True when the definition orders its own result, or when the parser would take some other text
+    for an outer ``ORDER BY`` and extend it.
+    """
+    if (getattr(runtime, "conditions", None) or {}).get("order_by"):
+        return True
+    sql = str(getattr(runtime, "query_raw", "") or "")
+    return any(_has_outer_order(sql, tokens) for tokens in (_SQL_TOKENS, _PARSER_TOKENS))
 
 
 class ODataService(QSUrlService):

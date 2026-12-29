@@ -386,17 +386,34 @@ async def test_odata_stored_ordering_is_replaced_by_request(monkeypatch):
         "SELECT * FROM (SELECT * FROM sales ORDER BY amount) AS nested",
         "SELECT row_number() OVER (ORDER BY amount) AS rn FROM sales",
         "SELECT 'ORDER BY amount' AS note FROM sales",
-        "SELECT * FROM sales -- ORDER BY amount\n",
-        "SELECT * FROM sales /* ORDER BY amount */",
     ],
 )
-def test_odata_nested_quoted_and_commented_order_stays_pushable(monkeypatch, query_raw):
+async def test_odata_nested_and_string_order_stays_pushable(monkeypatch, query_raw):
     env = Env(monkeypatch)
     stored = definition(query_raw=query_raw)
 
     capabilities, _ = env.service._pushdown_limits(stored, CAPS)
 
     assert capabilities == CAPS
+    parser = SQLParser(definition=None, conditions=QueryObject(query_raw=query_raw), query=query_raw)
+    parser.ordering = ["sale_id"]
+    assert await parser.order_by(query_raw) == f"{query_raw} ORDER BY sale_id"
+
+
+@pytest.mark.parametrize(
+    "query_raw",
+    [
+        "SELECT * FROM sales -- ORDER BY amount\n",
+        "SELECT * FROM sales /* ORDER BY amount */",
+        'SELECT amount AS "order by" FROM sales',
+    ],
+)
+def test_odata_text_the_parser_takes_for_an_order_is_residual(monkeypatch, query_raw):
+    env = Env(monkeypatch)
+
+    capabilities, _ = env.service._pushdown_limits(definition(query_raw=query_raw), CAPS)
+
+    assert not capabilities & odata_module._ORDER_CAPABILITIES
 
 
 async def test_odata_paging_nextlink(monkeypatch):
