@@ -339,7 +339,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [
@@ -350,8 +350,9 @@
       "parallelism_notes": "Exclusive: edits pyproject.toml (package-data), a shared manifest. Registers ODataService from TASK-991 (querysource/handlers/odata.py) and odata_challenge_middleware from TASK-988 (querysource/odata/credentials.py); calls validate_odata_settings from TASK-982 (reached through TASK-988).",
       "assigned_to": null,
       "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-992-odata-wiring-audit.md"
+      "completed_at": "2026-12-29T18:16:35+00:00",
+      "file": "sdd/tasks/completed/TASK-992-odata-wiring-audit.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-993",

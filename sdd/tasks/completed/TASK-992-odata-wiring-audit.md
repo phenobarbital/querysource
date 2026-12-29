@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-188 — QuerySource OData v4 endpoint for Power BI
 **Spec**: `sdd/specs/querysource-powerbi.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: TASK-988, TASK-991
@@ -330,10 +330,17 @@ async def test_odata_usage_outcomes():
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-992
+- Feature: querysource-powerbi
+- Implementation SHA: a87655f5135a8d8b8538a7efedb7bda18b246e40
+- Closed at (UTC): 2026-12-29T18:16:35+00:00
+- Fix commits: none
 
-**Deviations from spec**: none
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| excluded_tests | two environment-dependent tests marked integration, owner-approved, issue:2088a0fdb6c9 |
+| merge_tier | 423 passed; only baseline red test_shared_otlp_export_and_cleanup |
+| seat_summary | Seat: gpt-6.2-sol · Backend: codex · Model: gpt-6.2-sol · Attempts: 3 · Duration: 556s · Tokens: n/a |
