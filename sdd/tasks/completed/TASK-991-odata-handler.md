@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-188 — QuerySource OData v4 endpoint for Power BI
 **Spec**: `sdd/specs/querysource-powerbi.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: L (4-8h)
 **Depends-on**: TASK-982, TASK-984, TASK-985, TASK-986, TASK-987, TASK-988
@@ -331,10 +331,16 @@ async def test_odata_count_is_501():
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-991
+- Feature: querysource-powerbi
+- Implementation SHA: bb29102151bbc08476b3b8b05bccd622115a1302
+- Closed at (UTC): 2026-12-29T17:47:43+00:00
+- Fix commits: none
 
-**Deviations from spec**: none
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| merge_tier | 380 passed, only the 2 failures and 8 errors of issue:3b86ce370b7e |
+| seat_summary | Seat: sonnet · Backend: native · Model: sonnet · Attempts: 2 · Duration: 338s · Tokens: n/a |

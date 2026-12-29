@@ -313,7 +313,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "L",
       "depends_on": [
@@ -328,8 +328,9 @@
       "parallelism_notes": "Reads ODATA_BASE_URL / ODATA_PAGE_SIZE / ODATA_NAMESPACE / ODATA_SCHEMA_CACHE_TTL from TASK-982 (conf.py); uses SchemaResolver from TASK-984 (schema.py), parse_query_options from TASK-985 (parser.py), build_metadata / build_service_document from TASK-986 (csdl.py), page_window / build_collection / error_response from TASK-987 (payload.py), bind_identity / opt_in from TASK-988 (credentials.py). Also modifies querysource/odata/__init__.py created by TASK-981 (reached through TASK-984).",
       "assigned_to": null,
       "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-991-odata-handler.md"
+      "completed_at": "2026-12-29T17:47:43+00:00",
+      "file": "sdd/tasks/completed/TASK-991-odata-handler.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-992",
