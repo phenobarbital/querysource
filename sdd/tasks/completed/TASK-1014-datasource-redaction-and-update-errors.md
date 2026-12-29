@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-194 — Datasource API: complete secret redaction and safe update errors
 **Spec**: `sdd/specs/handlers-datasource-fixes.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: none
@@ -210,10 +210,15 @@ def test_text_without_secrets_is_unchanged(text: str) -> None:
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-1014
+- Feature: handlers-datasource-fixes
+- Implementation SHA: efc947b6474b60d7197b4772d40db8335c58a894
+- Closed at (UTC): 2026-12-29T22:29:11+00:00
+- Fix commits: efc947b6474b60d7197b4772d40db8335c58a894
 
-**Deviations from spec**:
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 1 |
+| seat_summary | Seat: haiku · Backend: native · Model: haiku · Attempts: 1 · Duration: 139s · Tokens: 71420 total |

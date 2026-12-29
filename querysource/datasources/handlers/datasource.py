@@ -1,9 +1,12 @@
 import inspect
+import json
 import logging
 import re
 import uuid
+from collections.abc import Collection
 from functools import partial
 from importlib import import_module
+from urllib.parse import quote, quote_plus, unquote
 
 from aiohttp import web
 from asyncdb import AsyncDB
@@ -42,17 +45,89 @@ _SECRET_KEYS: frozenset[str] = frozenset({
 
 # "://user:secret@" up to the LAST "@": raw passwords may contain "@", "/" or "?".
 _DSN_USERINFO_RE = re.compile(r"(://)([^:@/]*):(.*)@", re.DOTALL)
+_DSN_SECRET_NAMES = (
+    r"(password|passwd|pwd|secret|token|api_key|access_token|client_secret|secret_key|access_key)"
+)
 # "password=secret" in libpq, ODBC and URL query strings.
 _DSN_SECRET_PARAM_RE = re.compile(
-    r"\b(password|passwd|pwd|secret|token|api_key|access_token|client_secret|secret_key|access_key)"
-    r"(\s*=\s*)('[^']*'|\{[^}]*\}|[^&;\s]+)",
+    r"\b" + _DSN_SECRET_NAMES + r"(\s*=\s*)('[^']*'|\{[^}]*\}|[^&;\s]+)",
+    re.IGNORECASE,
+)
+# "://TOKEN@host": a bare token used as the whole userinfo.
+_DSN_TOKEN_USERINFO_RE = re.compile(r"(://)([^:@/\s?#]+)@")
+# Oracle EZ Connect "user/password@//host" or "user/password@host:port".
+# The password is lazily matched up to the first "@" that starts the connect
+# string, so a password that itself contains "@" is fully masked. The bounded
+# lengths and the lookbehind keep the match time linear on long input.
+_ORACLE_USERPASS_RE = re.compile(r"(?<![\w$#.-])([\w$#.-]{1,128})/(\S{1,256}?)@(?=//|[\w.-]{1,253}:\d)")
+# Python or JSON mappings with a quoted key: {'password': 'x'} or {"password": "x"}.
+# The value may hold escaped quotes and may be a bytes literal.
+_DSN_QUOTED_MAPPING_RE = re.compile(
+    r"(['\"])(" + "|".join(sorted(map(re.escape, _SECRET_KEYS | {"passwd"}))) + r")\1"
+    r"(\s*:\s*b?)(['\"])((?:\\.|(?!\4)[^\\])*)\4",
     re.IGNORECASE,
 )
 
 
-def _mask_text(text: str) -> str:
-    """Mask passwords embedded in a DSN, URL or connection string."""
+def _secret_values(value: object) -> set[str]:
+    """Return the values stored under secret keys, at any depth, as strings.
+
+    The password embedded in a submitted ``dsn`` is collected too. Values shorter than 4 characters are skipped: removing them literally would
+    mangle unrelated text, and the patterns of ``_mask_text`` still apply to them.
+    """
+    found: set[str] = set()
+
+    def _collect(item: object) -> None:
+        if isinstance(item, (str, int, float)) and not isinstance(item, bool):
+            if len(str(item)) >= 4:
+                found.add(str(item))
+        elif isinstance(item, dict):
+            for nested in item.values():
+                _collect(nested)
+        elif isinstance(item, (list, tuple)):
+            for nested in item:
+                _collect(nested)
+
+    if isinstance(value, dict):
+        for key, nested in value.items():
+            if str(key).lower() in _SECRET_KEYS:
+                _collect(nested)
+            elif str(key).lower() == "dsn" and isinstance(nested, str):
+                userinfo = _DSN_USERINFO_RE.search(nested)
+                if userinfo:
+                    _collect(userinfo.group(3))
+                    _collect(unquote(userinfo.group(3)))
+                for param in _DSN_SECRET_PARAM_RE.finditer(nested):
+                    _collect(param.group(3).strip("'{}"))
+            else:
+                found |= _secret_values(nested)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            found |= _secret_values(item)
+    return found
+
+
+def _secret_forms(secret: str) -> set[str]:
+    """Return the spellings under which ``secret`` may appear in an error text."""
+    encoded = {quote(secret), quote(secret, safe=""), quote_plus(secret)}
+    encoded |= {re.sub(r"%[0-9A-F]{2}", lambda match: match.group(0).lower(), form) for form in encoded}
+    return encoded | {secret, repr(secret)[1:-1], json.dumps(secret)[1:-1]}
+
+
+def _mask_text(text: str, secrets: Collection[str] = ()) -> str:
+    """Mask passwords embedded in a DSN, URL, connection string or printed mapping.
+
+    Args:
+        text: Text that may reach a response.
+        secrets: Values known to be secret; removed literally, also in URL-encoded and escaped forms.
+    """
+    forms = {form for secret in secrets for form in _secret_forms(secret)}
+    for form in sorted(forms, key=len, reverse=True):
+        text = text.replace(form, "****")
     masked = _DSN_USERINFO_RE.sub(r"\1\2:****@", text)
+    masked = _DSN_TOKEN_USERINFO_RE.sub(r"\1****@", masked)
+    masked = _ORACLE_USERPASS_RE.sub(r"\1/****@", masked)
+    masked = _DSN_QUOTED_MAPPING_RE.sub(r"\1\2\1\3\4****\4", masked)
     return _DSN_SECRET_PARAM_RE.sub(r"\1\2****", masked)
 
 
@@ -392,7 +467,7 @@ class DatasourceView(BaseView):
                         )
             except (ProviderError, DriverError) as ex:
                 return self.error(
-                    response={"error": f"Database Connection Error: {ex}"},
+                    response={"error": f"Database Connection Error: {_mask_text(str(ex))}"},
                     status=401
                 )
             finally:
@@ -651,7 +726,7 @@ class DatasourceView(BaseView):
                     return self.error(
                         response={
                             "message": f"Error deleting Datasource: {ds}",
-                            "error": str(ex)
+                            "error": _mask_text(str(ex))
                         },
                         status=409
                     )
@@ -749,6 +824,11 @@ class DatasourceView(BaseView):
                         return self.error(
                             response={"message": f"Error getting Datasource: {ds}"},
                             status=409
+                        )
+                    except (ValidationError, ValueError) as ex:
+                        return self.error(
+                            response={"message": "Invalid datasource", "fields": _invalid_fields(ex)},
+                            status=406
                         )
                 if not found:
                     try:
