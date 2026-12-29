@@ -396,9 +396,10 @@ API»). Las sesiones y bearer conservan sus controles habituales.
 
 7. **Respuestas de error.** Una solicitud con clave que no supera la validación
    del cuerpo responde 400. Una evidencia de política ausente, insegura o
-   inconclusa, un componente no compatible o la falta de una concesión exacta
-   responde 403. Una denegación ordinaria de la política responde 404. Los
-   rechazos de la comprobación previa ocurren antes de iniciar los hijos. Si un
+   inconclusa, un componente no compatible o un permiso que no constituye una
+   concesión exacta responde 403. Una denegación ordinaria de la política,
+   incluida la denegación predeterminada de una clave sin concesión, responde
+   404. Los rechazos de la comprobación previa ocurren antes de iniciar los hijos. Si un
    hijo es denegado durante su ejecución, también responde 404 y no se ejecutan
    las transformaciones ni los destinos, pero otros hijos y sus hooks concedidos
    pueden haberse ejecutado ya; la respuesta no revierte sus efectos.
