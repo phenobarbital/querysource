@@ -132,7 +132,7 @@
       "feature_id": "FEAT-192",
       "feature": "handlers-multi-tech-debt",
       "spec": "sdd/specs/handlers-multi-tech-debt.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "L",
       "depends_on": [
@@ -144,8 +144,9 @@
       "parallelism_notes": "TASK-1007: needs override_for (querysource/datasources/drivers/pg.py); TASK-1008: both modify querysource/providers/semantic.py; TASK-1010: both modify querysource/handlers/multi.py and querysource/queries/multi/__init__.py",
       "assigned_to": null,
       "started_at": "2026-12-29T22:18:54+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1011-child-identity-and-credentials.md"
+      "completed_at": "2026-12-29T23:15:29+00:00",
+      "file": "sdd/tasks/completed/TASK-1011-child-identity-and-credentials.md",
+      "verification": "partial"
     },
     {
       "id": "TASK-1012",

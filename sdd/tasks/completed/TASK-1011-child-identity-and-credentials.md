@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-192 — MultiQuery access parity: source checks, caller identity and per-user database credentials
 **Spec**: `sdd/specs/handlers-multi-tech-debt.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: L (4-8h)
 **Depends-on**: TASK-1007, TASK-1008, TASK-1010
@@ -266,10 +266,16 @@ async def test_two_callers_are_isolated() -> None:
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-1011
+- Feature: handlers-multi-tech-debt
+- Implementation SHA: 431ce145b0648a2c62cb7088cd66567b5aaaf332
+- Closed at (UTC): 2026-12-29T23:15:29+00:00
+- Fix commits: 1b722d0a56a1ef435d9580e07adba5449785bb82
 
-**Deviations from spec**:
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 1 |
+| host_deferred | tests/providers/test_semantic_provider.py :: command=pytest tests/providers/test_semantic_provider.py -q :: prerequisite=sidemantic |
+| seat_summary | Seat: sonnet · Backend: native · Model: sonnet · Attempts: 2 · Duration: 409s · Tokens: 224162 |
