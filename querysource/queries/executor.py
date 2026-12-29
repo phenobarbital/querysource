@@ -128,6 +128,9 @@ class Executor(BaseQuery):
         """
         try:
             ensure_read_only(self._query.query, driver)
+            # MongoDB receives the parameters as query options too.
+            if driver in ("mongo", "documentdb"):
+                ensure_read_only(self._query.parameters, driver)
         except QueryException as ex:
             self._logger.warning(
                 "queries/run rejected driver=%s datasource=%s reason=%s", driver, self._query.datasource, ex
@@ -150,6 +153,8 @@ class Executor(BaseQuery):
             drv_type = 'asyncdb'
         elif driver := self._query.driver:
             ## using a default driver:
+            if not self.supported_drivers(driver):
+                raise QueryError(message="QS: unsupported driver", code=400)
             drv_type, db = await self.default_driver(driver)
         else:
             raise QueryError(

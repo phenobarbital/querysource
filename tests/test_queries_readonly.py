@@ -139,7 +139,7 @@ _NESTED = "SELECT 1 /* /* */ ; DROP TABLE t; -- */"
 
 
 @pytest.mark.parametrize("driver", ["jdbc", "odbc", "sa", "snowflake", "mysql", "sqlite"])
-def test_rejects_nested_comments(driver: str, monkeypatch) -> None:
+def test_rejects_nested_comments(driver: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """A database that does not nest comments would run the DROP."""
     monkeypatch.setattr(conf, "QS_READONLY_ANSI_DRIVERS", frozenset({"jdbc", "odbc", "sa", "snowflake"}))
     with pytest.raises(QueryNotAllowed, match="nested comments"):
@@ -211,7 +211,7 @@ def test_unmapped_driver_is_refused(driver: str) -> None:
 
 
 @pytest.mark.parametrize("comment", ["/*!50000 INTO OUTFILE '/tmp/x' */", "/*M! INTO OUTFILE '/tmp/x' */"])
-def test_operator_can_accept_a_driver(comment: str, monkeypatch) -> None:
+def test_operator_can_accept_a_driver(comment: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """A listed driver is parsed; an executable comment is still refused."""
     monkeypatch.setattr(conf, "QS_READONLY_ANSI_DRIVERS", frozenset({"jdbc"}))
     assert ensure_read_only("SELECT 1", "jdbc") is None
@@ -236,10 +236,11 @@ def test_memcache_drivers_are_unchecked(driver: str) -> None:
 def test_explain_parenthesised_statement() -> None:
     """Parentheses with nothing after them are the statement, not an option list."""
     assert ensure_read_only("EXPLAIN (SELECT 1)", "pg") is None
-    for query in ("EXPLAIN (ANALYZE) SELECT 1", "EXPLAIN (DELETE FROM t)"):
-        # sqlglot cannot parse "(DELETE FROM t)", so that one is refused as unparseable.
-        with pytest.raises((QueryNotAllowed, ParserError)):
-            ensure_read_only(query, "pg")
+    with pytest.raises(QueryNotAllowed, match="EXPLAIN ANALYZE"):
+        ensure_read_only("EXPLAIN (ANALYZE) SELECT 1", "pg")
+    # sqlglot cannot parse "(DELETE FROM t)", so it is refused as unparseable.
+    with pytest.raises(ParserError):
+        ensure_read_only("EXPLAIN (DELETE FROM t)", "pg")
 
 
 @pytest.mark.parametrize("tail", ["x", "ALLOW FILTERING;"])
@@ -252,7 +253,9 @@ def test_cql_allow_filtering_is_linear(tail: str) -> None:
 
 
 @pytest.mark.parametrize(("method", "driver"), [("parse", "pg"), ("tokenize", "sqlserver")])
-def test_unexpected_parser_error_is_a_parser_error(method: str, driver: str, monkeypatch) -> None:
+def test_unexpected_parser_error_is_a_parser_error(
+    method: str, driver: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Any exception raised by sqlglot answers ParserError."""
 
     def boom(*args, **kwargs):
@@ -274,3 +277,18 @@ def test_rethink_is_refused() -> None:
     """The discontinued driver is no longer an unchecked one."""
     with pytest.raises(QueryNotAllowed):
         ensure_read_only("r.table('users')", "rethink")
+
+
+@pytest.mark.parametrize("tail", [" -- why", " /* why */", ";", " ; -- why"])
+def test_explain_parenthesised_statement_with_trailer(tail: str) -> None:
+    """A comment or ";" after the parentheses does not turn them into options."""
+    assert ensure_read_only(f"EXPLAIN (SELECT 1){tail}", "pg") is None
+
+
+@pytest.mark.parametrize("operator", ["$where", "$function", "$accumulator"])
+@pytest.mark.parametrize("driver", ["mongo", "documentdb"])
+def test_mongo_server_javascript_is_refused(driver: str, operator: str) -> None:
+    """JavaScript operators are refused at any depth."""
+    query = {"collection": "c", "filter": {"$or": [{"a": 1}, {operator: "sleep(1)"}]}}
+    with pytest.raises(QueryNotAllowed, match="JavaScript"):
+        ensure_read_only(query, driver)
