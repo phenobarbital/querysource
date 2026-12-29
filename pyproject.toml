@@ -123,9 +123,10 @@ dependencies = [
 
 [project.optional-dependencies]
 # modin is optional and BEST-EFFORT on pandas >= 3 (FEAT-161, FEAT-183):
-# modin <= 0.37.1 pins pandas < 2.4, so `pip install querysource[modin]` will
-# fail with a resolver conflict.  Only `uv` honours the [tool.uv] override
-# that forces pandas >= 3.  The runtime catches broad Exception on import
+# modin <= 0.37.1 pins pandas < 2.4, so installing the published extra with
+# `pip` or `uv pip` fails with a resolver conflict.  The [tool.uv] override
+# applies to this source checkout only; downstream installs need their own
+# (`uv pip install --override` with `pandas>=3.0,<4`).  The runtime catches broad Exception on import
 # (TASK-835) and falls back to pandas when modin is broken or absent.
 modin = ["modin>=0.37.1", "distributed"]
 
@@ -331,8 +332,8 @@ known-first-party = ["querysource"]
 link-mode = "copy"
 # FEAT-158: asyncdb[boto3] pins aiobotocore==2.15.2 and aioboto3==13.2.0, which conflict with s3fs>=2026.9.
 # FEAT-161/FEAT-183: modin<=0.37.1 declares pandas<2.4; override so the
-# optional [modin] extra stays lockable alongside pandas>=3.  This override is
-# uv-only — pip install querysource[modin] will hit a resolver conflict.
+# optional [modin] extra stays lockable alongside pandas>=3.  It is not part of
+# the package metadata, so installs of querysource[modin] do not inherit it.
 # modin is opt-in and best-effort on pandas 3.
 override-dependencies = ["aiobotocore[boto3]>=2.25,<2.26", "aioboto3>=15", "pandas>=3.0,<4"]
 

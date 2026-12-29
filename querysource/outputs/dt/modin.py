@@ -1,8 +1,9 @@
 """Modin output format (best-effort on pandas >= 3).
 
 modin <= 0.37.1 declares ``pandas < 2.4``, which is incompatible with the
-project's ``pandas >= 3`` floor. The ``[modin]`` extra only resolves under
-``uv`` (through its dependency override).
+project's ``pandas >= 3`` floor. The ``[modin]`` extra only resolves where a
+pandas override is applied: in this source checkout (``uv sync --extra modin``)
+or downstream with your own ``uv`` override.
 """
 from querysource.exceptions import QueryException
 
@@ -17,8 +18,9 @@ class modinFormat(OutputFormat):
        modin <= 0.37.1 declares ``pandas < 2.4``.  This output format is
        available only when modin imports successfully; on pandas 3 it may
        raise at init time, which is surfaced as a ``QueryException``.
-       Install with ``uv pip install querysource[modin]`` (pip cannot
-       resolve the extra against pandas >= 3).
+       Install with ``uv pip install --override overrides.txt
+       "querysource[modin]"``, where the file contains ``pandas>=3.0,<4``.
+       Without an override, ``pip`` and ``uv pip`` hit a resolver conflict.
     """
     def __init__(self):
         try:
