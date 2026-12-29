@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-181 — Scheduler Execution History
 **Spec**: `sdd/specs/scheduler-execution-history.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: medium
 **Estimated effort**: M (2-4h)
 **Depends-on**: TASK-929
@@ -173,4 +173,8 @@ existing imports, plus the conf import above.
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+Seat: gpt-5.6-luna (codex), 1 attempt, 195 s; review fix 53b8ed34 (send task now strongly referenced,
+feedback coder-feedback:410434dd16eb5c012f37bdaa).
+Verification: tests/scheduler 61 passed, 1 skipped. Merge-tier run: 41 passed, 1 failed (test_move_route_is_not_shadowed_by_the_meta_route
+writes templates/.compiled in the read-only primary checkout; environmental).
+Gap: only the telegram and none providers send; email and slack log a warning.

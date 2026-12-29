@@ -347,4 +347,9 @@ def test_record_detail_noop_outside_run():
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+BLOCKED (not implemented): this task contradicts the approved spec.
+- Spec Module 1: connection params like DocumentDB, "opened with AsyncDB(\"mongo\", params=...)" (pattern multi/destinations/dwh.py:244-246).
+- This task, Key Constraints: "Use Motor directly, not AsyncDB(\"mongo\")" for insert_one + DuplicateKeyError and a long-lived client.
+The codebase conventions also require database access through asyncdb.
+Owner decision needed. Suggested: follow the spec, open with AsyncDB and use the underlying collection (conn[db][collection].insert_one),
+as dwh.py does, after confirming it keeps DuplicateKeyError and a long-lived client; then update this task's constraint and blueprint.
