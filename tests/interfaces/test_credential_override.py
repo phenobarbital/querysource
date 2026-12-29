@@ -6,8 +6,8 @@ from urllib.parse import unquote, urlsplit
 import pytest
 
 from querysource.auth.credentials import CredentialResolver, ResolvedCredentials
-from querysource.db_roles import DBRole, build_credentials
 from querysource.datasources.drivers.pg import pgDriver
+from querysource.db_roles import DBRole, build_credentials
 from querysource.interfaces.connections import DATASOURCES, Connection
 
 
