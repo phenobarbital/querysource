@@ -55,23 +55,27 @@ def definition(
 
 
 class StubStore:
-    """Expose the repository's get, registry and connection contracts."""
+    """Expose the repository's definition read, registry and connection contracts."""
 
     def __init__(self, definitions: list[LoadedDefinition]) -> None:
         """Index fixture data and record the scoped program query."""
         self.definitions = {item.identity.slug: item for item in definitions}
         self.registry = self
         self.program_args: tuple = ()
+        self.reads = 0
 
     def resolve(self, tenant: str | None) -> QueryStore:
         """Return the default store only."""
         assert tenant is None
         return STORE
 
-    async def get(self, identity: QueryIdentity) -> LoadedDefinition:
+    async def odata_enabled(self, store: QueryStore) -> tuple[LoadedDefinition, ...]:
         """Return the same detached definitions used in assertions."""
-        assert identity.store == STORE
-        return self.definitions[identity.slug]
+        assert store == STORE
+        self.reads += 1
+        return tuple(
+            item for item in self.definitions.values() if odata_attributes(item.runtime.attributes) is not None
+        )
 
     async def connection_factory(self) -> AbstractAsyncContextManager[StubStore]:
         """Provide a stub metadata connection."""
@@ -83,14 +87,7 @@ class StubStore:
         yield self
 
     async def fetch_all(self, sql: str, *args: Any) -> list[dict]:
-        """Return all slugs or the ones matching the program predicate."""
-        if '"attributes"' in sql:
-            assert args == (True,)
-            return [
-                {"query_slug": slug}
-                for slug, item in self.definitions.items()
-                if odata_attributes(item.runtime.attributes) is not None
-            ]
+        """Return the slugs matching the program predicate."""
         assert '"query_slug" = ANY($1::text[])' in sql
         assert 'lower("program_slug") = ANY($2::text[])' in sql
         self.program_args = args
@@ -435,3 +432,17 @@ async def test_schema_visible_omits_only_access_denied_set(
 
     assert [item.slug for item in result] == ["allowed"]
     assert describe.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_one_definition_read_whatever_the_published_count(
+    resolver: SchemaResolver, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Listing and lookup each read the store once for three published slugs."""
+    request, store, _ = discovery_request(monkeypatch, [definition("one"), definition("two"), definition("three")])
+    install_probe(monkeypatch, PreparedProvider())
+
+    result = await resolver.visible(request, None, authorize=AsyncMock(return_value=SchemaAccess(True)))
+    assert len(result) == 3 and store.reads == 1
+    await resolver.resolve_definition(request, None, "two")
+    assert store.reads == 2

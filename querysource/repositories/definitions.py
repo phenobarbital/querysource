@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from asyncdb.drivers.pg import UndefinedColumnError, UndefinedTableError, pg
+from datamodel.exceptions import ValidationError
 
 from querysource.cache_identity import definition_revision
 from querysource.models import QueryModel
@@ -342,6 +343,11 @@ class DefinitionRepository:
                 f"Query not found: {identity.slug!r}",
                 error_code="query_not_found",
             )
+        return self._load(identity, row)
+
+    def _load(self, identity: QueryIdentity, row: Mapping[str, Any]) -> LoadedDefinition:
+        """Build the detached runtime model and revision of one persisted row."""
+        store = identity.store
         persisted, legacy_program_slug = self._row_to_persisted(row, store)
         # A stored program_slug changes query meaning, so it is part of the revision.
         if store.has_program_slug:
@@ -350,6 +356,26 @@ class DefinitionRepository:
             revision = definition_revision(persisted)
         runtime = self._runtime_model(persisted, store, legacy_program_slug)
         return LoadedDefinition(identity=identity, runtime=runtime, revision=revision)
+
+    async def odata_enabled(self, store: QueryStore) -> tuple[LoadedDefinition, ...]:
+        """Return every definition published through OData, by slug, in one query.
+
+        A row that does not validate is logged and omitted.
+        """
+        sql = (
+            f"SELECT * FROM {self._qualified_table(store)} "
+            """WHERE "attributes"->'odata'->'enabled' = to_jsonb($1::boolean) ORDER BY "query_slug" """
+        )
+        async with await self.connection_factory() as conn:
+            rows = await conn.fetch_all(sql, True)
+        loaded = []
+        for row in rows or []:
+            identity = QueryIdentity(store=store, slug=row["query_slug"])
+            try:
+                loaded.append(self._load(identity, row))
+            except ValidationError:
+                _logger.warning("Omitting invalid stored definition for slug %r", identity.slug)
+        return tuple(loaded)
 
     async def list(self, store: QueryStore, params: Mapping[str, Any]) -> DefinitionPage:
         """Validate owner-specific projections/filter/sort; bind page/count values."""

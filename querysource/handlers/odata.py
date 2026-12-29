@@ -173,13 +173,16 @@ class ODataService(QSUrlService):
     ) -> SchemaAccess:
         """Resolve the definition's provider and enforce ``datasource:use`` and ``driver:use``.
 
+        A provider that cannot be built raises, after the probe is closed.
+
         Args:
             request: The current request.
             definition: The stored definition to resolve.
             identity: The verified caller.
 
         Returns:
-            Whether access is allowed, and the cache scope when datasource and driver are known.
+            Whether access is allowed, the provider's capabilities, and the cache scope when
+            datasource and driver are known.
         """
         query = QS(
             slug=definition.identity.slug,
@@ -195,6 +198,8 @@ class ODataService(QSUrlService):
                 datasource, driver = await self._enforce_source_pbac(request, query)
             except web.HTTPNotFound:
                 return SchemaAccess(False)
+            provider = query._qs  # pylint: disable=protected-access
+            capabilities, residual_scan = provider.capabilities, provider.residual_scan
         finally:
             try:
                 await query.close()
@@ -203,7 +208,7 @@ class ODataService(QSUrlService):
         scope = None
         if datasource and driver:
             scope = json.dumps([str(identity.user_id), str(datasource), str(driver)])
-        return SchemaAccess(True, scope)
+        return SchemaAccess(True, scope, capabilities, residual_scan)
 
     async def _visible_schemas(self, request: web.Request) -> list[EntitySchema]:
         """Return the schemas of the entity sets the caller may execute."""
@@ -271,12 +276,11 @@ class ODataService(QSUrlService):
             if emit:
                 ir["sort"] = [{"column": column, "order": "desc" if desc else "asc"} for column, desc in order]
                 ir["limit"], ir["offset"] = fetch, offset
-                capabilities, residual_scan = await self.resolve_capabilities(request, slug, None)
-                pushable, residual_columns = self._pushdown_limits(definition, capabilities)
+                pushable, residual_columns = self._pushdown_limits(definition, access.capabilities)
                 conditions, plan = split(
                     ir,
                     pushable,
-                    residual_scan=residual_scan,
+                    residual_scan=access.residual_scan,
                     strict_literals=True,
                     residual_columns=residual_columns,
                 )

@@ -72,12 +72,18 @@ class StubStore:
     def __init__(self, *definitions: LoadedDefinition) -> None:
         self.definitions = {item.identity.slug: item for item in definitions}
         self.registry = self
+        self.reads = 0
 
     def resolve(self, tenant: str | None) -> QueryStore:
         return STORE
 
-    async def get(self, identity: QueryIdentity) -> LoadedDefinition:
-        return self.definitions[identity.slug]
+    async def odata_enabled(self, store: QueryStore) -> tuple[LoadedDefinition, ...]:
+        self.reads += 1
+        return tuple(
+            item
+            for _, item in sorted(self.definitions.items())
+            if schema_module.odata_attributes(item.runtime.attributes) is not None
+        )
 
     async def connection_factory(self) -> Any:
         return self._connection()
@@ -87,12 +93,6 @@ class StubStore:
         yield self
 
     async def fetch_all(self, sql: str, *args: Any) -> list[dict]:
-        if '"attributes"' in sql:
-            return [
-                {"query_slug": slug}
-                for slug, item in self.definitions.items()
-                if schema_module.odata_attributes(item.runtime.attributes) is not None
-            ]
         slugs, programs = args
         return [
             {"query_slug": slug, "program_slug": item.runtime.program_slug}
@@ -173,13 +173,14 @@ class Env:
 
         self.service = ODataService()
         self.service._enforce_pbac = self._enforce_pbac
-        self.service.resolve_capabilities = AsyncMock(side_effect=lambda *args: (self.caps, True))
         self.service.get_source = self._get_source
 
     def _probe(self, **kwargs: Any) -> SimpleNamespace:
         probe = SimpleNamespace(
             build_provider=AsyncMock(side_effect=self.probe_failure),
-            _qs=SimpleNamespace(_definition=SimpleNamespace(provider="warehouse")),
+            _qs=SimpleNamespace(
+                _definition=SimpleNamespace(provider="warehouse"), capabilities=self.caps, residual_scan=True
+            ),
             _provider=SimpleNamespace(driver="pg"),
             close=AsyncMock(),
         )
@@ -299,6 +300,15 @@ async def test_odata_explicit_opt_in(monkeypatch):
     assert PreparedProvider.prepares == prepares
 
 
+async def test_one_definition_read_and_one_probe_per_page(monkeypatch):
+    others = [definition(slug, odata={**ODATA, "name": slug.title()}) for slug in ("returns", "stores")]
+    env = Env(monkeypatch, definition(), *others)
+    for page in (1, 2):
+        assert (await env.read())[0] == 200
+        assert (env.store.reads, len(env.probes), len(env.queries)) == (page, page, page)
+    assert env.schema_probes == 1
+
+
 async def test_odata_execution_object_is_authorized(monkeypatch):
     env = Env(monkeypatch)
     allowed = env.service._enforce_source_pbac
@@ -374,7 +384,6 @@ async def test_odata_pbac_deny_is_404_odata_body(monkeypatch, action):
     env.denied = {action}
     status, body = await env.read()
     assert status == 404 and body == {"error": {"code": "not_found", "message": "Entity set not found."}}
-    env.service.resolve_capabilities.assert_not_awaited()
     assert not env.queries and env.schema_probes == 0
     assert len(env.probes) == (0 if action == "slug:execute" else 1)
     assert (await env.read(entity="Unknown"))[1] == body
