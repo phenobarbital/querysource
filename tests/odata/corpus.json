@@ -1,0 +1,84 @@
+[
+  {"filter": "", "ir": null},
+  {"filter": "sale_id eq 1", "ir": {"and": [{"column": "sale_id", "expression": "==", "value": 1}]}},
+  {"filter": "sale_id ne 2", "ir": {"and": [{"column": "sale_id", "expression": "!=", "value": 2}]}},
+  {"filter": "sale_id gt -1", "ir": {"and": [{"column": "sale_id", "expression": ">", "value": -1}]}},
+  {"filter": "sale_id ge 1.25", "ir": {"and": [{"column": "sale_id", "expression": ">=", "value": 1.25}]}},
+  {"filter": "sale_id lt 3", "ir": {"and": [{"column": "sale_id", "expression": "<", "value": 3}]}},
+  {"filter": "sale_id le 4", "ir": {"and": [{"column": "sale_id", "expression": "<=", "value": 4}]}},
+  {"filter": "5 gt sale_id", "ir": {"and": [{"column": "sale_id", "expression": "<", "value": 5}]}},
+  {"filter": "note eq null", "ir": {"and": [{"column": "note", "expression": "is_null"}]}},
+  {"filter": "note ne null", "ir": {"and": [{"column": "note", "expression": "not_null"}]}},
+  {"filter": "sale_id in (1,2)", "ir": {"and": [{"column": "sale_id", "expression": "==", "value": [1, 2]}]}},
+  {
+    "filter": "sale_id in (1,null,2)",
+    "ir": {"or": [{"column": "sale_id", "expression": "==", "value": [1, 2]},
+                  {"column": "sale_id", "expression": "is_null"}]}
+  },
+  {"filter": "sale_id eq 1 or sale_id eq 2",
+   "ir": {"and": [{"column": "sale_id", "expression": "==", "value": [1, 2]}]}},
+  {
+    "filter": "sale_id eq 1 or (sale_id eq null or sale_id eq 2)",
+    "ir": {"or": [{"column": "sale_id", "expression": "==", "value": [1, 2]},
+                  {"column": "sale_id", "expression": "is_null"}]}
+  },
+  {
+    "filter": "sale_id eq 1 or sale_id eq 2 and not (note eq 'x' or note eq 'y')",
+    "ir": {
+      "or": [
+        {"column": "sale_id", "expression": "==", "value": 1},
+        {"and": [{"column": "sale_id", "expression": "==", "value": 2},
+                 {"not": {"column": "note", "expression": "==", "value": ["x", "y"]}}]}
+      ]
+    }
+  },
+  {"filter": "not (note eq null)", "ir": {"and": [{"not": {"column": "note", "expression": "is_null"}}]}},
+  {"filter": "contains(note,'O''Brien')", "ir": {"and": [{"column": "note", "expression": "contains", "value": "O'Brien"}]}},
+  {"filter": "startswith(note,'note')", "ir": {"and": [{"column": "note", "expression": "startswith", "value": "note"}]}},
+  {"filter": "endswith(note,'note')", "ir": {"and": [{"column": "note", "expression": "endswith", "value": "note"}]}},
+  {"filter": "contains(tolower(note),'a')", "ir": {"and": [{"column": "note", "expression": "icontains", "value": "a"}]}},
+  {"filter": "startswith(toupper(note),'ABC')", "ir": {"and": [{"column": "note", "expression": "istartswith", "value": "ABC"}]}},
+  {"filter": "endswith(note,tolower('ABC'))", "ir": {"and": [{"column": "note", "expression": "iendswith", "value": "ABC"}]}},
+  {"filter": "sale_id eq true", "ir": {"and": [{"column": "sale_id", "expression": "==", "value": true}]}},
+  {"filter": "sale_id ne false", "ir": {"and": [{"column": "sale_id", "expression": "!=", "value": false}]}},
+  {
+    "filter": "note eq deadbeef-0000-0000-0000-000000000001",
+    "ir": {"and": [{"column": "note", "expression": "==", "value": "deadbeef-0000-0000-0000-000000000001"}]}
+  },
+  {
+    "filter": "created_at eq 2022-08-17",
+    "ir": {"and": [{"column": "created_at", "expression": "==", "value": "2022-08-17", "dtype": "date"}]}
+  },
+  {
+    "filter": "created_at ge 2022-08-17T05:10:00.123Z",
+    "ir": {"and": [{"column": "created_at", "expression": ">=", "value": "2022-08-17T05:10:00.123Z", "dtype": "datetime"}]}
+  },
+  {
+    "filter": "created_at lt 2022-08-17T05:10:00-03:30",
+    "ir": {"and": [{"column": "created_at", "expression": "<", "value": "2022-08-17T05:10:00-03:30", "dtype": "datetime"}]}
+  },
+  {
+    "filter": "created_at_date eq 2022-08-17",
+    "ir": {"and": [{"column": "created_at", "expression": ">=", "value": "2022-08-17T00:00:00+00:00", "dtype": "datetime"},
+                   {"column": "created_at", "expression": "<", "value": "2022-08-18T00:00:00+00:00", "dtype": "datetime"}]}
+  },
+  {"filter": "note eq 'x add y'", "ir": {"and": [{"column": "note", "expression": "==", "value": "x add y"}]}},
+  {"filter": "contains(note, 'unfinished)", "error": "parse"},
+  {"filter": "sale_id eq", "error": "parse"},
+  {"filter": "sale_id EQ 1", "error": "parse"},
+  {"filter": "sale_id eqx 1", "error": "parse"},
+  {"filter": "sale_id eq 1or sale_id eq 2", "error": "parse"},
+  {"filter": "sale_id in ()", "error": "parse"},
+  {"filter": "note lt null", "error": "parse"},
+  {"filter": "missing eq 1", "error": "parse"},
+  {"filter": "created_at eq 2022-02-29", "error": "parse"},
+  {"filter": "created_at eq 2022-08-17T32:10:00Z", "error": "parse"},
+  {"filter": "__rowid eq 1", "error": "unsupported"},
+  {"filter": "length(note) gt 1", "error": "unsupported"},
+  {"filter": "Contains(note,'x')", "error": "unsupported"},
+  {"filter": "sale_id add 1 eq 2", "error": "unsupported"},
+  {"filter": "(sale_id add 1) eq 2", "error": "unsupported"},
+  {"filter": "sale_id eq 2 mul 3", "error": "unsupported"},
+  {"filter": "lines/any(line:line/sale_id eq 1)", "error": "unsupported"},
+  {"filter": "lines/all(line:line/sale_id eq 1)", "error": "unsupported"}
+]
