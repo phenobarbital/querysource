@@ -2,6 +2,7 @@
 import os
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from navconfig import BASE_DIR, config
 from navconfig.logging import logging
@@ -413,6 +414,69 @@ DEFAULT_QUERY_FORMAT = config.get(
 
 ## qsurl (FEAT-152): rows a pushdown result may have before an in-memory residual plan runs.
 QSURL_MAX_RESIDUAL_ROWS = config.getint("QSURL_MAX_RESIDUAL_ROWS", fallback=50000)
+
+## OData v4 endpoint for Power BI (FEAT-188).
+ODATA_ENABLED = config.getboolean("ODATA_ENABLED", fallback=False)
+ODATA_BASE_URL = (config.get("ODATA_BASE_URL", fallback=None) or "").rstrip("/") or None
+ODATA_RESOURCE_URI = config.get("ODATA_RESOURCE_URI", fallback=None)
+ODATA_AUTHORIZATION_URI = config.get("ODATA_AUTHORIZATION_URI", fallback=None)
+ODATA_PAGE_SIZE = config.getint("ODATA_PAGE_SIZE", fallback=5000)
+ODATA_SCHEMA_CACHE_TTL = config.getint("ODATA_SCHEMA_CACHE_TTL", fallback=900)
+ODATA_NAMESPACE = config.get("ODATA_NAMESPACE", fallback="QuerySource")
+
+
+def odata_resource_uri() -> str | None:
+    """Return the configured resource URI or the service root's origin."""
+    if ODATA_RESOURCE_URI is not None:
+        return ODATA_RESOURCE_URI
+    if not ODATA_BASE_URL:
+        return None
+    parts = urlsplit(ODATA_BASE_URL)
+    return f"{parts.scheme}://{parts.netloc}"
+
+
+def validate_odata_settings() -> None:
+    """Validate OData settings when enabled.
+
+    Raises:
+        ValueError: If a required setting is invalid.
+    """
+    if not ODATA_ENABLED:
+        return
+    if not ODATA_BASE_URL:
+        raise ValueError("ODATA_BASE_URL is required")
+    try:
+        base = urlsplit(ODATA_BASE_URL)
+        if (
+            base.scheme != "https"
+            or not base.hostname
+            or base.port is not None
+            and base.port < 1
+            or base.username is not None
+            or base.password is not None
+            or not base.path
+            or base.query
+            or base.fragment
+        ):
+            raise ValueError("ODATA_BASE_URL must be an HTTPS URL with a path and no userinfo, query or fragment")
+    except ValueError:
+        raise ValueError("ODATA_BASE_URL must be an HTTPS URL with a path and no userinfo, query or fragment") from None
+    if not ODATA_AUTHORIZATION_URI:
+        raise ValueError("ODATA_AUTHORIZATION_URI is required")
+    try:
+        authorization = urlsplit(ODATA_AUTHORIZATION_URI)
+        if authorization.scheme != "https" or not authorization.hostname:
+            raise ValueError
+    except ValueError:
+        raise ValueError("ODATA_AUTHORIZATION_URI must be an HTTPS URL") from None
+    origin = f"{base.scheme}://{base.netloc}"
+    if ODATA_RESOURCE_URI is not None and ODATA_RESOURCE_URI != origin:
+        raise ValueError("ODATA_RESOURCE_URI must match the ODATA_BASE_URL origin")
+    if ODATA_PAGE_SIZE <= 0:
+        raise ValueError("ODATA_PAGE_SIZE must be positive")
+    if ODATA_SCHEMA_CACHE_TTL < 0:
+        raise ValueError("ODATA_SCHEMA_CACHE_TTL must be non-negative")
+
 
 ## Query parameters that must never reach the query parser.
 # Authentication/transport-related params (e.g. ?auth=..., ?apikey=...) get
