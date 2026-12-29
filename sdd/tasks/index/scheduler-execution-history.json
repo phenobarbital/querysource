@@ -35,7 +35,7 @@
       "feature_id": "FEAT-181",
       "feature": "scheduler-execution-history",
       "spec": "sdd/specs/scheduler-execution-history.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "high",
       "effort": "L",
       "depends_on": [
@@ -44,7 +44,7 @@
       "parallel": true,
       "parallelism_notes": "imports QS_SCHEDULER_HISTORY_* keys from TASK-929 (querysource/conf.py)",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T00:40:40+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-930-history-store.md"
     },
@@ -55,7 +55,7 @@
       "feature_id": "FEAT-181",
       "feature": "scheduler-execution-history",
       "spec": "sdd/specs/scheduler-execution-history.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "high",
       "effort": "M",
       "depends_on": [
@@ -64,7 +64,7 @@
       "parallel": true,
       "parallelism_notes": "extends RunHistory/RunTicket from TASK-930 and modifies the same file (querysource/scheduler/history.py)",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T00:40:40+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-931-history-writer.md"
     },
@@ -75,7 +75,7 @@
       "feature_id": "FEAT-181",
       "feature": "scheduler-execution-history",
       "spec": "sdd/specs/scheduler-execution-history.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "high",
       "effort": "M",
       "depends_on": [
@@ -84,7 +84,7 @@
       "parallel": true,
       "parallelism_notes": "appends to querysource/scheduler/history.py after TASK-931 (same file); reads QS_SCHEDULER_INTERVAL_ANCHOR from TASK-929 transitively",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T00:40:40+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-932-scheduled-slot-and-interval-anchor.md"
     },
@@ -135,7 +135,7 @@
       "feature_id": "FEAT-181",
       "feature": "scheduler-execution-history",
       "spec": "sdd/specs/scheduler-execution-history.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "medium",
       "effort": "S",
       "depends_on": [
@@ -144,7 +144,7 @@
       "parallel": true,
       "parallelism_notes": "imports record_detail/run_details from TASK-930 (querysource/scheduler/history.py)",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T00:40:40+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-935-details-collector-hooks.md"
     },
@@ -155,7 +155,7 @@
       "feature_id": "FEAT-181",
       "feature": "scheduler-execution-history",
       "spec": "sdd/specs/scheduler-execution-history.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "high",
       "effort": "L",
       "depends_on": [
@@ -165,7 +165,7 @@
       "parallel": true,
       "parallelism_notes": "uses scheduled_slot/occurrence_id + modifies scheduler.py after TASK-932; calls schedule_state from TASK-933 (definitions.py)",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T00:40:40+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-936-admission-and-tracked-jobs.md"
     },
@@ -176,7 +176,7 @@
       "feature_id": "FEAT-181",
       "feature": "scheduler-execution-history",
       "spec": "sdd/specs/scheduler-execution-history.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "high",
       "effort": "L",
       "depends_on": [
@@ -186,7 +186,7 @@
       "parallel": true,
       "parallelism_notes": "modifies scheduler.py after TASK-936 (admit/_writer); registers AlertCallback from TASK-934 (notifications.py)",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T00:40:40+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-937-scheduler-lifecycle-and-durable-pause.md"
     },
@@ -197,7 +197,7 @@
       "feature_id": "FEAT-181",
       "feature": "scheduler-execution-history",
       "spec": "sdd/specs/scheduler-execution-history.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "medium",
       "effort": "M",
       "depends_on": [
@@ -206,7 +206,7 @@
       "parallel": true,
       "parallelism_notes": "modifies scheduler.py after TASK-937 and reuses set_job_paused_durable/_writer wiring from it",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T00:40:40+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-938-run-now.md"
     },
@@ -217,7 +217,7 @@
       "feature_id": "FEAT-181",
       "feature": "scheduler-execution-history",
       "spec": "sdd/specs/scheduler-execution-history.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "high",
       "effort": "L",
       "depends_on": [
@@ -226,7 +226,7 @@
       "parallel": true,
       "parallelism_notes": "calls run_now/RunInProgress from TASK-938 and set_job_paused_durable from TASK-937 (scheduler.py)",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T00:40:40+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-939-scheduler-history-http-api.md"
     },
@@ -241,7 +241,8 @@
       "priority": "medium",
       "effort": "S",
       "depends_on": [
-        "TASK-929"
+        "TASK-929",
+        "TASK-941"
       ],
       "parallel": false,
       "parallelism_notes": "exclusive: edits pyproject.toml + uv.lock (shared lockfile); depends on TASK-929 so the relock happens after the conf keys land (no shared file, ordering only for a clean lock on a settled tree)",
@@ -257,7 +258,7 @@
       "feature_id": "FEAT-181",
       "feature": "scheduler-execution-history",
       "spec": "sdd/specs/scheduler-execution-history.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "low",
       "effort": "S",
       "depends_on": [
@@ -266,7 +267,7 @@
       "parallel": true,
       "parallelism_notes": "documents the endpoints created by TASK-939 (handlers/scheduler.py)",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T00:40:40+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-941-scheduler-history-docs.md"
     },
@@ -277,7 +278,7 @@
       "feature_id": "FEAT-181",
       "feature": "scheduler-execution-history",
       "spec": "sdd/specs/scheduler-execution-history.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "high",
       "effort": "M",
       "depends_on": [
@@ -287,7 +288,7 @@
       "parallel": true,
       "parallelism_notes": "exercises admit/set_job_paused_durable wired through TASK-939's stack; imports motor installed by TASK-940's extra",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T00:40:40+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-942-single-execution-integration-test.md"
     }
