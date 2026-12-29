@@ -429,7 +429,7 @@ con 499. El evento omite SQL, parámetros, claves y mensajes de error.
 
 Activa `ENABLE_AUDIT_LOG=true` y `AUDIT_OTEL_ENABLED=true` para enviar una
 copia al colector OTLP, o usa `AUDIT_BACKEND=otel` para enviar solo por OTLP.
-Configura `OTEL_EXPORTER_OTLP_ENDPOINT` y `OTEL_SERVICE_NAME=querysource`
+Configura `NAVAUTH_OTEL_EXPORTER_OTLP_ENDPOINT` y `NAVAUTH_OTEL_SERVICE_NAME=querysource`
 en el entorno del proceso. Con un MeterProvider en la aplicación, OpenTelemetry
 también publica el contador `querysource.query.calls` y el histograma
 `querysource.query.duration` (segundos). Las etiquetas se limitan a operación,
