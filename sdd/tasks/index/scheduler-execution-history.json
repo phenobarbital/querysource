@@ -181,7 +181,7 @@
       "feature_id": "FEAT-181",
       "feature": "scheduler-execution-history",
       "spec": "sdd/specs/scheduler-execution-history.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "L",
       "depends_on": [
@@ -192,8 +192,9 @@
       "parallelism_notes": "modifies scheduler.py after TASK-936 (admit/_writer); registers AlertCallback from TASK-934 (notifications.py)",
       "assigned_to": null,
       "started_at": "2026-12-29T00:40:40+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-937-scheduler-lifecycle-and-durable-pause.md"
+      "completed_at": "2026-12-29T01:06:03+00:00",
+      "file": "sdd/tasks/completed/TASK-937-scheduler-lifecycle-and-durable-pause.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-938",

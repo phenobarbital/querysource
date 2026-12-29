@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-181 — Scheduler Execution History
 **Spec**: `sdd/specs/scheduler-execution-history.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: L (4-8h)
 **Depends-on**: TASK-936, TASK-934
@@ -218,4 +218,7 @@ In `_register_query_row` and `_register_cache_row`, right after each `add_job(..
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+Seat: gpt-5.6-luna (codex), 1 attempt, 259 s. Review fixes: MAX_INSTANCES skips were never recorded (the event
+carries scheduled_run_times); a removed notify override stayed. The dead-pid sweep reads at most 200 running runs
+across all hosts.
+Verification: scheduler, tenant and core tests 289 passed, 23 skipped, 5 failed (read-only templates/.compiled).
