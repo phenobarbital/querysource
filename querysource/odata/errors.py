@@ -13,6 +13,8 @@ ERROR_STATUS: dict[str, int] = {
     "schema": 500,
     "unauthorized": 401,
     "forbidden": 403,
+    "method_not_allowed": 405,
+    "unavailable": 503,
     "execution": 500,
 }
 _QSURL_KINDS: dict[str, str] = {"parse": "parse", "lower": "parse", "unsupported": "unsupported", "cost": "cost"}

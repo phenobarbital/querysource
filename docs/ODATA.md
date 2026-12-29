@@ -69,11 +69,13 @@ optional).
 | `401` | `unauthorized` | No credential, or an invalid or expired one |
 | `403` | `forbidden` | `?apikey=` in the URL, disabled key owner, API key without PBAC, other refusals |
 | `404` | `not_found` | Unknown, unpublished or unauthorized entity set |
+| `405` | `method_not_allowed` | A method other than GET on an OData route; `Allow` lists the accepted ones |
 | `500` | `schema` | The slug's OData declaration or column description is unusable |
 | `500` | `execution` | The query failed; the cause is logged, not returned |
 | `501` | `unsupported` | An option or expression outside the supported subset |
+| `503` | `unavailable` | The service is temporarily unable to answer; `Retry-After` is kept when set |
 
-A method other than GET is not routed.
+Only GET is routed.
 
 ## Exposing a slug
 
