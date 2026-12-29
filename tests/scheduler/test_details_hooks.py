@@ -28,7 +28,7 @@ async def test_execute_sql_details(monkeypatch: pytest.MonkeyPatch, tracked: boo
         execute.assert_awaited_once()
         assert destination.results == status_tags
         status_tags.append("DELETE 0")
-        expected = {"execute_sql": [["DELETE 2", "INSERT 0 1"]]} if tracked else None
+        expected = {"execute_sql": ["DELETE 2", "INSERT 0 1"]} if tracked else None
         assert run_details.get() == expected
     finally:
         run_details.reset(token)

@@ -149,7 +149,8 @@ class ExecuteSQLDestination(AbstractDestination):
         try:
             statements = guard_statements(self._sql)
             self.results = await execute_guarded(statements, timeout=self._timeout)
-            record_detail("execute_sql", list(self.results))
+            for tag in self.results:
+                record_detail("execute_sql", tag)
         except GuardedSQLError as err:
             raise OutputError(str(err), category=err.category) from err
         self.logger.info("ExecuteSQL: %d statement(s) committed: %s", len(self.results), self.results)
