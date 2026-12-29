@@ -393,16 +393,17 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [],
       "parallel": false,
       "parallelism_notes": "Exclusive: rebuilds the compiled Cython and Rust extensions (querysource/parsers/sqlserver.pyx, rust/src/mssql_parser.rs). No dependency.",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1015-mssql-comparison-filters.md"
+      "started_at": "2026-12-29T20:09:23+00:00",
+      "completed_at": "2026-12-29T20:28:21+00:00",
+      "file": "sdd/tasks/completed/TASK-1015-mssql-comparison-filters.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-1016",
@@ -411,7 +412,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "medium",
       "effort": "M",
       "depends_on": [
@@ -420,9 +421,10 @@
       "parallel": true,
       "parallelism_notes": "Edits docs/ODATA.md after TASK-993, and through it files of TASK-981 (errors.py), TASK-988 (credentials.py) and TASK-992 (tests/handlers/test_odata_wiring.py), all done. Only open task that edits request_gate.py and tenant.py.",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1016-odata-middleware-envelopes.md"
+      "started_at": "2026-12-29T20:09:23+00:00",
+      "completed_at": "2026-12-29T20:31:53+00:00",
+      "file": "sdd/tasks/completed/TASK-1016-odata-middleware-envelopes.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-1017",
@@ -431,7 +433,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "medium",
       "effort": "S",
       "depends_on": [
@@ -440,9 +442,10 @@
       "parallel": true,
       "parallelism_notes": "Uses the `unavailable` kind that TASK-1016 adds to ERROR_STATUS (querysource/odata/errors.py); both edit docs/ODATA.md.",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1017-odata-access-denials.md"
+      "started_at": "2026-12-29T20:09:23+00:00",
+      "completed_at": "2026-12-29T20:39:07+00:00",
+      "file": "sdd/tasks/completed/TASK-1017-odata-access-denials.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-1018",
@@ -451,7 +454,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "medium",
       "effort": "M",
       "depends_on": [
@@ -460,9 +463,10 @@
       "parallel": true,
       "parallelism_notes": "Edits querysource/odata/schema.py, querysource/handlers/odata.py and their two test files after TASK-1017.",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1018-odata-definition-loading.md"
+      "started_at": "2026-12-29T20:09:23+00:00",
+      "completed_at": "2026-12-29T20:43:18+00:00",
+      "file": "sdd/tasks/completed/TASK-1018-odata-definition-loading.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-1019",
@@ -471,7 +475,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "medium",
       "effort": "M",
       "depends_on": [
@@ -480,9 +484,10 @@
       "parallel": true,
       "parallelism_notes": "Edits querysource/handlers/odata.py and tests/handlers/test_odata_service.py after TASK-1018.",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1019-odata-own-order-and-skip.md"
+      "started_at": "2026-12-29T20:09:23+00:00",
+      "completed_at": "2026-12-29T20:49:55+00:00",
+      "file": "sdd/tasks/completed/TASK-1019-odata-own-order-and-skip.md",
+      "verification": "verified"
     }
   ]
 }

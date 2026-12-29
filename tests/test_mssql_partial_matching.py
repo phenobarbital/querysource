@@ -91,15 +91,6 @@ async def test_mssql_regex_raises(operator: str) -> None:
         await _render("cython", {"n": {operator: "^andre"}})
 
 
-async def test_mssql_other_dicts_unchanged() -> None:
-    """Non-partial-matching dicts keep the pre-existing fallthrough rendering."""
-    from querysource.types.validators import Entity
-
-    filter_ = {"n": {">=": 5}}
-    expected = f"n = {Entity.escapeString(filter_['n'])}"
-    assert _where_body(await _render("cython", filter_)) == expected
-
-
 async def test_mssql_rust_failure_is_logged(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:

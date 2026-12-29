@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-188 — QuerySource OData v4 endpoint for Power BI
 **Spec**: `sdd/specs/querysource-powerbi.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: medium
 **Estimated effort**: M (2-4h)
 **Depends-on**: TASK-993
@@ -177,4 +177,17 @@ audit middleware outside this one records it.
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+
+- Task: TASK-1016
+- Feature: querysource-powerbi
+- Implementation SHA: f404c2cf555c98278e7c61ba32d6ff501b3fa4af
+- Closed at (UTC): 2026-12-29T20:31:53+00:00
+- Fix commits: none
+
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| checks | merge tier 2284 passed, 3 skipped; engine lint not performed (black missing) |
+| reuse | Decision R2 envelope (_error_response extended), R3 http.HTTPStatus, R7 seed_user_session; no existing seeder found |
+| seat_summary | Seat: sonnet · Backend: native · Model: sonnet · Attempts: 1 · Duration: 114s · Tokens: 79708 total |

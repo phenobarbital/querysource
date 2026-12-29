@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-188 — QuerySource OData v4 endpoint for Power BI
 **Spec**: `sdd/specs/querysource-powerbi.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: none
@@ -202,4 +202,19 @@ run on both paths, one `build_query` test per row of the Context table, an unsaf
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+
+- Task: TASK-1015
+- Feature: querysource-powerbi
+- Implementation SHA: 74970f38ce1662a2a573d574c4b1c4a58b67c5b8
+- Closed at (UTC): 2026-12-29T20:28:21+00:00
+- Fix commits: 74970f38ce1662a2a573d574c4b1c4a58b67c5b8
+
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 1 |
+| checks | merge tier 2268 passed, 3 skipped after rebuilding the worktree extensions; cargo test mssql 18 passed; engine lint not performed (black missing) |
+| feedback | coder-feedback:03499b40648fc9be296392a5 — True/False strings unquoted on the Rust path; fixed in 74970f38, corpus cases added |
+| seat_summary | Seat: gpt-5.6-luna · Backend: codex · Model: gpt-5.6-luna · Attempts: 1 · Duration: 802s · Tokens: n/a |
+
+Post-feature code review (4aa06014): a slug's trailing {limit} repeated TOP; fixed, with build_query cases. Feedback coder-feedback:daeae20a2666a3464edecd1d. Deferred: issue:feb98ba52bf6, issue:a7a77f0059f4, issue:6b9b2c5e7fc9.

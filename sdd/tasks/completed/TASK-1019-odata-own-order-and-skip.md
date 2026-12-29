@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-188 — QuerySource OData v4 endpoint for Power BI
 **Spec**: `sdd/specs/querysource-powerbi.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: medium
 **Estimated effort**: M (2-4h)
 **Depends-on**: TASK-1018
@@ -142,4 +142,18 @@ FILL IN: a stored `ordering` condition — the request's own `ordering` replaces
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+
+- Task: TASK-1019
+- Feature: querysource-powerbi
+- Implementation SHA: 43ecaa2520df06b5f26a03d84043b947a51cf772
+- Closed at (UTC): 2026-12-29T20:49:55+00:00
+- Fix commits: none
+
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| checks | merge tier 2311 passed, 3 skipped; engine lint not performed (black missing) |
+| seat_summary | Seat: gpt-5.6-luna · Backend: codex · Model: gpt-5.6-luna · Attempts: 1 · Duration: 346s · Tokens: n/a |
+
+Post-feature code review (4aa06014): the own-order detector disagreed with SQLParser.order_by for commented or quoted "order by"; those slugs now order in memory. The task blueprint had asked for the old behaviour. Deferred: issue:c0d7e9275092.

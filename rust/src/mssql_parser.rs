@@ -4,12 +4,14 @@
 // Uses shared types from filter_common.
 
 use pyo3::prelude::*;
-use pyo3::types::PyDict;
+use pyo3::types::{PyDict, PyFloat};
 use rayon::prelude::*;
 
-use crate::filter_common::{apply_where_clause, extract_filter_value, process_entry, FilterEntry};
+use crate::filter_common::{apply_where_clause, extract_filter_value, process_entry, FilterEntry, FilterValue};
 use crate::filter_common::base_key;
 use crate::partial_match::{build_like_pattern, check_entries, like_escape_bang, mssql_like_literal, MatchKind, PartialMatchOp};
+
+const COMPARISON_TOKENS: &[&str] = &[">=", "<=", "<>", "!=", "<", ">"];
 
 // ---------------------------------------------------------------------------
 // Public PyO3 function
@@ -43,6 +45,42 @@ fn is_safe_key(key: &str) -> bool {
     key.trim_end_matches(|c| "|!~#@:".contains(c))
         .chars()
         .all(|c| c.is_alphanumeric() || c == '_' || c == '.')
+}
+
+/// Render a SQL Server comparison-dict operand with Cython-compatible literals.
+fn comparison_operand(value: &FilterValue) -> String {
+    match value {
+        FilterValue::Int(i) => i.to_string(),
+        FilterValue::Float(f) if f.is_finite() => {
+            let rendered = f.to_string();
+            if f.fract() == 0.0 {
+                format!("{}.0", rendered)
+            } else {
+                rendered
+            }
+        }
+        FilterValue::Float(f) if f.is_nan() => "'nan'".to_string(),
+        FilterValue::Float(f) if f.is_sign_negative() => "'-inf'".to_string(),
+        FilterValue::Float(_) => "'inf'".to_string(),
+        FilterValue::Bool(b) => if *b { "1" } else { "0" }.to_string(),
+        // `quote_string` leaves these bare; T-SQL would read them as column names.
+        FilterValue::Str(value) if matches!(value.as_str(), "true" | "false" | "True" | "False") => {
+            format!("'{}'", value)
+        }
+        FilterValue::Str(value) => crate::validators::quote_string(value, true),
+        other => crate::validators::quote_string(&other.as_str(), true),
+    }
+}
+
+/// Preserve whole Python floats for comparison rendering; shared extraction intentionally
+/// normalizes whole floats to integers for the generic equality path.
+fn extract_mssql_comparison_value(obj: &Bound<'_, pyo3::types::PyAny>) -> FilterValue {
+    if obj.cast::<PyFloat>().is_ok() {
+        if let Ok(value) = obj.extract::<f64>() {
+            return FilterValue::Float(value);
+        }
+    }
+    extract_filter_value(obj)
 }
 
 /// MS SQL Server filter_conditions with parallel processing.
@@ -79,6 +117,28 @@ pub fn mssql_filter_conditions(
                 if is_safe_key(&key) {
                     // FEAT-173: base column; check_entries already applied the key suffix.
                     items.push(MssqlItem::Done(mssql_partial_match_condition(base_key(&key), op, operand)?));
+                }
+                continue;
+            }
+            if !pairs.is_empty() && pairs.iter().all(|(op, _)| COMPARISON_TOKENS.contains(&op.as_str())) {
+                if is_safe_key(&key) {
+                    let parts: Vec<String> = d
+                        .iter()
+                        .zip(&pairs)
+                        .map(|((_, value), (op, _))| {
+                            format!(
+                                "{} {} {}",
+                                base_key(&key),
+                                op,
+                                comparison_operand(&extract_mssql_comparison_value(&value))
+                            )
+                        })
+                        .collect();
+                    items.push(MssqlItem::Done(if parts.len() == 1 {
+                        parts[0].clone()
+                    } else {
+                        format!("({})", parts.join(" AND "))
+                    }));
                 }
                 continue;
             }
@@ -209,6 +269,20 @@ mod tests {
             process_entry(&entry),
             Some("age = 25".to_string())
         );
+    }
+
+    #[test]
+    fn test_comparison_operands_match_mssql_literals() {
+        assert_eq!(comparison_operand(&FilterValue::Int(1)), "1");
+        assert_eq!(comparison_operand(&FilterValue::Float(1.5)), "1.5");
+        assert_eq!(comparison_operand(&FilterValue::Float(1.0)), "1.0");
+        assert_eq!(comparison_operand(&FilterValue::Bool(true)), "1");
+        assert_eq!(comparison_operand(&FilterValue::Bool(false)), "0");
+        assert_eq!(comparison_operand(&FilterValue::Str("o'brien".to_string())), "'o''brien'");
+        assert_eq!(comparison_operand(&FilterValue::Str("'quoted'".to_string())), "'quoted'");
+        assert_eq!(comparison_operand(&FilterValue::Str("true".to_string())), "'true'");
+        assert_eq!(comparison_operand(&FilterValue::Float(f64::NAN)), "'nan'");
+        assert_eq!(comparison_operand(&FilterValue::Float(f64::INFINITY)), "'inf'");
     }
 
     #[test]
