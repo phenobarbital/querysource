@@ -56,9 +56,7 @@ def test_odata_base_urls(enabled_settings: None, monkeypatch: pytest.MonkeyPatch
         ("ODATA_SCHEMA_CACHE_TTL", -1),
     ],
 )
-def test_invalid_settings(
-    enabled_settings: None, monkeypatch: pytest.MonkeyPatch, name: str, value: object
-) -> None:
+def test_invalid_settings(enabled_settings: None, monkeypatch: pytest.MonkeyPatch, name: str, value: object) -> None:
     """Invalid settings identify the setting without exposing URL credentials."""
     monkeypatch.setattr(conf, name, value)
     with pytest.raises(ValueError, match=name) as exc:

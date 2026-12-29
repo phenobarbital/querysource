@@ -447,9 +447,17 @@ def validate_odata_settings() -> None:
         raise ValueError("ODATA_BASE_URL is required")
     try:
         base = urlsplit(ODATA_BASE_URL)
-        if (base.scheme != "https" or not base.hostname or base.port is not None and base.port < 1
-                or base.username is not None or base.password is not None or not base.path
-                or base.query or base.fragment):
+        if (
+            base.scheme != "https"
+            or not base.hostname
+            or base.port is not None
+            and base.port < 1
+            or base.username is not None
+            or base.password is not None
+            or not base.path
+            or base.query
+            or base.fragment
+        ):
             raise ValueError("ODATA_BASE_URL must be an HTTPS URL with a path and no userinfo, query or fragment")
     except ValueError:
         raise ValueError("ODATA_BASE_URL must be an HTTPS URL with a path and no userinfo, query or fragment") from None
@@ -468,6 +476,7 @@ def validate_odata_settings() -> None:
         raise ValueError("ODATA_PAGE_SIZE must be positive")
     if ODATA_SCHEMA_CACHE_TTL < 0:
         raise ValueError("ODATA_SCHEMA_CACHE_TTL must be non-negative")
+
 
 ## Query parameters that must never reach the query parser.
 # Authentication/transport-related params (e.g. ?auth=..., ?apikey=...) get
