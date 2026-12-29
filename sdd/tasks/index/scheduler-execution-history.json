@@ -245,7 +245,7 @@
       "feature_id": "FEAT-181",
       "feature": "scheduler-execution-history",
       "spec": "sdd/specs/scheduler-execution-history.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "medium",
       "effort": "S",
       "depends_on": [
@@ -254,7 +254,7 @@
       "parallel": false,
       "parallelism_notes": "exclusive: edits pyproject.toml + uv.lock (shared lockfile); depends on TASK-929 so the relock happens after the conf keys land (no shared file, ordering only for a clean lock on a settled tree)",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T01:52:48+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-940-scheduler-history-extra.md"
     },
@@ -286,7 +286,7 @@
       "feature_id": "FEAT-181",
       "feature": "scheduler-execution-history",
       "spec": "sdd/specs/scheduler-execution-history.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "high",
       "effort": "M",
       "depends_on": [
@@ -296,7 +296,7 @@
       "parallel": true,
       "parallelism_notes": "exercises admit/set_job_paused_durable wired through TASK-939's stack; imports motor installed by TASK-940's extra",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T01:52:48+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-942-single-execution-integration-test.md"
     }
