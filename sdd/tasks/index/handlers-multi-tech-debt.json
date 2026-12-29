@@ -71,7 +71,7 @@
       "feature_id": "FEAT-192",
       "feature": "handlers-multi-tech-debt",
       "spec": "sdd/specs/handlers-multi-tech-debt.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [
@@ -81,8 +81,9 @@
       "parallelism_notes": "TASK-1007: calls Connection.credential_scope, which it creates (querysource/interfaces/connections.py)",
       "assigned_to": null,
       "started_at": "2026-12-29T22:18:54+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1008-credential-scope-in-cache-key.md"
+      "completed_at": "2026-12-29T22:56:14+00:00",
+      "file": "sdd/tasks/completed/TASK-1008-credential-scope-in-cache-key.md",
+      "verification": "partial"
     },
     {
       "id": "TASK-1009",
