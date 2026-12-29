@@ -155,7 +155,7 @@ modin = ["modin>=0.37.1", "distributed"]
 
 ## Acceptance Criteria
 
-- [x] AC-1: `pyproject.toml` `[modin]` extra has an inline comment stating best-effort status and the uv-override requirement.
+- [x] AC-1: `pyproject.toml` `[modin]` extra has an inline comment stating best-effort status and the pandas-override requirement.
 - [x] AC-2: `querysource/outputs/dt/modin.py` module docstring mentions best-effort and the pandas 3 incompatibility.
 - [x] AC-3: All existing modin fallback tests pass (`pytest tests/unit/test_pandas3_modin_fallback.py`).
 - [x] AC-4: No functional regression — `ruff check` passes on the affected files.

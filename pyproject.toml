@@ -123,12 +123,12 @@ dependencies = [
 
 [project.optional-dependencies]
 # modin is optional and BEST-EFFORT on pandas >= 3 (FEAT-161, FEAT-183):
-# modin <= 0.37.1 pins pandas < 2.4, so installing the published extra with
-# `pip` or `uv pip` fails with a resolver conflict.  The [tool.uv] override
+# modin <= 0.37.1 pins pandas < 2.4, so `pip` or `uv pip` cannot install the
+# extra with this release (conflict, or fallback to an older one).  The [tool.uv] override
 # applies to this source checkout only; downstream installs need their own
-# (`uv pip install --override` with `pandas>=3.0,<4`).  A broken or absent
-# modin is caught broadly on import (TASK-835): the multi-query operators fall
-# back to pandas, while the modin output format raises QueryException.
+# (`uv pip install --override` with `pandas>=3.0,<4`).  Import failures are
+# caught broadly (TASK-835): the multi-query operators fall back to pandas, while
+# the modin output format raises QueryException.  Later errors are not covered.
 modin = ["modin>=0.37.1", "distributed"]
 
 analytics = [

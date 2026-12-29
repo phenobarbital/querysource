@@ -24,7 +24,8 @@ Successfully installed querysource
 #### Modin extra (best-effort)
 
 modin <= 0.37.1 requires `pandas<2.4`, while QuerySource requires `pandas>=3.0`,
-so `pip install "querysource[modin]"` fails with a resolver conflict. To try it,
+so `pip install "querysource[modin]"` cannot install the extra with this release:
+the resolver reports a conflict or may fall back to an older one. To try it,
 override the pandas pin with `uv`:
 
 ```console
@@ -32,8 +33,9 @@ $ echo "pandas>=3.0,<4" > overrides.txt
 $ uv pip install --override overrides.txt "querysource[modin]"
 ```
 
-modin may not work with pandas 3. Multi-query operators then fall back to
-pandas, and the `modin` output format raises `QueryException`.
+modin may not work with pandas 3. If it cannot be imported, multi-query
+operators fall back to pandas and the `modin` output format raises
+`QueryException`. Errors raised later, while modin is running, are not covered.
 
 
 ### Requirements ###

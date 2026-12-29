@@ -18,8 +18,8 @@ class modinFormat(OutputFormat):
        modin <= 0.37.1 declares ``pandas < 2.4``.  This output format is
        available only when modin imports successfully.  A failure importing
        ``modin.config`` or ``distributed`` is surfaced as a
-       ``QueryException``; Dask client and modin configuration errors
-       propagate unchanged.
+       ``QueryException``; Dask client, modin configuration and later
+       ``modin.pandas`` import errors propagate unchanged.
        Install with ``uv pip install --override overrides.txt
        "querysource[modin]"``, where the file contains ``pandas>=3.0,<4``.
        Without an override, ``pip`` and ``uv pip`` hit a resolver conflict.
@@ -47,6 +47,7 @@ class modinFormat(OutputFormat):
 
     async def serialize(self, result, error, *args, **kwargs):
         import modin.pandas as pd
+        from pandas import errors as pd_errors
         df = None
         try:
             # result = [dict(row) for row in result]
@@ -56,9 +57,9 @@ class modinFormat(OutputFormat):
                 **kwargs
             )
             self._result = df
-        except pd.errors.EmptyDataError as err:
+        except pd_errors.EmptyDataError as err:
             error = Exception(f"Error with Empty Data: error: {err}")
-        except pd.errors.ParserError as err:
+        except pd_errors.ParserError as err:
             self.logger.error(error)
             error = Exception(f"Error parsing Data: error: {err}")
         except ValueError as err:

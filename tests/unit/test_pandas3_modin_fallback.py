@@ -74,7 +74,6 @@ def _serializer_with_fake_modin(monkeypatch, frame_factory):
 
     fake_pandas = types.ModuleType("modin.pandas")
     fake_pandas.DataFrame = frame_factory
-    fake_pandas.errors = pd.errors
     fake_modin = types.ModuleType("modin")
     fake_modin.pandas = fake_pandas
     monkeypatch.setitem(sys.modules, "modin", fake_modin)

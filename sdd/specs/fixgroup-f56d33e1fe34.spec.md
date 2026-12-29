@@ -131,4 +131,4 @@ markers: none
 | Risk | Mitigation |
 |------|-----------|
 | Upstream modin ships pandas 3 support | Re-evaluate the override; remove best-effort label |
-| Users ignore documentation | Runtime fallback already catches failures gracefully |
+| Users ignore documentation | Import failures are caught; errors raised while modin runs are not |
