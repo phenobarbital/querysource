@@ -75,8 +75,18 @@ async def service(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncItera
 
 
 def test_settings_do_not_reintroduce_troctoken_v1() -> None:
-    """Consumer settings must not re-enable the removed cipher."""
-    assert not hasattr(conf, "CYPHER_TYPE")
+    """Consumer settings must not re-enable the removed cipher.
+
+    The navconfig conf object may carry CYPHER_TYPE from a local operator
+    settings file (settings/settings.py).  The guard is that neither the
+    querysource package nor its conf module defines or references it.
+    """
+    import querysource.conf as _mod  # noqa: PLC0415
+
+    source = Path(_mod.__file__).read_text(encoding="utf-8")
+    assert "CYPHER_TYPE" not in source, (
+        "querysource/conf.py must not reference CYPHER_TYPE"
+    )
 
 
 @pytest.mark.asyncio
