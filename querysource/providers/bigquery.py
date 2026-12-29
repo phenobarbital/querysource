@@ -3,6 +3,7 @@ Google BigQuery Provider.
 
 This module provides a Database provider for Google BigQuery.
 """
+import asyncio
 from typing import Any, Union
 
 from aiohttp import web
@@ -61,6 +62,33 @@ class bigqueryProvider(sqlProvider):
                     f"Invalid Query or Column for query: {self._query}"
                 ) from ex
         return self._columns
+
+    async def describe_columns(self) -> list[dict]:
+        """Return typed columns from a BigQuery dry run without fetching results.
+
+        Returns:
+            ``[{'name': <column>, 'type': <BigQuery type name>}]``, or ``[]`` when there is no query.
+
+        Raises:
+            ParserError: When the statement cannot be described.
+        """
+        if not self._query:
+            return []
+        try:
+            async with await self._connection.connection() as conn:
+                client = conn._connection
+                job_config = conn.get_query_config(dry_run=True, use_query_cache=False)
+                loop = asyncio.get_running_loop()
+                job = await loop.run_in_executor(
+                    None,
+                    lambda: client.query(self._query, job_config=job_config),
+                )
+                schema = job.schema
+            return [{"name": field.name, "type": field.field_type} for field in schema]
+        except AttributeError as ex:
+            raise ParserError(
+                f"Invalid Query or Column for query: {self._query}"
+            ) from ex
 
     def accepts(self) -> str:
         return None
