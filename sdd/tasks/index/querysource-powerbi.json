@@ -226,7 +226,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [
@@ -238,8 +238,9 @@
       "parallelism_notes": "Raises ODataError from TASK-981 (errors.py); calls normalize_value from TASK-983 (edm.py); takes EntitySchema from TASK-984 (schema.py).",
       "assigned_to": null,
       "started_at": "2026-12-29T14:18:30+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-987-odata-payload-paging.md"
+      "completed_at": "2026-12-29T14:32:08+00:00",
+      "file": "sdd/tasks/completed/TASK-987-odata-payload-paging.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-988",
