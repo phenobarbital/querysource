@@ -99,12 +99,12 @@ def test_next_link_is_clean(schema):
     link = payload.next_link(
         "https://h.test/odata",
         schema,
-        {"$filter": "note eq 'a b'", "$skip": "3", "apikey": "secret", "$count": "true"},
+        {"$filter": "note eq 'a b'", "$skip": "3", "apikey": "secret", "$count": "false"},
         "abc",
     )
     parts = urlsplit(link)
     assert parts.path == "/odata/Sales"
-    assert parse_qs(parts.query) == {"$filter": ["note eq 'a b'"], "$skip": ["3"], "$skiptoken": ["abc"]}
+    assert parse_qs(parts.query) == {"$filter": ["note eq 'a b'"], "$skip": ["3"], "$count": ["false"], "$skiptoken": ["abc"]}
 
 
 def test_decimal_and_error_headers():
