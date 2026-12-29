@@ -2,11 +2,14 @@
 Connections Manager.
 """
 import asyncio
+import hashlib
+import json
 import random
 from collections.abc import Callable
 from datetime import datetime, timezone
 from importlib import import_module
 from typing import TYPE_CHECKING, Any, ClassVar, Optional, Union
+from urllib.parse import quote, urlsplit
 
 from asyncdb import AsyncDB
 from asyncdb.exceptions import DriverError, NoDataFound, ProviderError
@@ -15,6 +18,7 @@ from datamodel.exceptions import ValidationError
 from navconfig import config
 from navconfig.logging import logging
 
+from querysource.auth.credentials import ResolvedCredentials
 from ..conf import (
     DB_IDLE_IN_TRANSACTION_TIMEOUT,
     DB_KEEPALIVE_IDLE,
@@ -262,7 +266,10 @@ class Connection:
         if driver_type == 'asyncdb':
             try:
                 # FEAT-187: asyncdb ignores params when it has a DSN, so the role must set the DSN.
-                if driver == 'pg' and self.db_role is not None:
+                dsn, conn_params, scope = self._connection_args(
+                    default, session, app, default=True
+                )
+                if driver == 'pg' and self.db_role is not None and scope is None:
                     credentials = role_credentials(self.db_role)
                     if credentials is not None:
                         return driver_type, AsyncDB(
@@ -270,14 +277,9 @@ class Connection:
                             dsn=credentials.dsn,
                             params=credentials.params()
                         )
-                # FEAT-091: use per-user credentials when resolver is available.
-                if session is not None and app is not None and hasattr(default, 'params_for'):
-                    conn_params = default.params_for(session, app)
-                else:
-                    conn_params = default.params()
                 return driver_type, AsyncDB(
                     default.driver,
-                    dsn=default.dsn,
+                    dsn=dsn,
                     params=conn_params
                 )
             except (DriverError, ProviderError) as ex:
@@ -456,14 +458,12 @@ class Connection:
             # TODO: adding support for other drivers
             driver = source.driver
             try:
-                # FEAT-091: use per-user credentials when resolver is available.
-                if session is not None and app is not None and hasattr(source, 'params_for'):
-                    conn_params = source.params_for(session, app)
-                else:
-                    conn_params = source.params()
+                dsn, conn_params, _ = self._connection_args(
+                    source, session, app, default=False
+                )
                 return source, AsyncDB(
                     driver,
-                    dsn=source.dsn,
+                    dsn=dsn,
                     params=conn_params
                 )
             except (DriverError, ProviderError) as ex:
@@ -475,6 +475,94 @@ class Connection:
                 f'Invalid Datasource type {source.driver_type} for {name}',
                 code=500
             )
+
+    def _connection_args(
+        self,
+        source,
+        session,
+        app,
+        *,
+        default: bool,
+    ) -> tuple[str | None, dict, str | None]:
+        """Return the DSN, parameters and credential scope for a driver object.
+
+        Args:
+            source: Driver object of the connection.
+            session: Caller's session, or None.
+            app: aiohttp application, or None.
+            default: True for the driver's default connection. Named
+                datasources may change users but never their destination.
+        """
+        override = None
+        if session is not None and app is not None and hasattr(source, "override_for"):
+            candidate = source.override_for(session, app)
+            if isinstance(candidate, ResolvedCredentials):
+                override = candidate
+            elif candidate is not None and hasattr(source, "params_for"):
+                return source.dsn, source.params_for(session, app), None
+
+        params = source.params()
+        if override is None:
+            return source.dsn, params, None
+
+        if not default:
+            destination = None
+            if isinstance(source.dsn, str) and source.dsn:
+                try:
+                    parts = urlsplit(source.dsn)
+                    destination = (parts.hostname, parts.port, parts.path.lstrip("/"))
+                except ValueError:
+                    destination = None
+            if destination is None:
+                destination = (
+                    params.get("host"),
+                    params.get("port"),
+                    params.get("database"),
+                )
+            if tuple(map(str, destination)) != tuple(map(str, (
+                override.host,
+                override.port,
+                override.database,
+            ))):
+                self.logger.warning(
+                    "Credential override ignored for named datasource: destination differs"
+                )
+                return source.dsn, params, None
+
+        user, password = quote(override.user, safe=""), quote(override.password, safe="")
+        dsn = f"postgres://{user}:{password}@{override.host}:{override.port}/{override.database}"
+        params = {
+            "host": override.host,
+            "port": override.port,
+            "username": override.user,
+            "password": override.password,
+            "database": override.database,
+        }
+        scope_data = json.dumps(
+            [override.host, override.port, override.database, override.user],
+            separators=(",", ":"),
+        )
+        scope = hashlib.sha256(scope_data.encode("utf-8")).hexdigest()
+        return dsn, params, scope
+
+    def credential_scope(self, provider: str, session=None, app=None) -> str | None:
+        """Return the credential scope used by ``get_provider`` for a provider."""
+        if provider == 'db' or provider == 'semantic' or provider in EXTERNAL_PROVIDERS:
+            return None
+        source = DATASOURCES.get(provider)
+        if source is not None:
+            return self._connection_args(source, session, app, default=False)[2]
+        try:
+            clspath = f'querysource.datasources.drivers.{provider}'
+            default = DRIVERS_CACHE.get(clspath)
+            if default is None:
+                dsmodule = import_module(clspath)
+                default = getattr(dsmodule, f'{provider}_default')
+            if default is None or getattr(default, 'driver_type', None) != 'asyncdb':
+                return None
+            return self._connection_args(default, session, app, default=True)[2]
+        except (AttributeError, ImportError, TypeError):
+            return None
 
     async def get_definition_repository(self) -> "DefinitionRepository":
         """Get registry and a loop-local definition repository.

@@ -25,6 +25,22 @@ class TestSanitize:
 
 
 class TestResolve:
+    def test_nested_session_userinfo_username(self, resolver, monkeypatch):
+        """Navigator-auth claims under the session object identify the user."""
+        from querysource.auth.user_filter import AUTH_SESSION_OBJECT
+
+        for k, v in {
+            "PG_NESTED_USER_HOST": "h",
+            "PG_NESTED_USER_PORT": "5432",
+            "PG_NESTED_USER_USER": "u",
+            "PG_NESTED_USER_PASSWORD": "p",
+            "PG_NESTED_USER_DATABASE": "d",
+        }.items():
+            monkeypatch.setenv(k, v)
+        result = resolver.resolve("PG", {AUTH_SESSION_OBJECT: {"username": "nested-user"}})
+        assert result is not None
+        assert result.source == "user-override"
+
     def test_user_override_full(self, resolver, monkeypatch):
         for k, v in {
             "PG_JOHN_HOST": "h",
