@@ -80,16 +80,17 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [],
       "parallel": true,
       "parallelism_notes": "No dependency: a standalone aiohttp script with no querysource imports. Owns scripts/odata_spike/, sdd/state/FEAT-188/spike-results.md and tests/test_odata_spike.py only.",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-980-odata-powerbi-spike.md"
+      "started_at": "2026-12-29T12:50:58+00:00",
+      "completed_at": "2026-12-29T12:58:51+00:00",
+      "file": "sdd/tasks/completed/TASK-980-odata-powerbi-spike.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-981",
@@ -98,16 +99,17 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "S",
       "depends_on": [],
       "parallel": true,
       "parallelism_notes": "No dependency: imports only QueryException and QSUrlError, which exist. Creates querysource/odata/__init__.py and tests/odata/__init__.py, which later tasks consume.",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-981-odata-errors-package.md"
+      "started_at": "2026-12-29T12:50:58+00:00",
+      "completed_at": "2026-12-29T12:58:45+00:00",
+      "file": "sdd/tasks/completed/TASK-981-odata-errors-package.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-982",
@@ -116,7 +118,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "S",
       "depends_on": [
@@ -125,9 +127,10 @@
       "parallel": true,
       "parallelism_notes": "Needs tests/odata/__init__.py from TASK-981 (the test package). Only task that modifies querysource/conf.py.",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-982-odata-settings.md"
+      "started_at": "2026-12-29T12:50:58+00:00",
+      "completed_at": "2026-12-29T13:02:32+00:00",
+      "file": "sdd/tasks/completed/TASK-982-odata-settings.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-983",
@@ -136,7 +139,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "S",
       "depends_on": [
@@ -145,9 +148,10 @@
       "parallel": true,
       "parallelism_notes": "Needs the package files querysource/odata/__init__.py and tests/odata/__init__.py from TASK-981. Imports nothing else from the feature.",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-983-odata-edm-types.md"
+      "started_at": "2026-12-29T12:50:58+00:00",
+      "completed_at": "2026-12-29T13:02:33+00:00",
+      "file": "sdd/tasks/completed/TASK-983-odata-edm-types.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-984",
@@ -156,19 +160,21 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "L",
       "depends_on": [
         "TASK-981",
-        "TASK-983"
+        "TASK-983",
+        "TASK-990"
       ],
       "parallel": true,
       "parallelism_notes": "Raises ODataError from TASK-981 (querysource/odata/errors.py) and calls edm_type / EDM_TYPES from TASK-983 (querysource/odata/edm.py).",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-984-odata-schema-resolver.md"
+      "started_at": "2026-12-29T14:18:30+00:00",
+      "completed_at": "2026-12-29T14:27:05+00:00",
+      "file": "sdd/tasks/completed/TASK-984-odata-schema-resolver.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-985",
@@ -177,7 +183,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "L",
       "depends_on": [
@@ -189,8 +195,9 @@
       "parallelism_notes": "Raises ODataError from TASK-981 (querysource/odata/errors.py); takes EntitySchema / EdmProperty from TASK-984 (querysource/odata/schema.py); the <partition>_date rewrite follows the spike-3 decision recorded by TASK-980 in sdd/state/FEAT-188/spike-results.md.",
       "assigned_to": null,
       "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-985-odata-query-option-parser.md"
+      "completed_at": "2026-12-29T17:37:42+00:00",
+      "file": "sdd/tasks/completed/TASK-985-odata-query-option-parser.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-986",
@@ -199,7 +206,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "medium",
       "effort": "S",
       "depends_on": [
@@ -208,9 +215,10 @@
       "parallel": true,
       "parallelism_notes": "Takes EntitySchema / EdmProperty from TASK-984 (querysource/odata/schema.py).",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-986-odata-csdl-service-document.md"
+      "started_at": "2026-12-29T14:18:30+00:00",
+      "completed_at": "2026-12-29T14:29:53+00:00",
+      "file": "sdd/tasks/completed/TASK-986-odata-csdl-service-document.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-987",
@@ -219,7 +227,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [
@@ -230,9 +238,10 @@
       "parallel": true,
       "parallelism_notes": "Raises ODataError from TASK-981 (errors.py); calls normalize_value from TASK-983 (edm.py); takes EntitySchema from TASK-984 (schema.py).",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-987-odata-payload-paging.md"
+      "started_at": "2026-12-29T14:18:30+00:00",
+      "completed_at": "2026-12-29T14:32:08+00:00",
+      "file": "sdd/tasks/completed/TASK-987-odata-payload-paging.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-988",
@@ -241,7 +250,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [
@@ -253,8 +262,9 @@
       "parallelism_notes": "Reads the spike-1 and spike-2 results recorded by TASK-980 (sdd/state/FEAT-188/spike-results.md); raises ODataError from TASK-981 (errors.py); reads ODATA_AUTHORIZATION_URI from TASK-982 (querysource/conf.py).",
       "assigned_to": null,
       "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-988-odata-credentials-challenge.md"
+      "completed_at": "2026-12-29T17:22:27+00:00",
+      "file": "sdd/tasks/completed/TASK-988-odata-credentials-challenge.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-989",
@@ -263,16 +273,17 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [],
       "parallel": true,
       "parallelism_notes": "No dependency: modifies existing qsurl and provider files only. First task to modify querysource/providers/bigquery.py (TASK-990 follows it on that file).",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-989-qsurl-range-pushdown.md"
+      "started_at": "2026-12-29T14:05:33+00:00",
+      "completed_at": "2026-12-29T14:11:21+00:00",
+      "file": "sdd/tasks/completed/TASK-989-qsurl-range-pushdown.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-990",
@@ -281,7 +292,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "medium",
       "effort": "M",
       "depends_on": [
@@ -290,9 +301,10 @@
       "parallel": true,
       "parallelism_notes": "Modifies querysource/providers/bigquery.py after TASK-989 (same file: TASK-989 edits the capabilities line at :28). No symbol dependency.",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-990-bigquery-describe-columns.md"
+      "started_at": "2026-12-29T14:05:33+00:00",
+      "completed_at": "2026-12-29T14:15:23+00:00",
+      "file": "sdd/tasks/completed/TASK-990-bigquery-describe-columns.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-991",
@@ -301,7 +313,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "L",
       "depends_on": [
@@ -316,8 +328,9 @@
       "parallelism_notes": "Reads ODATA_BASE_URL / ODATA_PAGE_SIZE / ODATA_NAMESPACE / ODATA_SCHEMA_CACHE_TTL from TASK-982 (conf.py); uses SchemaResolver from TASK-984 (schema.py), parse_query_options from TASK-985 (parser.py), build_metadata / build_service_document from TASK-986 (csdl.py), page_window / build_collection / error_response from TASK-987 (payload.py), bind_identity / opt_in from TASK-988 (credentials.py). Also modifies querysource/odata/__init__.py created by TASK-981 (reached through TASK-984).",
       "assigned_to": null,
       "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-991-odata-handler.md"
+      "completed_at": "2026-12-29T17:47:43+00:00",
+      "file": "sdd/tasks/completed/TASK-991-odata-handler.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-992",
@@ -326,7 +339,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [
@@ -337,8 +350,9 @@
       "parallelism_notes": "Exclusive: edits pyproject.toml (package-data), a shared manifest. Registers ODataService from TASK-991 (querysource/handlers/odata.py) and odata_challenge_middleware from TASK-988 (querysource/odata/credentials.py); calls validate_odata_settings from TASK-982 (reached through TASK-988).",
       "assigned_to": null,
       "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-992-odata-wiring-audit.md"
+      "completed_at": "2026-12-29T18:16:35+00:00",
+      "file": "sdd/tasks/completed/TASK-992-odata-wiring-audit.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-993",
@@ -347,21 +361,21 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "medium",
       "effort": "M",
       "depends_on": [
-        "TASK-979",
         "TASK-989",
         "TASK-990",
         "TASK-992"
       ],
       "parallel": true,
-      "parallelism_notes": "Links to connectors/powerbi/README.md created by TASK-979; documents the RANGE capability from TASK-989 (docs/QSURL.md table), the BigQuery dry run chosen by TASK-990, and the routes, settings and audit behaviour wired by TASK-992 (querysource/services.py).",
+      "parallelism_notes": "Connector TASK-979 is deferred (issue:4bdf93ac4ddf); documents the RANGE capability from TASK-989 (docs/QSURL.md table), the BigQuery dry run chosen by TASK-990, and the routes, settings and audit behaviour wired by TASK-992 (querysource/services.py).",
       "assigned_to": null,
       "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-993-odata-documentation.md"
+      "completed_at": "2026-12-29T18:30:28+00:00",
+      "file": "sdd/tasks/completed/TASK-993-odata-documentation.md",
+      "verification": "verified"
     }
   ]
 }

@@ -36,6 +36,7 @@ import pandas as pd
 from querysource.exceptions import DataNotFound, DriverError, OutputError
 from querysource.interfaces.protected_tables import ProtectedTableError, ensure_table_writable
 from querysource.outputs.destinations.abstract import AbstractDestination
+from querysource.scheduler.history import record_detail
 
 # ---------------------------------------------------------------------------
 # Driver normalisation
@@ -659,6 +660,15 @@ class TableDestination(AbstractDestination):
                     self._schema,
                     self._table,
                 )
+                record_detail(
+                    "table",
+                    {
+                        "schema": self._schema,
+                        "table": self._table,
+                        "rows": len(df),
+                        "method": self._method,
+                    },
+                )
             else:
                 # --- External engine path: db_upsert ---
                 on_conflict = "replace" if self._method == "append" else "upsert"
@@ -674,6 +684,15 @@ class TableDestination(AbstractDestination):
                     len(df),
                     self._schema,
                     self._table,
+                )
+                record_detail(
+                    "table",
+                    {
+                        "schema": self._schema,
+                        "table": self._table,
+                        "rows": len(df),
+                        "method": self._method,
+                    },
                 )
         except Exception as err:
             raise OutputError(

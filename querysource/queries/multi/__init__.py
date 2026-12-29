@@ -1,7 +1,7 @@
 import asyncio
 import json
 import logging
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from importlib import import_module
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -9,6 +9,7 @@ from aiohttp import web
 from asyncdb.exceptions import NoDataFound
 
 from ... import conf
+from ...auth.user_filter import session_userinfo
 from ...conf import QWORKER_HOST, QWORKER_PORT, QWORKER_TIMEOUT, QWORKER_WORKERS
 from ...exceptions import (
     DataNotFound,
@@ -31,7 +32,7 @@ from ...ownership_logging import ownership_fields
 from ...tenant_errors import TenantError
 from ..base import BaseQuery
 from .operators.filter import Filter
-from .sources import FileSource, ThreadQuery
+from .sources import SOURCE_REGISTRY, FileSource, ThreadQuery
 from .sources.executors import RemoteConfig
 from .transformations import (
     GoogleMaps,
@@ -185,6 +186,123 @@ def pipeline_requires_write_grant(pipeline: object) -> bool:
     )
 
 
+#: Output steps that send data outside the databases (need ``slug:multi_export``).
+EXPORT_DESTINATIONS: frozenset[str] = frozenset({"ToS3", "ToSharepoint"})
+
+#: Output steps that write to a database or DWH (need ``slug:multi_write``).
+KEYED_WRITE_DESTINATIONS: frozenset[str] = WRITE_DESTINATIONS | frozenset(
+    {"Table", "TableOutput", "tableOutput", "DWH"}
+)
+
+#: Transform steps that run in-process on the DataFrame (no capability needed).
+LOCAL_TRANSFORMS: frozenset[str] = frozenset(
+    {
+        "correlation",
+        "crosstab",
+        "DropCols",
+        "FilterCols",
+        "Forecast",
+        "Map",
+        "NormalizeColumns",
+        "pivot",
+        "PluckCols",
+        "tDiff",
+        "tExplode",
+        "tOrder",
+        "tPandas",
+    }
+)
+
+
+def _pipeline_step_names(options: Mapping[str, Any], option: str) -> list[str]:
+    """Return the step names of ``options[option]``, refusing any shape that cannot be classified.
+
+    Args:
+        options: The pipeline options.
+        option: ``"Output"`` or ``"Transform"``.
+
+    Returns:
+        Every step name; empty when the option is absent.
+
+    Raises:
+        ValueError: The option is not a list of mappings.
+    """
+    if option not in options:
+        return []
+    steps = options[option]
+    if not isinstance(steps, (list, tuple)) or not all(isinstance(step, Mapping) for step in steps):
+        raise ValueError(f"malformed {option}: expected a list of steps")
+    return [name for step in steps for name in step]
+
+
+def pipeline_capabilities(
+    queries: Mapping[str, Any],
+    files: Mapping[str, Any],
+    sources: Sequence[Mapping[str, Any]],
+    options: Mapping[str, Any],
+) -> frozenset[str]:
+    """Return the capability actions a loaded MultiQuery pipeline needs for an API key.
+
+    Always includes ``slug:multi_execute``. Adds ``slug:multi_source`` for any file or source,
+    ``slug:multi_raw`` for a child with ``query`` and no ``slug``, ``slug:multi_remote`` for a child
+    with a truthy ``remote``, ``slug:multi_write`` for a KEYED_WRITE_DESTINATIONS Output step or a child
+    that declares hooks (_declares_hooks), and ``slug:multi_export`` for an EXPORT_DESTINATIONS Output
+    step or a ``GoogleMaps`` transform. Raw and remote actions are classified so the caller can refuse
+    them in Phase 1.
+
+    Args:
+        queries: The pipeline ``queries`` mapping (alias -> entry).
+        files: The pipeline ``files`` mapping.
+        sources: The normalized ``sources`` list (``[{source_type: config}, …]``).
+        options: The remaining pipeline options (``Transform``, ``Output``, …).
+
+    Returns:
+        The set of ``slug:multi_*`` action names.
+
+    Raises:
+        ValueError: For an Output step outside EXPORT_DESTINATIONS | KEYED_WRITE_DESTINATIONS, a source
+            type outside SOURCE_REGISTRY, a Transform name outside LOCAL_TRANSFORMS | {"GoogleMaps"}, a
+            child entry that is not a dict, or a malformed ``Output`` / ``Transform`` value. The
+            message names the step, never its configuration.
+    """
+    needed = {"slug:multi_execute"}
+    if files or sources:
+        needed.add("slug:multi_source")
+
+    for source in sources:
+        if not isinstance(source, Mapping):
+            raise ValueError("malformed source entry")
+        for source_type in source:
+            if source_type not in SOURCE_REGISTRY:
+                raise ValueError(f"unknown source type: {source_type}")
+
+    for alias, entry in queries.items():
+        if not isinstance(entry, dict):
+            raise ValueError(f"malformed query entry: {alias}")
+        if "query" in entry and not entry.get("slug"):
+            needed.add("slug:multi_raw")
+        if entry.get("remote"):
+            needed.add("slug:multi_remote")
+        if _declares_hooks(entry):
+            needed.add("slug:multi_write")
+
+    for name in _pipeline_step_names(options, "Output"):
+        if name in EXPORT_DESTINATIONS:
+            needed.add("slug:multi_export")
+        elif name in KEYED_WRITE_DESTINATIONS:
+            needed.add("slug:multi_write")
+        else:
+            raise ValueError(f"unknown Output step: {name}")
+
+    for name in _pipeline_step_names(options, "Transform"):
+        if name == "GoogleMaps":
+            needed.add("slug:multi_export")
+        elif name not in LOCAL_TRANSFORMS:
+            raise ValueError(f"unknown transform: {name}")
+
+    return frozenset(needed)
+
+
 def definition_requires_scheduler_grant(definition: Mapping[str, Any]) -> bool:
     """Tell whether saving/syncing this definition needs ``datasource:use`` on ``pg_admin``.
 
@@ -267,7 +385,9 @@ class MultiQS(BaseQuery):
             definition: "LoadedDefinition | None" = None,
             principal: "QSPrincipal | None" = None,
             identity_context: "SourceIdentityContext | None" = None,
-            authorize: "Callable[[dict, dict, dict], Awaitable[None]] | None" = None,
+            keyed_body_validator: "Callable[[Mapping[str, Any]], None] | None" = None,
+            authorize: "Callable[[dict, dict, list, dict], Awaitable[None]] | None" = None,
+            authorize_children: "Callable[[Mapping[str, LoadedDefinition]], Awaitable[None]] | None" = None,
             **kwargs
     ):
         super().__init__(
@@ -312,9 +432,13 @@ class MultiQS(BaseQuery):
         self._user_session = user_session
         # FEAT-159: delegated-credential context resolved by sources' prepare() on this loop.
         self._identity_context = identity_context
-        # Awaited with the loaded (queries, files, options) before any source starts;
+        # Awaited with the loaded (queries, files, sources, options) before any source starts;
         # it raises to refuse the whole run. The HTTP handler sets it for stored slugs.
         self._authorize = authorize
+        # Keyed HTTP runs only: called with the loaded child mapping before any owner check.
+        self._keyed_body_validator = keyed_body_validator
+        # Keyed HTTP runs only: awaited with the loaded child definitions before any source starts.
+        self._authorize_children = authorize_children
         # FEAT-101: track names of queries dispatched to remote qworker.
         self._remote_queries: list = []
 
@@ -532,7 +656,7 @@ class MultiQS(BaseQuery):
             # was built for, so a stored pipeline saved under a tenant
             # schema was never found (or worse, a same-named legacy
             # pipeline executed instead).
-            if self._principal is not None:
+            if self._principal is not None and self._keyed_body_validator is None:
                 from ...auth._resource_types import ResourceType
                 from ...auth.enforcement import enforce_principal
                 await enforce_principal(
@@ -592,26 +716,49 @@ class MultiQS(BaseQuery):
             else:
                 # Single-query slug: wrap it for the multi-query executor
                 # so the provider layer handles it like the v2 endpoint.
-                slug_conditions = (
-                    dict(self._conditions)
-                    if isinstance(self._conditions, dict)
-                    else {}
-                )
-                _reject_reserved_conditions(self.slug, slug_conditions)
-                self._queries = {
-                    self.slug: {"slug": self.slug, **slug_conditions}
-                }
-                if isinstance(self._conditions, dict):
-                    self._conditions.clear()
+                if self._keyed_body_validator is not None:
+                    # Keyed conditions stay keyed by alias: the dispatch loop pops them per child.
+                    self._queries = {self.slug: {"slug": self.slug}}
+                else:
+                    slug_conditions = (
+                        dict(self._conditions)
+                        if isinstance(self._conditions, dict)
+                        else {}
+                    )
+                    _reject_reserved_conditions(self.slug, slug_conditions)
+                    self._queries = {
+                        self.slug: {"slug": self.slug, **slug_conditions}
+                    }
+                    if isinstance(self._conditions, dict):
+                        self._conditions.clear()
                 self._options = {}
                 # A slug request never takes files or sources from the body.
                 self._files = {}
                 self._sources = []
 
-        await self._preflight_principal()
-        if self._authorize is not None:
-            # Same objects that run below: nothing is re-read between check and use.
-            await self._authorize(self._queries or {}, self._files or {}, self._options or {})
+        if self._keyed_body_validator is not None:
+            # Keyed order: body, then key decision, then the owner ceiling.
+            self._keyed_body_validator(self._queries or {})
+            if self._authorize is not None:
+                await self._authorize(
+                    self._queries or {}, self._files or {}, self._sources or [], self._options or {}
+                )
+            # The parent check skipped above for keyed runs.
+            if self.slug and self._principal is not None:
+                from ...auth._resource_types import ResourceType
+                from ...auth.enforcement import enforce_principal
+                await enforce_principal(
+                    self._principal, ResourceType.SLUG, self.slug, "slug:execute",
+                    tenant=self._tenant_selector, logger=self._logger,
+                )
+            await self._preflight_principal()
+        else:
+            await self._preflight_principal()
+            if self._authorize is not None:
+                # Same objects that run below: nothing is re-read between check and use.
+                await self._authorize(
+                    self._queries or {}, self._files or {}, self._sources or [], self._options or {}
+                )
 
         # Cheap request-shape guardrail runs before any DB-backed preflight
         # work: a request with too many sources must fail fast on a local
@@ -700,6 +847,10 @@ class MultiQS(BaseQuery):
                         exception=ex
                     ) from ex
 
+        if self._authorize_children is not None:
+            # The definitions the children will execute: nothing is re-read after this check.
+            await self._authorize_children(child_definitions)
+
         if self._queries:
             for name, query in self._queries.items():
                 conditions = self._conditions.pop(name, {})
@@ -758,6 +909,8 @@ class MultiQS(BaseQuery):
                             f"QWORKER_HOST/QWORKER_PORT."
                         )
                     self._remote_queries.append(name)
+                # Row rules may read claims the principal does not carry.
+                claims = session_userinfo(self._user_session) if self._principal is not None else {}
                 try:
                     t = ThreadQuery(
                         name, query, self._request, self._queue,
@@ -772,6 +925,7 @@ class MultiQS(BaseQuery):
                         definition=child_definitions.get(name),
                         hooks=hooks,
                         principal=self._principal,
+                        **({"userinfo": claims} if claims else {}),
                     )
                 except Exception as ex:
                     raise self.Error(
@@ -896,6 +1050,9 @@ class MultiQS(BaseQuery):
                                 reason_code=t.exc.reason_code,
                                 slug=t.exc.slug,
                             ) from t.exc
+                        if self._keyed_body_validator is not None and isinstance(t.exc, QueryAccessDenied):
+                            # Keyed runs keep the type so the handler answers 404.
+                            raise QueryAccessDenied() from t.exc
                         if isinstance(t.exc, (QueryException, DriverError)):
                             raise self.Error(
                                 f"Query Error: {t.exc!s}",

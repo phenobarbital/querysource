@@ -148,3 +148,104 @@ async def test_no_principal_no_enforcement(monkeypatch):
     await mqs._preflight_principal()
 
     mock.assert_not_awaited()
+
+
+class _Stop(Exception):
+    """Sentinel to stop query() once the preflight is over."""
+
+
+def _stored(payload):
+    """Stub get_slug: a stored definition with ``payload`` as its query_raw."""
+
+    async def _get_slug(slug, tenant=None):
+        return MagicMock(query_raw=payload)
+
+    return _get_slug
+
+
+_MULTI_PAYLOAD = '{"queries": {"a": {"slug": "report_a"}}, ' '"sources": {"s": {"type": "SmartSheetSource"}}}'
+
+
+@pytest.mark.asyncio
+async def test_keyed_validator_runs_before_owner_checks(principal, deny):
+    validator = MagicMock(side_effect=ValueError("bad body"))
+    authorize = AsyncMock()
+    mqs = MultiQS(
+        slug="pipeline_a",
+        principal=principal,
+        keyed_body_validator=validator,
+        authorize=authorize,
+    )
+    mqs.get_slug = _stored(_MULTI_PAYLOAD)
+
+    with pytest.raises(ValueError, match="bad body"):
+        await mqs.query()
+
+    authorize.assert_not_awaited()
+    deny.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_keyed_order_is_validator_authorize_owner(principal, allow):
+    calls = []
+
+    async def _authorize(queries, files, sources, options):
+        assert isinstance(sources, list) and sources == [{"SmartSheetSource": {}}]
+        assert queries == {"a": {"slug": "report_a"}}
+        assert files == {} and options == {}
+        calls.append("authorize")
+
+    async def _owner(_principal, _type, name, _action, **kwargs):
+        calls.append(f"owner:{name}")
+
+    allow.side_effect = _owner
+    mqs = MultiQS(
+        slug="pipeline_a",
+        principal=principal,
+        keyed_body_validator=lambda queries: calls.append("validator"),
+        authorize=_authorize,
+    )
+    mqs.get_slug = _stored(_MULTI_PAYLOAD)
+    mqs.get_definition_repository = AsyncMock(side_effect=_Stop())
+
+    with pytest.raises(_Stop):
+        await mqs.query()
+
+    assert calls == ["validator", "authorize", "owner:pipeline_a", "owner:report_a"]
+
+
+@pytest.mark.asyncio
+async def test_authorize_receives_sources_without_validator(principal, allow):
+    calls = []
+
+    async def _authorize(queries, files, sources, options):
+        assert sources == [{"SmartSheetSource": {}}]
+        calls.append("authorize")
+
+    async def _owner(_principal, _type, name, _action, **kwargs):
+        calls.append(f"owner:{name}")
+
+    allow.side_effect = _owner
+    mqs = MultiQS(slug="pipeline_a", principal=principal, authorize=_authorize)
+    mqs.get_slug = _stored(_MULTI_PAYLOAD)
+    mqs.get_definition_repository = AsyncMock(side_effect=_Stop())
+
+    with pytest.raises(_Stop):
+        await mqs.query()
+
+    assert calls == ["owner:pipeline_a", "owner:report_a", "authorize"]
+
+
+@pytest.mark.asyncio
+async def test_keyed_single_slug_keeps_conditions_per_child():
+    validator = MagicMock()
+    conditions = {"pipeline_a": {"region": "north"}}
+    mqs = MultiQS(slug="pipeline_a", conditions=conditions, keyed_body_validator=validator)
+    mqs.get_slug = _stored("SELECT 1")
+    mqs.get_definition_repository = AsyncMock(side_effect=_Stop())
+
+    with pytest.raises(_Stop):
+        await mqs.query()
+
+    validator.assert_called_once_with({"pipeline_a": {"slug": "pipeline_a"}})
+    assert mqs._conditions == {"pipeline_a": {"region": "north"}}

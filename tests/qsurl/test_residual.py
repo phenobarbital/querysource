@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -9,6 +10,7 @@ import pytest
 
 import querysource.qsurl.residual as residual
 from querysource.qsurl import QSUrlError, ResidualPlan
+from querysource.qsurl.residual import _leaf_mask
 
 
 def test_module_never_uses_eval():
@@ -182,3 +184,10 @@ def test_regex_mask_semantics():
     numbers = pd.DataFrame({"n": [1, 22, None]})
     mask = residual.evaluate(numbers, {"column": "n", "expression": "regex", "value": "2"})
     assert mask.tolist() == [False, True, False]
+
+
+@pytest.mark.parametrize("expression, expected", [("==", [True, False, True]), ("!=", [False, True, False])])
+def test_typed_date_lists_match_date_objects(expression, expected):
+    df = pd.DataFrame({"d": [date(2024, 1, 1), date(2024, 2, 1), date(2024, 3, 1)]})
+    leaf = {"column": "d", "expression": expression, "value": ["2024-01-01", "2024-03-01"], "dtype": "date"}
+    assert _leaf_mask(df, leaf).tolist() == expected

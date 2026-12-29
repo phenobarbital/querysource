@@ -81,6 +81,40 @@ async def test_broken_audit_preserves_result() -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
+    ("resolved", "safe_slug"),
+    [(None, "-"), ("monthly-sales", "monthly-sales"), ("private filter", "-")],
+)
+async def test_odata_usage_observes_late_slug(
+    monkeypatch: pytest.MonkeyPatch,
+    resolved: str | None,
+    safe_slug: str,
+) -> None:
+    """Leave key handling to the inner middleware and sanitize the late audit value."""
+
+    async def entity_set(request: web.Request) -> web.Response:
+        """Simulate a slug populated by the handler after authorization."""
+        if resolved is not None:
+            request["qs_odata_slug"] = resolved
+        return web.Response()
+
+    write = AsyncMock()
+    monkeypatch.setattr(query_log, "_write_usage", write)
+    observe = query_log.query_middleware({entity_set: "odata"})
+    app = web.Application(middlewares=[observe])
+    app.router.add_get("/odata/{entity_set}", entity_set)
+    app.freeze()
+    request = make_mocked_request("GET", "/odata/Sales?apikey=private", headers={"X-API-KEY": "private"}, app=app)
+    assert (await app._handle(request)).status == 200
+
+    write.assert_awaited_once()
+    _, fields, message = write.await_args.args
+    assert fields["querysource.operation"] == "odata"
+    assert fields["querysource.slug"] == safe_slug
+    assert "private" not in message and "Sales" not in message
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
     ("enabled", "refresh", "payload", "expected"),
     [
         (True, False, b'[{"a":1}]', "hit"),
@@ -116,6 +150,7 @@ async def test_cache_status(enabled: bool, refresh: bool, payload: bytes | None,
 
 
 @pytest.mark.asyncio
+@pytest.mark.integration
 async def test_shared_otlp_export_and_cleanup(monkeypatch: pytest.MonkeyPatch) -> None:
     """A real OTLP exporter drains the borrowed queue on app cleanup."""
     from navigator_auth.abac import audit
@@ -141,10 +176,10 @@ async def test_shared_otlp_export_and_cleanup(monkeypatch: pytest.MonkeyPatch) -
         monkeypatch.setattr(audit, "ENABLE_AUDIT_LOG", True)
         monkeypatch.setattr(audit, "AUDIT_BACKEND", "otel")
         monkeypatch.setattr("navigator_auth.conf.AUDIT_OTEL_TARGET", "otlp")
-        monkeypatch.setenv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", str(server.make_url("/v1/logs")))
+        monkeypatch.setenv("NAVAUTH_OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", str(server.make_url("/v1/logs")))
         monkeypatch.setenv("NO_PROXY", "127.0.0.1")
-        monkeypatch.delenv("OTEL_EXPORTER_OTLP_LOGS_HEADERS", raising=False)
-        monkeypatch.delenv("OTEL_EXPORTER_OTLP_HEADERS", raising=False)
+        monkeypatch.delenv("NAVAUTH_OTEL_EXPORTER_OTLP_LOGS_HEADERS", raising=False)
+        monkeypatch.delenv("NAVAUTH_OTEL_EXPORTER_OTLP_HEADERS", raising=False)
         app = web.Application(middlewares=[query_log.query_middleware({execute: "executor"})])
         app.router.add_get("/queries", execute)
         pdp, _, _ = setup_pbac(app)

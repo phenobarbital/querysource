@@ -350,8 +350,10 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
     separate when collapsing equality lists. Preserve the requested property names for the response.
   - Project the real partition column when its virtual date is selected. Derive dates in the configured
     zone, computing each midnight independently across daylight-saving changes. For an `Edm.Date`
-    source use date bounds directly. Never send virtual identifiers to SQL. Translate date ordering to
-    the real column only when equivalent, otherwise evaluate on derived dates before paging.
+    source use date bounds directly. Never send virtual identifiers to SQL. A virtual date may be ordered
+    only as the last `$orderby` key, and it then orders by the real column (same direction), so rows of one
+    date follow the timestamp before the key tie-breakers. A virtual date followed by another key →
+    `unsupported`. No derived-date sorting is added to qsurl.
     Reject filtering or ordering on positional `__rowid` with `unsupported`.
   - Query options without `$` are ignored. The filter root is always `null`, `{"and": […]}` or `{"or": […]}`
     (a single leaf is wrapped in `and`), as the IR contract requires.
@@ -411,7 +413,10 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
 - **Rules**:
   - Use one lookup path for discovery, metadata and direct reads. Build the default-store candidate
     map from enabled, single, parser-backed SQL definitions. Exclude raw SQL even with declared columns,
-    multi-query definitions and other providers. Verify the actual provider supports the parser path.
+    multi-query definitions and other providers. Eligibility and name collisions are decided from the
+    stored definition only, without resolving a provider or datasource. The actual provider is checked
+    after `datasource:use` / `driver:use`, in `get()`; a set whose provider does not qualify is hidden,
+    and still counts towards a name collision.
     Raw SQL bypasses conditions at `querysource/providers/sql.py:143-145`.
   - Resolve the principal for each request. Apply `build_program_predicate` with bound arguments,
     including deny-all, following `QueryDescribe._load_visible`. Intersect with `filter_visible` for
@@ -429,7 +434,9 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
     reserved virtual property names or invalid identifiers.
   - Properties: `attributes.odata.columns` when present (source `declared`); else
     `provider.describe_columns()` under `QS_DESCRIBE_COLUMNS_TIMEOUT`, accepted only when every column has a
-    type (source `prepare`). Otherwise the slug is not exposed and the reason is logged.
+    type (source `prepare`). It is called only on providers that override
+    `BaseProvider.describe_columns`; the default runs the query with `LIMIT 0`, so other providers need
+    declared columns. Otherwise the slug is not exposed and the reason is logged.
   - A slug whose rendered query keeps unresolved non-reserved placeholders is not exposed (same test as
     `QueryDescribe.columns`).
   - Validate a non-empty declared `key` or, if absent, a non-empty `stable_order`. The chosen tuple
@@ -444,21 +451,32 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
   - Cache only the resulting schema for `ODATA_SCHEMA_CACHE_TTL` by store, slug and
     `LoadedDefinition.revision`. For prepared schemas include the caller and credential profile if the
     visible columns can vary. Bypass caching when the relevant scope cannot be identified.
+    Declared schemas do not vary by caller. A prepared schema is cached only under a known
+    `cache_scope`, returned by the handler's authorizer.
     Never cache a visibility decision or an authorization failure.
 - **Interface Skeleton**:
   ```python
   # querysource/odata/schema.py  (new)
+  class SchemaAccess:  # frozen dataclass
+      allowed: bool
+      cache_scope: str | None = None   # None: the caller's scope is unknown
+
+  Authorizer = Callable[[LoadedDefinition], Awaitable[SchemaAccess]]
+
   class SchemaResolver:
       """Entity-set listing and schema resolution for the default store."""
       def __init__(self, *, ttl: int, logger: logging.Logger) -> None: ...
-      async def visible(self, request: web.Request, session: Any | None) -> list[EntitySchema]:
+      async def visible(self, request: web.Request, session: Any | None, *,
+                        authorize: Authorizer) -> list[EntitySchema]:
           """Schemas of every exposed slug the caller may execute, sorted by entity_set.
+          Awaits authorize(definition) before get(); a refused definition is omitted.
           Uses resolve_principal / build_program_predicate / filter_visible.
           # verified: querysource/auth/slug_visibility.py:100, :184, :259
           """
       async def resolve_definition(self, request: web.Request, session: Any, entity_set: str) -> LoadedDefinition:
           """Apply eligibility, collision, program and slug checks. Hide denied or absent sets with 404."""
-      async def get(self, request: web.Request, definition: LoadedDefinition) -> EntitySchema:
+      async def get(self, request: web.Request, definition: LoadedDefinition, *,
+                    cache_scope: str | None = None) -> EntitySchema:
           """After provider authorization, return the schema for this revision or raise not_found."""
       async def _describe(self, request: web.Request, definition: LoadedDefinition) -> list[dict]:
           """[{name, type}] via QS(...).build_provider() + provider.describe_columns().
@@ -581,7 +599,8 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
   Preserve rejection of unknown capabilities. Update both exact provider expectations in
   `test_provider_capabilities.py` and add a provider-only validation case to `test_core.py`.
 - **Rule**: in `_split_filter`, when a pushable comparison leaf (`<`, `<=`, `>`, `>=`) arrives for a column
-  whose pushed value is already a comparison dict, and the new operator is not in it, merge it:
+  whose pushed value is already a comparison dict, and the new operator bounds the opposite direction
+  (one of `<`, `<=` with one of `>`, `>=`), merge it:
   `{"created_at": {">=": a, "<": b}}`. Any other duplicate key stays residual, as today. The merge is
   applied only when the provider declares the new capability token `range`; `pgProvider` and
   `bigqueryProvider` declare it (their parsers accept multi-key comparison dicts through
@@ -674,6 +693,7 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
 
 ### Module 12: Gateway connector
 - **Task**: TASK-979 — Develop the gateway OAuth connector and its end-to-end test.
+- **Status**: deferred (rev 0.10, issue:4bdf93ac4ddf); not delivered by FEAT-188. Its acceptance checks stay open.
 - **Path**: `connectors/powerbi/QuerySource.pq`, `connectors/powerbi/README.md`,
   `tests/e2e/test_powerbi_gateway_oauth.py`
 - **Responsibility**: a Power Query custom connector that wraps `OData.Feed` on the endpoint and signs
@@ -1221,13 +1241,19 @@ for credential setup. The Service may ignore query options when checking credent
 
 - [ ] **Spike 1 — Basic.** Test an API key as the native connector password through the gateway.
   Repeat without a gateway and record whether the Service offers Basic and completes refresh.
+  *2026-12-29*: without a gateway, Desktop load and Service on-demand refresh passed with the Bearer-only
+  challenge. Scheduled refresh is pending; the gateway trial was not run.
 - [ ] **Spike 2 — Entra.** Verify same-tenant sign-in and refresh against the registered resource.
   Record the result of the exploratory second-tenant trial separately.
+  *2026-12-29*: not run, deferred by the owner to follow-up issue:677178966723. Module 7 keeps the Entra
+  transport as designed, unverified against Power BI.
 - [ ] **Spike 3 — folding.** For adjacent midnight-aligned windows, test
   `[created_at_date] >= Date.From(RangeStart) and [created_at_date] < Date.From(RangeEnd)`.
   Verify that each partition sends both filter bounds, the SQL provider applies them before paging,
   and a boundary row appears once. If folding fails, test the physical timestamp with matching
   offset-aware bounds. A locally filtered full download fails this check.
+  *2026-12-29*: Desktop sent both bounds for `created_at_date` and `created_at` (one window, manual query
+  filter, no incremental policy). Module 2 keeps the `_date` rewrite.
 - [ ] **Spike 4 — gateway OAuth (TASK-979).** Build and install the M12 package, verify `TestConnection`,
   refresh after access-token expiry, then revoke the grant and verify that renewal fails.
 
@@ -1298,3 +1324,8 @@ open until §4 and §5 pass.
 | 0.3 | 2026-12-28 | Codex | Verified key lifecycle, retained explicit exposure and separated refresh decisions from live trials and deployment inputs. |
 | 0.4 | 2026-12-28 | Codex | Assigned gateway OAuth and end-to-end testing to TASK-979 and included the test in feature validation. |
 | 0.5 | 2026-12-28 | Jesus Lara | Owner decisions: spikes 1–3 first (Module 0), single tenant, environment-injected host and tenant, key rotation through navigator-auth FEAT-144. |
+| 0.6 | 2026-12-29 | Jesus Lara | Discovery takes an authorizer callback; prepared schemas are not cached without a caller scope; range merge needs opposite bounds. |
+| 0.7 | 2026-12-29 | Jesus Lara | Eligibility and collisions come from the stored definition; the provider is checked after authorization; column types only from providers with their own describe_columns. |
+| 0.8 | 2026-12-29 | Jesus Lara | Spike results: Basic and folding pass; Entra trial deferred (issue:677178966723). |
+| 0.9 | 2026-12-29 | Jesus Lara | A virtual date is orderable only as the last `$orderby` key; otherwise `unsupported`. |
+| 0.10 | 2026-12-29 | Jesus Lara | Module 12 (gateway OAuth connector, TASK-979) deferred to issue:4bdf93ac4ddf. |

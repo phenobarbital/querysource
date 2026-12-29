@@ -123,10 +123,12 @@ dependencies = [
 
 [project.optional-dependencies]
 # modin is optional and BEST-EFFORT on pandas >= 3 (FEAT-161, FEAT-183):
-# modin <= 0.37.1 pins pandas < 2.4, so `pip install querysource[modin]` will
-# fail with a resolver conflict.  Only `uv` honours the [tool.uv] override
-# that forces pandas >= 3.  The runtime catches broad Exception on import
-# (TASK-835) and falls back to pandas when modin is broken or absent.
+# modin <= 0.37.1 pins pandas < 2.4, so `pip` or `uv pip` cannot install the
+# extra with this release (conflict, or fallback to an older one).  The [tool.uv] override
+# applies to this source checkout only; downstream installs need their own
+# (`uv pip install --override` with `pandas>=3.0,<4`).  Import failures are
+# caught broadly (TASK-835): the multi-query operators fall back to pandas, while
+# the modin output format raises QueryException.  Later errors are not covered.
 modin = ["modin>=0.37.1", "distributed"]
 
 analytics = [
@@ -204,6 +206,9 @@ dev = [
     "maturin>=1.15,<2.0",
     "aioresponses>=0.7.9",
 ]
+scheduler-history = [
+    "asyncdb[mongodb]>=2.16.3",
+]
 
 [project.scripts]
 query = "querysource.__cli__:main"
@@ -230,6 +235,7 @@ include = ["querysource", "querysource.*"]
 querysource = ["py.typed"]
 "querysource.qs_parsers" = ["*.so", "*.pyd"]
 "querysource.qsurl" = ["*.so", "*.pyd", "*.lark"]
+"querysource.odata" = ["*.lark"]
 
 # Exclude Cython-generated intermediate sources from the wheel.
 # These .c/.cpp files are build artifacts (the compiled .so already ships)
@@ -331,13 +337,39 @@ known-first-party = ["querysource"]
 link-mode = "copy"
 # FEAT-158: asyncdb[boto3] pins aiobotocore==2.15.2 and aioboto3==13.2.0, which conflict with s3fs>=2026.9.
 # FEAT-161/FEAT-183: modin<=0.37.1 declares pandas<2.4; override so the
-# optional [modin] extra stays lockable alongside pandas>=3.  This override is
-# uv-only — pip install querysource[modin] will hit a resolver conflict.
+# optional [modin] extra stays lockable alongside pandas>=3.  It is not part of
+# the package metadata, so installs of querysource[modin] do not inherit it.
 # modin is opt-in and best-effort on pandas 3.
 override-dependencies = ["aiobotocore[boto3]>=2.25,<2.26", "aioboto3>=15", "pandas>=3.0,<4"]
 
 [tool.uv.sources]
 # navigator-auth = { path = "../../navigator/navigator-auth", editable = true }
+
+# Compiled extensions are gitignored, so `parrot sdd worktree ensure` copies them
+# from the main checkout.  Modules are listed one by one because a checkout can
+# hold stale .so files that would shadow Python modules.
+[[tool.parrot.worktree.native_group]]
+name = "cython"
+copy_globs = [
+    "querysource/parsers/*.so",
+    "querysource/types/converters.*.so",
+    "querysource/types/typedefs.*.so",
+    "querysource/types/validators.*.so",
+    "querysource/utils/functions.*.so",
+    "querysource/utils/parseqs.*.so",
+]
+pair_sources = [
+    "querysource/parsers/*.pyx",
+    "querysource/types/converters.pyx",
+    "querysource/types/typedefs.pyx",
+    "querysource/types/validators.pyx",
+    "querysource/utils/functions.pyx",
+    "querysource/utils/parseqs.pyx",
+]
+abi_scoped = true
+autobuild = true
+build = ["{python}", "setup.py", "build_ext", "--inplace"]
+manual_hint = "python setup.py build_ext --inplace"
 
 [tool.parrot.sdd]
 sandbox = "required"
