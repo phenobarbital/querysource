@@ -361,7 +361,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "medium",
       "effort": "M",
       "depends_on": [
@@ -373,8 +373,9 @@
       "parallelism_notes": "Connector TASK-979 is deferred (issue:4bdf93ac4ddf); documents the RANGE capability from TASK-989 (docs/QSURL.md table), the BigQuery dry run chosen by TASK-990, and the routes, settings and audit behaviour wired by TASK-992 (querysource/services.py).",
       "assigned_to": null,
       "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-993-odata-documentation.md"
+      "completed_at": "2026-12-29T18:30:28+00:00",
+      "file": "sdd/tasks/completed/TASK-993-odata-documentation.md",
+      "verification": "verified"
     }
   ]
 }

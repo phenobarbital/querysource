@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-188 — QuerySource OData v4 endpoint for Power BI
 **Spec**: `sdd/specs/querysource-powerbi.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: medium
 **Estimated effort**: M (2-4h)
 **Depends-on**: TASK-989, TASK-990, TASK-992
@@ -264,10 +264,18 @@ def test_routes_documented():
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-993
+- Feature: querysource-powerbi
+- Implementation SHA: c1dd8ed5d0394bf38d7b6f76cfe5acc0435b7923
+- Closed at (UTC): 2026-12-29T18:30:28+00:00
+- Fix commits: none
 
-**Deviations from spec**: none
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| close | connector README omitted (TASK-979 deferred); Entra and FEAT-144 steps unverified; support matrix is from the prototype server |
+| merge_tier | 417 passed; only baseline red test_shared_otlp_export_and_cleanup |
+| reuse | R6 for QSURL.md, env.example, CHANGES.rst; R7 for ODATA.md and test_docs.py |
+| seat_summary | Seat: sonnet · Backend: native · Model: sonnet · Attempts: 1 · Duration: 235s · Tokens: n/a |
