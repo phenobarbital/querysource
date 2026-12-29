@@ -45,6 +45,7 @@ RunStatus = Literal["running", "success", "failed", "missed", "skipped", "abando
 RunTriggerType = Literal["scheduled", "manual"]
 
 MAX_PAGE_SIZE = 200
+_SCHEDULED_SLOT_MAX_ITERATIONS = 10_000
 
 run_details: ContextVar[dict[str, Any] | None] = ContextVar("qs_run_details", default=None)
 
@@ -598,3 +599,47 @@ async def tracked_run(admission: RunTicket | bool, writer: HistoryWriter | None)
         writer.finish(admission, status="success", error=None, details=run_details.get() or {})
     finally:
         run_details.reset(token)
+
+
+def scheduled_slot(trigger: Any, now: datetime, *, lookback: timedelta) -> datetime:
+    """Return the latest trigger fire time at or before ``now``.
+
+    Args:
+        trigger: An APScheduler trigger implementing ``get_next_fire_time``.
+        now: The current timezone-aware datetime.
+        lookback: Maximum interval to search backwards from ``now``.
+
+    Returns:
+        The latest fire time at or before ``now``, or ``now`` truncated to the
+        second when no fire falls within the lookback window.
+    """
+    window = lookback
+    while True:
+        start = now - window
+        fire_time = trigger.get_next_fire_time(None, start)
+        latest = None
+        iterations = 0
+        while fire_time is not None and fire_time <= now:
+            latest = fire_time
+            iterations += 1
+            if iterations >= _SCHEDULED_SLOT_MAX_ITERATIONS:
+                break
+            fire_time = trigger.get_next_fire_time(
+                fire_time, fire_time + timedelta(microseconds=1)
+            )
+        if iterations < _SCHEDULED_SLOT_MAX_ITERATIONS:
+            if latest is not None:
+                return latest
+            fallback = now.replace(microsecond=0)
+            logger.debug("QSScheduler: no scheduled fire time found at %s", now)
+            return fallback
+        shorter = window / 2
+        if shorter <= timedelta(microseconds=1):
+            logger.debug("QSScheduler: scheduled slot walk reached its iteration cap")
+            return now.replace(microsecond=0)
+        window = shorter
+
+
+def occurrence_id(job_id: str, slot: datetime) -> str:
+    """Return the stable occurrence key for a scheduler job and fire slot."""
+    return f"{job_id}|{slot.astimezone(timezone.utc).isoformat()}"
