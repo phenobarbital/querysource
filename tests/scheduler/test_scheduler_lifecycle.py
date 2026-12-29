@@ -1,5 +1,6 @@
 """Tests for scheduler lifecycle wiring and durable pause behavior."""
 
+import asyncio
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -7,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from apscheduler.events import EVENT_JOB_MAX_INSTANCES, EVENT_JOB_MISSED, JobSubmissionEvent
 
-from querysource.scheduler.history import RunHistory
+from querysource.scheduler.history import RunHistory, RunTicket
 from querysource.scheduler.scheduler import QSScheduler
 from querysource.tenants import TenantRegistry
 
@@ -110,25 +111,110 @@ def test_skipped_listener_enqueues_history_event() -> None:
     assert payload["status"] == "missed"
 
 
-@pytest.mark.asyncio
-async def test_history_index_failure_disables_history_and_starts(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """An unavailable history index does not prevent scheduler startup."""
-    history = SimpleNamespace(ensure_indexes=AsyncMock(return_value=False))
-    monkeypatch.setattr(
-        RunHistory,
-        "from_conf",
-        classmethod(lambda cls: history),
-    )
+class _FlakyHistory(RunHistory):
+    """A store that is down until ``up`` is set; claims are recorded in memory."""
+
+    def __init__(self) -> None:
+        super().__init__({}, database="db")
+        self.up = False
+        self.attempts = 0
+        self.documents: dict[str, str] = {}
+
+    async def ensure_indexes(self) -> bool:
+        self.attempts += 1
+        return self.up
+
+    async def running_pids(self) -> set[int]:
+        return set()
+
+    async def claim(self, *, occurrence_id, job_id, slug, kind, owner, scheduled_for, **_):
+        if not self.up:
+            raise ConnectionError("store down")
+        if occurrence_id in self.documents:
+            return None
+        self.documents[occurrence_id] = "running"
+        return RunTicket(occurrence_id, job_id, slug, kind, scheduled_for, "scheduled", scheduled_for)
+
+    async def _apply_finish(self, ticket, status, error, details, finished_at) -> None:
+        self.documents[ticket.run_id] = status
+
+
+async def _start_with_history(monkeypatch: pytest.MonkeyPatch, history: RunHistory) -> tuple[QSScheduler, str]:
+    """Start a scheduler over ``history`` with one registered job, as startup() loads it."""
+    monkeypatch.setattr(RunHistory, "from_conf", classmethod(lambda cls: history))
+    row = {
+        "query_slug": "daily",
+        "attributes": {"scheduler": {"schedule_type": "interval", "schedule": {"hours": 1}, "notify": "none"}},
+    }
+    repository = MagicMock()
+    repository.schedulable = AsyncMock(return_value=[row])
+    repository.schedule_state = AsyncMock(return_value=(True, False))
     scheduler = QSScheduler()
     scheduler.logger = MagicMock()
+    await scheduler.startup({"qs_tenant_registry": TenantRegistry(), "qs_definition_repository": repository})
+    return scheduler, scheduler._scheduler.get_jobs()[0].id
 
-    await scheduler.startup({"qs_tenant_registry": TenantRegistry()})
 
-    assert scheduler._history is None
-    assert scheduler._scheduler.running
-    scheduler.logger.warning.assert_called_once()
+@pytest.mark.asyncio
+async def test_history_down_at_startup_recovers_without_restart(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Jobs run untracked with an alert while the store is down, and are claimed once it is back."""
+    monkeypatch.setattr("querysource.scheduler.scheduler._HISTORY_RETRY_INITIAL", 0.01)
+    executions = []
+
+    class _Query:
+        def __init__(self, **kwargs) -> None:
+            pass
+
+        async def query(self) -> list:
+            executions.append(1)
+            return [[], None]
+
+    monkeypatch.setattr("querysource.queries.qs.QS", _Query)
+    history = _FlakyHistory()
+    scheduler, job_id = await _start_with_history(monkeypatch, history)
+    try:
+        assert scheduler._scheduler.running
+        scheduler._alerts.warn_history_unavailable = MagicMock()
+        job = scheduler._scheduler.get_job(job_id)
+
+        await job.func(**{**job.kwargs, "owner": None})
+        assert len(executions) == 1
+        assert history.documents == {}
+        scheduler._alerts.warn_history_unavailable.assert_called_once_with(job_id, "daily")
+
+        history.up = True
+        await asyncio.wait_for(scheduler._history_retry, 2)
+        assert history.attempts >= 2
+
+        # The job registered during the outage is claimed once and its run is finished.
+        await job.func(**{**job.kwargs, "owner": None})
+        await job.func(**{**job.kwargs, "owner": None})
+        await asyncio.wait_for(scheduler._writer._queue.join(), 2)
+        assert len(executions) == 2
+        assert list(history.documents.values()) == ["success"]
+    finally:
+        await scheduler.shutdown({})
+
+
+@pytest.mark.asyncio
+async def test_shutdown_stops_the_history_retry(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A worker whose store never came back still shuts down cleanly."""
+    scheduler, _ = await _start_with_history(monkeypatch, _FlakyHistory())
+    assert not scheduler._history_retry.done()
+
+    await asyncio.wait_for(scheduler.shutdown({}), 2)
+
+    assert scheduler._history_retry.cancelled()
+
+
+@pytest.mark.asyncio
+async def test_history_up_at_startup_needs_no_retry(monkeypatch: pytest.MonkeyPatch) -> None:
+    history = _FlakyHistory()
+    history.up = True
+    scheduler, _ = await _start_with_history(monkeypatch, history)
+
+    assert scheduler._history_retry is None
+    assert history.attempts == 1
     await scheduler.shutdown({})
 
 
