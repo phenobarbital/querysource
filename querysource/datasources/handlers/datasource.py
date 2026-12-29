@@ -2,8 +2,10 @@ import inspect
 import logging
 import re
 import uuid
+from collections.abc import Collection
 from functools import partial
 from importlib import import_module
+from urllib.parse import quote, quote_plus
 
 from aiohttp import web
 from asyncdb import AsyncDB
@@ -42,17 +44,72 @@ _SECRET_KEYS: frozenset[str] = frozenset({
 
 # "://user:secret@" up to the LAST "@": raw passwords may contain "@", "/" or "?".
 _DSN_USERINFO_RE = re.compile(r"(://)([^:@/]*):(.*)@", re.DOTALL)
+_DSN_SECRET_NAMES = (
+    r"(password|passwd|pwd|secret|token|api_key|access_token|client_secret|secret_key|access_key)"
+)
 # "password=secret" in libpq, ODBC and URL query strings.
 _DSN_SECRET_PARAM_RE = re.compile(
-    r"\b(password|passwd|pwd|secret|token|api_key|access_token|client_secret|secret_key|access_key)"
-    r"(\s*=\s*)('[^']*'|\{[^}]*\}|[^&;\s]+)",
+    r"\b" + _DSN_SECRET_NAMES + r"(\s*=\s*)('[^']*'|\{[^}]*\}|[^&;\s]+)",
+    re.IGNORECASE,
+)
+# "://TOKEN@host": a bare token used as the whole userinfo.
+_DSN_TOKEN_USERINFO_RE = re.compile(r"(://)([^:@/\s]+)@")
+# Oracle EZ Connect "user/password@//host" or "user/password@host:port".
+# The password is lazily matched up to the first "@" that starts the connect
+# string, so a password that itself contains "@" is fully masked.
+_ORACLE_USERPASS_RE = re.compile(r"(\b[\w$#.-]+)/(\S+?)@(?=//|[\w.-]+:\d)")
+# Python or JSON mappings with a quoted key: {'password': 'x'} or {"password": "x"}.
+_DSN_QUOTED_MAPPING_RE = re.compile(
+    r"(['\"])" + _DSN_SECRET_NAMES + r"\1(\s*:\s*)(['\"])(.*?)\4",
     re.IGNORECASE,
 )
 
 
-def _mask_text(text: str) -> str:
-    """Mask passwords embedded in a DSN, URL or connection string."""
+def _secret_values(value: object) -> set[str]:
+    """Return the string values stored under secret keys, at any depth.
+
+    Values shorter than 4 characters are skipped: removing them literally would
+    mangle unrelated text, and the patterns of ``_mask_text`` still apply to them.
+    """
+    found: set[str] = set()
+
+    def _collect(item: object) -> None:
+        if isinstance(item, str):
+            if len(item) >= 4:
+                found.add(item)
+        elif isinstance(item, dict):
+            for nested in item.values():
+                _collect(nested)
+        elif isinstance(item, (list, tuple)):
+            for nested in item:
+                _collect(nested)
+
+    if isinstance(value, dict):
+        for key, nested in value.items():
+            if str(key).lower() in _SECRET_KEYS:
+                _collect(nested)
+            else:
+                found |= _secret_values(nested)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            found |= _secret_values(item)
+    return found
+
+
+def _mask_text(text: str, secrets: Collection[str] = ()) -> str:
+    """Mask passwords embedded in a DSN, URL, connection string or printed mapping.
+
+    Args:
+        text: Text that may reach a response.
+        secrets: Values known to be secret; removed literally, also in URL-encoded form.
+    """
+    for secret in sorted(secrets, key=len, reverse=True):
+        for form in (secret, quote(secret, safe=""), quote_plus(secret)):
+            text = text.replace(form, "****")
     masked = _DSN_USERINFO_RE.sub(r"\1\2:****@", text)
+    masked = _DSN_TOKEN_USERINFO_RE.sub(r"\1****@", masked)
+    masked = _ORACLE_USERPASS_RE.sub(r"\1/****@", masked)
+    masked = _DSN_QUOTED_MAPPING_RE.sub(r"\1\2\1\3\4****\4", masked)
     return _DSN_SECRET_PARAM_RE.sub(r"\1\2****", masked)
 
 
@@ -392,7 +449,7 @@ class DatasourceView(BaseView):
                         )
             except (ProviderError, DriverError) as ex:
                 return self.error(
-                    response={"error": f"Database Connection Error: {ex}"},
+                    response={"error": f"Database Connection Error: {_mask_text(str(ex))}"},
                     status=401
                 )
             finally:
@@ -651,7 +708,7 @@ class DatasourceView(BaseView):
                     return self.error(
                         response={
                             "message": f"Error deleting Datasource: {ds}",
-                            "error": str(ex)
+                            "error": _mask_text(str(ex))
                         },
                         status=409
                     )
@@ -749,6 +806,11 @@ class DatasourceView(BaseView):
                         return self.error(
                             response={"message": f"Error getting Datasource: {ds}"},
                             status=409
+                        )
+                    except (ValidationError, ValueError) as ex:
+                        return self.error(
+                            response={"message": "Invalid datasource", "fields": _invalid_fields(ex)},
+                            status=406
                         )
                 if not found:
                     try:
