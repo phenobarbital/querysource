@@ -374,28 +374,7 @@ class QueryService(AbstractHandler):
                         exception=ex
                     ) from ex
                 # PBAC: enforce datasource:use and driver:use after provider is resolved.
-                _ds_name = getattr(
-                    getattr(getattr(query, '_qs', None), '_definition', None),
-                    'provider',
-                    'db'
-                ) or 'db'
-                _drv_name = getattr(
-                    getattr(query, '_provider', None),
-                    'driver',
-                    'db'
-                ) or 'db'
-                await self._enforce_pbac(
-                    request,
-                    resource_type=ResourceType.DATASOURCE,
-                    resource_name=_ds_name,
-                    action="datasource:use",
-                )
-                await self._enforce_pbac(
-                    request,
-                    resource_type=ResourceType.DRIVER,
-                    resource_name=_drv_name,
-                    action="driver:use",
-                )
+                await self._enforce_source_use(request, query)
                 # query columns
                 if not queryformat:
                     if ctype := query.accepts():
