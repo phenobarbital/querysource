@@ -4,9 +4,20 @@ Pluggable callback registry for scheduler job error notifications.
 v1 ships with a logging-only callback; future versions may add
 Telegram, Slack, or webhook callbacks.
 """
-from collections.abc import Callable
+import asyncio
+import time
+from collections.abc import Callable, Mapping
 
 from navconfig.logging import logging
+
+from querysource.conf import (
+    ENVIRONMENT,
+    EVENT_CHAT_BOT,
+    EVENT_CHAT_ID,
+    QS_SCHEDULER_ALERT_COOLDOWN,
+    QS_SCHEDULER_ALERT_URL,
+    QS_SCHEDULER_NOTIFY,
+)
 
 logger = logging.getLogger("QSScheduler.Notifications")
 
@@ -16,6 +27,78 @@ def logging_callback(job_id: str, slug: str, error: Exception) -> None:
     logger.warning(
         f"Scheduler job {job_id} (slug={slug}) failed: {error}"
     )
+
+
+class AlertCallback:
+    """async-notify failure alerts; sync entry point, async send, never raises."""
+
+    def __init__(
+        self,
+        provider: str = QS_SCHEDULER_NOTIFY,
+        *,
+        per_job: Mapping[str, str] | None = None,
+        environment: str = ENVIRONMENT,
+        link: str | None = QS_SCHEDULER_ALERT_URL,
+    ) -> None:
+        self.provider = (provider or "none").lower()
+        self.per_job: dict[str, str] = dict(per_job or {})
+        self.environment = environment
+        self.link = link
+        self._last_warning: float = 0.0
+
+    def __call__(self, job_id: str, slug: str, error: Exception) -> None:
+        """Schedule a failure alert for job_id; never raises."""
+        try:
+            message = f"🛑 [{self.environment} QSScheduler] {slug} ({job_id}) failed: {str(error)[:500]}"
+            self._schedule(self.per_job.get(job_id, self.provider), message)
+        except Exception:
+            logger.exception("Unable to schedule scheduler failure alert")
+
+    def warn_history_unavailable(self, job_id: str, slug: str) -> None:
+        """Schedule a rate-limited alert when a run could not be tracked."""
+        try:
+            now = time.monotonic()
+            if self._last_warning and now - self._last_warning < QS_SCHEDULER_ALERT_COOLDOWN:
+                return
+            self._last_warning = now
+            message = f"⚠️ [{self.environment} QSScheduler] {slug} ({job_id}) history unavailable, ran untracked"
+            self._schedule(self.per_job.get(job_id, self.provider), message)
+        except Exception:
+            logger.exception("Unable to schedule scheduler history warning")
+
+    def _schedule(self, provider: str, message: str) -> None:
+        """Schedule an async alert send when a provider is enabled."""
+        provider = (provider or "none").lower()
+        if provider == "none":
+            return
+        if self.link:
+            message = f"{message}\n{self.link}"
+        try:
+            loop = asyncio.get_running_loop()
+            loop.create_task(self._send(provider, message))
+        except RuntimeError:
+            logger.warning("Cannot schedule scheduler alert without a running event loop")
+
+    async def _send(self, provider: str, message: str) -> None:
+        """Send an alert through async-notify, swallowing integration failures."""
+        try:
+            from notify import Notify
+
+            if provider == "telegram":
+                if not EVENT_CHAT_BOT or not EVENT_CHAT_ID:
+                    logger.warning("Scheduler Telegram alert credentials are not configured")
+                    return
+                from notify.models import Chat
+
+                chat = Chat(chat_id=EVENT_CHAT_ID, chat_name="Navigator")
+                ntf = Notify("telegram", bot_token=EVENT_CHAT_BOT)
+                async with ntf as conn:
+                    await conn.send(recipient=[chat], message=message)
+                return
+
+            logger.warning("Scheduler alert provider %s is not configured", provider)
+        except Exception:
+            logger.exception("Scheduler alert send failed")
 
 
 class NotificationManager:
