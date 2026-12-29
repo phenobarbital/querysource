@@ -81,6 +81,14 @@ async def test_set_schedule_paused_is_atomic_and_returns_presence() -> None:
     assert "jsonb_set" in call[1]
     assert "COALESCE(attributes->'scheduler', '{}'::jsonb) || $1::jsonb" in call[1]
 
+    resume = _FakeConnection([{"?column?": 1}])
+    resume_repo = DefinitionRepository(registry=None, connection_factory=_factory(resume))
+    assert await resume_repo.set_schedule_paused(store, "slug", paused=False, user="bob", reason="ignored") is True
+    resume_payload = json.loads(resume.calls[0][2][0])
+    assert resume_payload["paused"] is False
+    assert resume_payload["paused_by"] == "bob"
+    assert resume_payload["pause_reason"] is None
+
     missing = _FakeConnection()
     missing_repo = DefinitionRepository(registry=None, connection_factory=_factory(missing))
     assert await missing_repo.set_schedule_paused(store, "missing", paused=False, user=None) is False
