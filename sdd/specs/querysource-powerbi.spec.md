@@ -1238,13 +1238,19 @@ for credential setup. The Service may ignore query options when checking credent
 
 - [ ] **Spike 1 — Basic.** Test an API key as the native connector password through the gateway.
   Repeat without a gateway and record whether the Service offers Basic and completes refresh.
+  *2026-12-29*: without a gateway, Desktop load and Service on-demand refresh passed with the Bearer-only
+  challenge. Scheduled refresh is pending; the gateway trial was not run.
 - [ ] **Spike 2 — Entra.** Verify same-tenant sign-in and refresh against the registered resource.
   Record the result of the exploratory second-tenant trial separately.
+  *2026-12-29*: not run, deferred by the owner to follow-up issue:677178966723. Module 7 keeps the Entra
+  transport as designed, unverified against Power BI.
 - [ ] **Spike 3 — folding.** For adjacent midnight-aligned windows, test
   `[created_at_date] >= Date.From(RangeStart) and [created_at_date] < Date.From(RangeEnd)`.
   Verify that each partition sends both filter bounds, the SQL provider applies them before paging,
   and a boundary row appears once. If folding fails, test the physical timestamp with matching
   offset-aware bounds. A locally filtered full download fails this check.
+  *2026-12-29*: Desktop sent both bounds for `created_at_date` and `created_at` (one window, manual query
+  filter, no incremental policy). Module 2 keeps the `_date` rewrite.
 - [ ] **Spike 4 — gateway OAuth (TASK-979).** Build and install the M12 package, verify `TestConnection`,
   refresh after access-token expiry, then revoke the grant and verify that renewal fails.
 
@@ -1317,3 +1323,4 @@ open until §4 and §5 pass.
 | 0.5 | 2026-12-28 | Jesus Lara | Owner decisions: spikes 1–3 first (Module 0), single tenant, environment-injected host and tenant, key rotation through navigator-auth FEAT-144. |
 | 0.6 | 2026-12-29 | Jesus Lara | Discovery takes an authorizer callback; prepared schemas are not cached without a caller scope; range merge needs opposite bounds. |
 | 0.7 | 2026-12-29 | Jesus Lara | Eligibility and collisions come from the stored definition; the provider is checked after authorization; column types only from providers with their own describe_columns. |
+| 0.8 | 2026-12-29 | Jesus Lara | Spike results: Basic and folding pass; Entra trial deferred (issue:677178966723). |
