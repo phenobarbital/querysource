@@ -204,6 +204,9 @@ dev = [
     "maturin>=1.15,<2.0",
     "aioresponses>=0.7.9",
 ]
+scheduler-history = [
+    "asyncdb[mongodb]>=2.16.3",
+]
 
 [project.scripts]
 query = "querysource.__cli__:main"
