@@ -236,7 +236,7 @@
       "feature_id": "FEAT-181",
       "feature": "scheduler-execution-history",
       "spec": "sdd/specs/scheduler-execution-history.spec.md",
-      "status": "in-progress",
+      "status": "blocked",
       "priority": "medium",
       "effort": "S",
       "depends_on": [
