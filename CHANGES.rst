@@ -1,6 +1,16 @@
 Unreleased
 ==========
 
+OData endpoint for Power BI
+---------------------------
+
+- Read-only OData v4 endpoint under ``/odata`` (FEAT-188), disabled unless
+  ``ODATA_ENABLED`` is true. Slugs opt in through ``attributes.odata``. See
+  ``docs/ODATA.md`` for settings, credentials and what has been verified.
+  Basic and Entra ID sign-in need an unreleased navigator-auth version.
+- PostgreSQL and BigQuery push down a lower and an upper bound on one column
+  as a single ``range``, for OData and qsurl queries.
+
 5.4.0 (2026-12-27)
 ==================
 

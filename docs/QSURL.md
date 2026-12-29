@@ -170,13 +170,19 @@ unsupported operator, a second condition on an already-used column, `regex`,
 `distinct` — becomes a `ResidualPlan` applied in memory, in the fixed order
 filter → sort → project → distinct → offset → limit → rename.
 
+The one exception to the duplicate-column rule: on a provider declaring
+`range`, a second comparison on one column that bounds it from the other side
+(`>` or `>=` with `<` or `<=`) is merged with the first and pushed down as one
+range. Any other second condition stays residual. `range` describes providers
+only; it never appears in the IR's `requires`.
+
 | Provider | `capabilities` | `residual_scan` |
 |---|---|---|
 | `BaseProvider` (default; unaudited providers) | `select, filter, in_list, null_check` | `True` |
 | `sqlProvider` (Oracle, SQLite...) | base + `alias, sort, limit, offset` | `True` |
 | `mysqlProvider`, `sqlserverProvider` | base + `text_match` | `True` |
-| `bigqueryProvider` | sql + `text_match` | `True` |
-| `pgProvider` | sql + `text_match` | `True` |
+| `bigqueryProvider` | sql + `text_match, range` | `True` |
+| `pgProvider` | sql + `text_match, range` | `True` |
 | `cassandraProvider` | `select, filter, in_list, null_check, limit` | `False` |
 
 Text operators (`~ !~ ^= $=` and their `*` case-insensitive forms) are pushed
