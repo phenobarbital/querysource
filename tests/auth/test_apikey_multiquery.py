@@ -773,6 +773,17 @@ async def test_keyed_semantic_field_denial_is_404(keyed: Callable, monkeypatch: 
 
 
 @pytest.mark.asyncio
+async def test_session_semantic_field_denial_is_403(keyed: Callable, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A session caller keeps the 403 of a semantic field denial."""
+    monkeypatch.setattr(dbProvider, "prepare_connection", AsyncMock(side_effect=SemanticFieldDenied("revenue")))
+    run = await keyed(real_path=True)
+
+    response = await run.client.post(_PATH, json={"a": {}})
+
+    assert response.status == 403
+
+
+@pytest.mark.asyncio
 async def test_session_row_filter_denial_is_403(keyed: Callable) -> None:
     """A real QueryObject row-filter denial keeps 403 for a session caller."""
     run = await keyed(real_path=True)

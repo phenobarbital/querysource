@@ -5,6 +5,7 @@ from urllib.parse import unquote, urlsplit
 
 import pytest
 
+from querysource import db_roles
 from querysource.auth.credentials import CredentialResolver, ResolvedCredentials
 from querysource.datasources.drivers.pg import pgDriver
 from querysource.db_roles import DBRole, build_credentials
@@ -125,7 +126,7 @@ def test_nested_session_userinfo_profile_is_forwarded() -> None:
     resolver = MagicMock()
     resolver.resolve.return_value = None
 
-    driver.params_for(
+    driver.override_for(
         {AUTH_SESSION_OBJECT: {"credential_profile": "analytics-readonly"}},
         {"credential_resolver": resolver},
     )
@@ -205,3 +206,32 @@ async def test_override_keeps_dsn_options(monkeypatch) -> None:
     assert parts.username == "override-user"
     assert unquote(parts.password) == "p@:/?#%w"
     assert parts.query == "sslmode=require"
+
+
+@pytest.mark.asyncio
+async def test_scope_is_recorded_once_with_one_warning(monkeypatch) -> None:
+    """The scope comes from building the connection: no second resolution or warning."""
+    monkeypatch.setitem(DATASOURCES, "scope-test", _driver())
+    resolver = MagicMock()
+    resolver.resolve.return_value = _resolved(host="other-host")
+    connection = Connection.__new__(Connection)
+    connection.logger = MagicMock()
+
+    with patch("querysource.interfaces.connections.AsyncDB", return_value=MagicMock()):
+        await connection.datasource("scope-test", {"username": "alice"}, {"credential_resolver": resolver})
+        assert connection.last_credential_scope() is None
+        resolver.resolve.return_value = _resolved()
+        await connection.datasource("scope-test", {"username": "alice"}, {"credential_resolver": resolver})
+
+    assert connection.last_credential_scope()
+    assert connection.logger.warning.call_count == 1
+    assert resolver.resolve.call_count == 2
+
+
+def test_postgres_url_encodes_database_and_brackets_ipv6() -> None:
+    """The shared URL builder survives IPv6 hosts and reserved characters."""
+    parts = urlsplit(db_roles.postgres_url("postgres", "u", "p@", "::1", 5432, "my db/x"))
+
+    assert parts.hostname == "::1"
+    assert unquote(parts.password) == "p@"
+    assert unquote(parts.path.lstrip("/")) == "my db/x"

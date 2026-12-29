@@ -8,8 +8,8 @@ Implements a three-tier env-var lookup:
 
 Group-tier lookup is explicitly out of scope (FEAT-091 v1).
 """
-import os
 import logging
+import os
 from dataclasses import dataclass
 from typing import Optional
 

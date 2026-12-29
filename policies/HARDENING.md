@@ -399,6 +399,12 @@ API»). Las sesiones y bearer conservan sus controles habituales.
    la clave, mientras que la misma denegación conserva 403 para una sesión o un
    bearer; otros hijos y sus hooks concedidos pueden haber empezado ya.
 
+   Una hija semántica se comprueba con el datasource que nombra su recurso (o
+   `datasource:default` si no nombra ninguno) y el driver de ese datasource, no
+   con `semantic`. Ejecutar SQL libre con el driver `pg_admin`, como hija raw o
+   en las rutas de consulta individual, exige además `datasource:use` sobre
+   `pg_admin`.
+
    Las variables `PG_<USER>_*` y `PG_<PROFILE>_*` ahora son efectivas. Un
    datasource con nombre conserva su host, puerto y base de datos de destino;
    el override solo puede cambiar las credenciales compatibles. El override de

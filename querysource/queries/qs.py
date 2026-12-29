@@ -274,10 +274,8 @@ class QS(BaseQuery):
                 self._conn, self._provider = await self.connection.get_provider(
                     objquery, session=_pbac_session, app=_pbac_app
                 )
-                # Same arguments as get_provider, so that key and connection agree.
-                self._credential_scope = self.connection.credential_scope(
-                    objquery.provider, session=_pbac_session, app=_pbac_app
-                )
+                # Recorded by get_provider, so that key and connection agree.
+                self._credential_scope = self.connection.last_credential_scope()
             except (QueryException, DriverError, ProviderError) as ex:
                 raise QueryException(
                     str(ex)

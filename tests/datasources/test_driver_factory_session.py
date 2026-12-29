@@ -4,12 +4,12 @@ Verifies that Connection.datasource() and Connection.default_driver()
 call override_for(session, app) when a session and app are supplied, and
 use the driver's own DSN and params() otherwise.
 """
-import pytest
 from unittest.mock import MagicMock, patch
-from asyncdb.exceptions import ProviderError, DriverError
+
+import pytest
+from asyncdb.exceptions import DriverError, ProviderError
 
 from querysource.auth.credentials import ResolvedCredentials
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -60,7 +60,7 @@ class TestDatasourceSessionPlumbing:
     @pytest.mark.asyncio
     async def test_pg_uses_override_when_session_and_app_present(self):
         """When session+app are provided, the override reaches the DSN."""
-        from querysource.interfaces.connections import Connection, DATASOURCES
+        from querysource.interfaces.connections import DATASOURCES, Connection
 
         pg_drv = _make_pg_driver_mock(_override())
         DATASOURCES['_test_pg'] = pg_drv
@@ -83,7 +83,7 @@ class TestDatasourceSessionPlumbing:
     @pytest.mark.asyncio
     async def test_pg_falls_back_to_params_when_no_session(self):
         """When session is None, params() is called (legacy path)."""
-        from querysource.interfaces.connections import Connection, DATASOURCES
+        from querysource.interfaces.connections import DATASOURCES, Connection
 
         pg_drv = _make_pg_driver_mock()
         DATASOURCES['_test_pg2'] = pg_drv
@@ -103,7 +103,7 @@ class TestDatasourceSessionPlumbing:
     @pytest.mark.asyncio
     async def test_pg_falls_back_to_params_when_no_app(self):
         """When app is None, params() is called (legacy path)."""
-        from querysource.interfaces.connections import Connection, DATASOURCES
+        from querysource.interfaces.connections import DATASOURCES, Connection
 
         pg_drv = _make_pg_driver_mock()
         DATASOURCES['_test_pg3'] = pg_drv
@@ -124,7 +124,7 @@ class TestDatasourceSessionPlumbing:
     @pytest.mark.asyncio
     async def test_non_pg_always_uses_params(self):
         """A MySQL driver (no override_for) always calls params()."""
-        from querysource.interfaces.connections import Connection, DATASOURCES
+        from querysource.interfaces.connections import DATASOURCES, Connection
 
         mysql_drv = _make_mysql_driver_mock()
         DATASOURCES['_test_mysql'] = mysql_drv
@@ -154,7 +154,7 @@ class TestDefaultDriverSessionPlumbing:
     @pytest.mark.asyncio
     async def test_pg_uses_override_when_session_and_app_present(self):
         """When session+app are present, default_driver connects with the override."""
-        from querysource.interfaces.connections import Connection, DRIVERS_CACHE
+        from querysource.interfaces.connections import DRIVERS_CACHE, Connection
 
         pg_drv = _make_pg_driver_mock(_override())
         DRIVERS_CACHE['querysource.datasources.drivers._test_drv'] = pg_drv
@@ -187,7 +187,7 @@ class TestDefaultDriverSessionPlumbing:
     @pytest.mark.asyncio
     async def test_no_session_falls_back_to_params(self):
         """default_driver with session=None falls back to params()."""
-        from querysource.interfaces.connections import Connection, DRIVERS_CACHE
+        from querysource.interfaces.connections import DRIVERS_CACHE, Connection
 
         pg_drv = _make_pg_driver_mock()
 

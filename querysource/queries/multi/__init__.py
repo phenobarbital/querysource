@@ -1092,9 +1092,10 @@ class MultiQS(BaseQuery):
                                 reason_code=t.exc.reason_code,
                                 slug=t.exc.slug,
                             ) from t.exc
-                        if self._keyed_body_validator is not None and isinstance(
-                            t.exc, (QueryAccessDenied, SemanticFieldDenied)
-                        ):
+                        if isinstance(t.exc, SemanticFieldDenied):
+                            # Keep the type so the handler answers as the single route does.
+                            raise SemanticFieldDenied(t.exc.field) from t.exc
+                        if self._keyed_body_validator is not None and isinstance(t.exc, QueryAccessDenied):
                             # Keyed runs keep the type so the handler answers 404.
                             raise QueryAccessDenied() from t.exc
                         if isinstance(t.exc, (QueryException, DriverError)):

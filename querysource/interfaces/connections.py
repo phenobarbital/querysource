@@ -6,10 +6,11 @@ import hashlib
 import json
 import random
 from collections.abc import Callable
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from importlib import import_module
 from typing import TYPE_CHECKING, Any, ClassVar, Optional, Union
-from urllib.parse import quote, urlsplit, urlunsplit
+from urllib.parse import unquote, urlsplit, urlunsplit
 
 from asyncdb import AsyncDB
 from asyncdb.exceptions import DriverError, NoDataFound, ProviderError
@@ -33,7 +34,7 @@ from ..conf import (
     asyncpg_url,
 )
 from ..datasources.drivers import SUPPORTED, BaseDriver
-from ..db_roles import DBRole, role_credentials, role_dsn
+from ..db_roles import DBRole, postgres_url, role_credentials, role_dsn
 from ..exceptions import ConfigError, QueryError, QueryException, SlugNotFound
 from ..providers import BaseProvider
 
@@ -46,6 +47,11 @@ PROVIDERS: dict = {}
 SLUG_CACHE: dict = {}
 DRIVERS_CACHE: dict = {}
 EXTERNAL_PROVIDERS = ('http', 'rest', )
+
+
+#: Scope of the credential override of the last connection built in this context.
+#: A ContextVar, because QueryConnection is a singleton shared by concurrent queries.
+_CREDENTIAL_SCOPE: ContextVar[str | None] = ContextVar("qs_credential_scope", default=None)
 
 
 class Connection:
@@ -223,8 +229,8 @@ class Connection:
             driver: Driver name string.
             session: Optional user session for per-user credential resolution
                 (FEAT-091 PBAC). When both ``session`` and ``app`` are
-                provided and the driver exposes ``params_for()``, that method
-                is called instead of ``params()``.
+                provided and the driver exposes ``override_for()``, a user or
+                profile override replaces the driver's credentials.
             app: Optional aiohttp Application mapping.
         """
         if not (self.supported_drivers(driver)):
@@ -268,6 +274,7 @@ class Connection:
                 dsn, conn_params, scope = self._connection_args(
                     default, session, app, default=True
                 )
+                _CREDENTIAL_SCOPE.set(scope)
                 if driver == 'pg' and self.db_role is not None and scope is None:
                     credentials = role_credentials(self.db_role)
                     if credentials is not None:
@@ -302,6 +309,7 @@ class Connection:
                 (FEAT-091 PBAC).
             app: Optional aiohttp Application mapping.
         """
+        _CREDENTIAL_SCOPE.set(None)
         try:
             provider = entry.provider
         except (TypeError, KeyError):
@@ -457,9 +465,10 @@ class Connection:
             # TODO: adding support for other drivers
             driver = source.driver
             try:
-                dsn, conn_params, _ = self._connection_args(
+                dsn, conn_params, scope = self._connection_args(
                     source, session, app, default=False
                 )
+                _CREDENTIAL_SCOPE.set(scope)
                 return source, AsyncDB(
                     driver,
                     dsn=dsn,
@@ -477,9 +486,9 @@ class Connection:
 
     def _connection_args(
         self,
-        source,
-        session,
-        app,
+        source: BaseDriver,
+        session: Any,
+        app: Any,
         *,
         default: bool,
     ) -> tuple[str | None, dict, str | None]:
@@ -505,7 +514,7 @@ class Connection:
             if isinstance(source.dsn, str) and source.dsn:
                 try:
                     parts = urlsplit(source.dsn)
-                    destination = (parts.hostname, parts.port, parts.path.lstrip("/"))
+                    destination = (parts.hostname, parts.port, unquote(parts.path.lstrip("/")))
                 except ValueError:
                     destination = None
             if destination is None:
@@ -524,16 +533,18 @@ class Connection:
                 )
                 return source.dsn, params, None
 
-        user, password = quote(override.user, safe=""), quote(override.password, safe="")
-        dsn = f"postgres://{user}:{password}@{override.host}:{override.port}/{override.database}"
+        dsn = postgres_url(
+            "postgres", override.user, override.password, override.host, override.port, override.database
+        )
         # On the same destination only the credentials change: keep the DSN options (sslmode, ...).
         if isinstance(source.dsn, str) and source.dsn.startswith(("postgres://", "postgresql://")):
             try:
                 parts = urlsplit(source.dsn)
-                if (parts.hostname, str(parts.port), parts.path.lstrip("/")) == (
+                if (parts.hostname, str(parts.port), unquote(parts.path.lstrip("/"))) == (
                     str(override.host), str(override.port), str(override.database)
                 ):
-                    netloc = f"{user}:{password}@{parts.netloc.rpartition('@')[2]}"
+                    userinfo = urlsplit(dsn).netloc.rpartition("@")[0]
+                    netloc = f"{userinfo}@{parts.netloc.rpartition('@')[2]}"
                     dsn = urlunsplit(parts._replace(netloc=netloc))
             except ValueError:
                 pass
@@ -551,24 +562,13 @@ class Connection:
         scope = hashlib.sha256(scope_data.encode("utf-8")).hexdigest()
         return dsn, params, scope
 
-    def credential_scope(self, provider: str, session=None, app=None) -> str | None:
-        """Return the credential scope used by ``get_provider`` for a provider."""
-        if provider == 'db' or provider == 'semantic' or provider in EXTERNAL_PROVIDERS:
-            return None
-        source = DATASOURCES.get(provider)
-        if source is not None:
-            return self._connection_args(source, session, app, default=False)[2]
-        try:
-            clspath = f'querysource.datasources.drivers.{provider}'
-            default = DRIVERS_CACHE.get(clspath)
-            if default is None:
-                dsmodule = import_module(clspath)
-                default = getattr(dsmodule, f'{provider}_default')
-            if default is None or getattr(default, 'driver_type', None) != 'asyncdb':
-                return None
-            return self._connection_args(default, session, app, default=True)[2]
-        except (AttributeError, ImportError, TypeError):
-            return None
+    def last_credential_scope(self) -> str | None:
+        """Return the override scope of the last connection built in this context.
+
+        Set by ``get_provider``, ``datasource`` and ``default_driver``; None
+        when that connection uses no user or profile override.
+        """
+        return _CREDENTIAL_SCOPE.get()
 
     async def get_definition_repository(self) -> "DefinitionRepository":
         """Get registry and a loop-local definition repository.

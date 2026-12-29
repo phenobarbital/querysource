@@ -20,6 +20,7 @@ from ..auth import ResourceType
 from ..auth.enforcement import build_eval_context, evaluate, resolve_evaluator
 from ..auth.identity_tokens import DelegatedIdentityError, SourceIdentityContext
 from ..conf import CSV_DEFAULT_DELIMITER, CSV_DEFAULT_QUOTING
+from ..connections import QueryConnection
 from ..exceptions import (
     DataNotFound,
     DriverError,
@@ -41,7 +42,9 @@ from ..queries.multi import (
     pipeline_capabilities,
 )
 from ..queries.multi.operators import Filter, GroupBy
+from ..semantic.exceptions import SemanticError, SemanticFieldDenied
 from ..semantic.governance import principal_from_session
+from ..semantic.models import SemanticResource
 from ..tenant_errors import TenantError
 from ..tenants import QueryIdentity
 from .abstract import AbstractHandler
@@ -382,29 +385,50 @@ class QueryHandler(AbstractHandler):
     ) -> None:
         """Apply the single-query route's datasource and driver checks to every child.
 
+        A semantic child is checked against the datasource its resource names,
+        and a raw child on the ``pg_admin`` driver also needs that datasource.
+
         Args:
             request: The current request, so that key-specific policies apply.
             definitions: The loaded definitions of the stored children, by alias.
             queries: The configuration of all children; raw ones have no definition.
 
         Raises:
-            web.HTTPNotFound: When a datasource or a driver is denied.
+            web.HTTPNotFound: When a datasource or a driver is denied, or a
+                semantic resource cannot be read.
         """
-        datasources = {
-            getattr(definition.runtime, "provider", None) or "db"
-            for definition in definitions.values()
-        }
+        if request.app.get("security") is None:
+            return
+        datasources: set[str] = set()
         drivers: set[str] = set()
+        unresolved: set[str] = set()
+        for definition in definitions.values():
+            provider = getattr(definition.runtime, "provider", None) or "db"
+            if provider != "semantic":
+                datasources.add(provider)
+                continue
+            try:
+                resource = SemanticResource.from_yaml(definition.runtime.query_raw or "")
+            except SemanticError as err:
+                self.logger.warning("Unable to read a semantic resource; error_type=%s", type(err).__name__)
+                raise web.HTTPNotFound() from err
+            if resource.connection:
+                datasources.add(resource.connection)
+            else:
+                # The names semanticProvider uses when the resource names no connection.
+                unresolved.add("default")
+                drivers.add(QueryConnection().default_driver_name)
         for cfg in queries.values():
             if not isinstance(cfg, Mapping) or cfg.get("slug"):
                 continue
             if cfg.get("datasource"):
                 datasources.add(cfg["datasource"])
-            elif cfg.get("driver"):
-                drivers.add(cfg["driver"])
             else:
-                drivers.add("pg")
-        await self._enforce_sources(request, datasources, drivers)
+                driver = cfg.get("driver") or "pg"
+                drivers.add(driver)
+                if driver == "pg_admin":
+                    unresolved.add("pg_admin")
+        await self._enforce_sources(request, datasources, drivers, unresolved)
 
     async def _authorize_pipeline(
         self, request: web.Request, queries: dict, files: dict, sources: list, options: dict
@@ -799,9 +823,7 @@ class QueryHandler(AbstractHandler):
             conditions=keyed_conditions if keyed else data,
             principal=principal,
             keyed_body_validator=_validate_keyed_body if keyed else None,
-            authorize_children=(
-                functools.partial(self._authorize_children, request)
-            ),
+            authorize_children=functools.partial(self._authorize_children, request),
             user_session=_user_session,
             # The same app and session the single-query route resolves credentials from.
             credential_context=(request.app, _user_session) if _user_session is not None else None,
@@ -900,7 +922,7 @@ class QueryHandler(AbstractHandler):
             header_detail = " ".join(str(oe).splitlines())
             err.headers['X-Output-Errors'] = f"{step}: {header_detail}"
             raise err from oe
-        except UserFilterDenied as err:
+        except (UserFilterDenied, SemanticFieldDenied) as err:
             # FEAT-184: also placed BEFORE the broader (QueryException,
             # DriverError) branch, which would collapse it into a 402.
             if keyed:

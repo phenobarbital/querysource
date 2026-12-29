@@ -2,16 +2,19 @@
 """
 import logging
 from dataclasses import InitVar
+
 from datamodel import Column
+
 from querysource.auth.credentials import ResolvedCredentials
+
 from ...conf import (
-    # postgres read-only
-    asyncpg_url,
+    PG_DATABASE,
     PG_HOST,
     PG_PORT,
-    PG_USER,
     PG_PWD,
-    PG_DATABASE
+    PG_USER,
+    # postgres read-only
+    asyncpg_url,
 )
 from .abstract import SQLDriver
 
@@ -99,35 +102,6 @@ class pgDriver(SQLDriver):
             return None
         return resolved
 
-    def params_for(self, session, app=None) -> dict:
-        """Resolve connection params using the per-user credential resolver.
-
-        Falls back to ``self.params()`` when:
-          - PBAC is disabled (``app['credential_resolver']`` absent), or
-          - The resolver returns ``None`` (no override matches).
-
-        v1 scope: Postgres only. Other drivers continue using ``params()``.
-
-        Args:
-            session: The current user session (navigator_session SessionData
-                or any mapping with ``get()``). May be ``None``.
-            app: The aiohttp Application dict. May be ``None`` when called
-                outside a request context (e.g. connection pooling at boot).
-
-        Returns:
-            dict: Connection params with keys matching ``params()`` shape.
-        """
-        resolved = self._resolve_credentials(session, app)
-
-        if resolved is None:
-            return self.params()
-        return {
-            "host": resolved.host,
-            "port": resolved.port,
-            "username": resolved.user,
-            "password": resolved.password,
-            "database": resolved.database,
-        }
 
 try:
     pg_default = pgDriver(

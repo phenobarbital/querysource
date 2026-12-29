@@ -3,8 +3,9 @@
 Verifies all-or-nothing pre-flight behavior: one denied slug rejects all;
 all allowed passes through; and MultiQS accepts the user_session kwarg.
 """
-import pytest
 from unittest.mock import AsyncMock, MagicMock
+
+import pytest
 from aiohttp import web
 
 from querysource.handlers.multi import QueryHandler
@@ -164,7 +165,7 @@ async def test_session_children_need_source_use() -> None:
         await handler._authorize_children(request, definitions, queries)
 
     handler._enforce_sources.assert_awaited_once_with(
-        request, {"sales"}, {"mysql"}
+        request, {"sales"}, {"mysql"}, set()
     )
 
 
@@ -183,5 +184,5 @@ async def test_raw_child_datasource_and_driver_are_forwarded() -> None:
     await handler._authorize_children(request, {}, queries)
 
     handler._enforce_sources.assert_awaited_once_with(
-        request, {"sales"}, {"mysql", "pg"}
+        request, {"sales"}, {"mysql", "pg"}, set()
     )

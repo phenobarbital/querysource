@@ -304,8 +304,8 @@ async def test_semantic_child_resolves_its_datasource_with_the_context(monkeypat
             seen["datasource"] = (app, session)
             return SimpleNamespace(driver="pg"), "connection"
 
-        def credential_scope(self, name, session=None, app=None):
-            seen["scope"] = (app, session)
+        def last_credential_scope(self):
+            seen["scope"] = True
             return None
 
     monkeypatch.setattr("querysource.providers.semantic.QueryConnection", Manager)
@@ -320,7 +320,7 @@ async def test_semantic_child_resolves_its_datasource_with_the_context(monkeypat
 
     expected = (app, session) if has_context else (None, None)
     assert seen["datasource"] == expected
-    assert seen["scope"] == expected
+    assert seen["scope"]
 
 
 @pytest.mark.asyncio

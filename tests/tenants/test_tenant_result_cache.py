@@ -354,7 +354,7 @@ async def test_cache_key_uses_semantic_provider_scope(mock_identity, monkeypatch
     """The semantic provider reports the scope of the datasource it resolves itself."""
     manager = MagicMock()
     manager.datasource = AsyncMock(return_value=(SimpleNamespace(driver="pg"), object()))
-    manager.credential_scope = MagicMock(return_value="semantic-scope")
+    manager.last_credential_scope = MagicMock(return_value="semantic-scope")
     monkeypatch.setattr(semantic_module, "QueryConnection", lambda **_kwargs: manager)
     provider = object.__new__(semantic_module.semanticProvider)
     provider.resource = SimpleNamespace(connection="scoped_ds")
@@ -364,7 +364,8 @@ async def test_cache_key_uses_semantic_provider_scope(mock_identity, monkeypatch
 
     await provider._resolve_datasource()
 
-    manager.credential_scope.assert_called_once_with("scoped_ds", session=None, app=None)
+    manager.datasource.assert_awaited_once_with("scoped_ds", session=None, app=None)
+    manager.last_credential_scope.assert_called_once_with()
     qs = QS(slug=mock_identity.slug)
     qs._definition_identity = mock_identity
     qs._definition_revision = "rev-1"

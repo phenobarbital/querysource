@@ -8,6 +8,8 @@ from aiohttp import web
 
 from querysource.auth import ResourceType
 from querysource.handlers.abstract import AbstractHandler
+from querysource.handlers.executor import QueryExecutor
+from querysource.handlers.multi import QueryHandler
 
 
 def _handler() -> AbstractHandler:
@@ -114,3 +116,65 @@ async def test_semantic_provider_uses_reported_names() -> None:
     assert await handler._enforce_source_use(_request(), query) == ("sales", "bigquery")
     names = [call.kwargs["resource_name"] for call in handler._enforce_pbac.await_args_list]
     assert names == ["sales", "bigquery"]
+
+
+def _definition(provider: str, query_raw: str = "") -> SimpleNamespace:
+    """Build a loaded child definition."""
+    return SimpleNamespace(runtime=SimpleNamespace(provider=provider, query_raw=query_raw))
+
+
+def _resource(connection: str = "") -> str:
+    """Build a minimal semantic resource document."""
+    line = f"connection: {connection}\n" if connection else ""
+    return f"name: sales\nkind: semantic\n{line}semantic:\n  definition: sales.yaml\n"
+
+
+async def _child_checks(definitions: dict, queries: dict) -> set[tuple[ResourceType, str]]:
+    """Run the MultiQuery child preflight and return what it required."""
+    handler = QueryHandler.__new__(QueryHandler)
+    handler.logger = MagicMock()
+    handler._enforce_pbac = AsyncMock()
+    handler._source_driver = AsyncMock(side_effect=lambda name: {"warehouse": "bigquery"}.get(name, name))
+    await handler._authorize_children(_request(), definitions, queries)
+    return {(c.kwargs["resource_type"], c.kwargs["resource_name"]) for c in handler._enforce_pbac.await_args_list}
+
+
+async def test_semantic_child_is_checked_as_its_datasource() -> None:
+    """A semantic child needs the grants of the datasource its resource reads."""
+    definition = _definition("semantic", _resource("warehouse"))
+
+    checked = await _child_checks({"a": definition}, {"a": {"slug": "sales"}})
+
+    assert checked == {(ResourceType.DATASOURCE, "warehouse"), (ResourceType.DRIVER, "bigquery")}
+
+
+async def test_semantic_child_without_connection_uses_the_default() -> None:
+    """Without a connection the names are the ones the semantic provider uses."""
+    checked = await _child_checks({"a": _definition("semantic", _resource())}, {"a": {"slug": "sales"}})
+
+    assert checked == {(ResourceType.DATASOURCE, "default"), (ResourceType.DRIVER, "pg")}
+
+
+async def test_unreadable_semantic_resource_is_404() -> None:
+    """A resource that cannot be parsed is not dispatched."""
+    with pytest.raises(web.HTTPNotFound):
+        await _child_checks({"a": _definition("semantic", "- not a mapping")}, {"a": {"slug": "sales"}})
+
+
+async def test_raw_pg_admin_child_needs_the_admin_datasource() -> None:
+    """The pg_admin driver runs on DB* credentials, so its datasource is required too."""
+    checked = await _child_checks({}, {"a": {"query": "SELECT 1", "driver": "pg_admin"}})
+
+    assert checked == {(ResourceType.DATASOURCE, "pg_admin"), (ResourceType.DRIVER, "pg_admin")}
+
+
+async def test_executor_pg_admin_driver_needs_the_admin_datasource() -> None:
+    """The executor route applies the same rule to a raw pg_admin query."""
+    handler = QueryExecutor.__new__(QueryExecutor)
+    handler._enforce_pbac = AsyncMock()
+    query = SimpleNamespace(_query=SimpleNamespace(datasource=None, driver="pg_admin"))
+
+    await handler._enforce_payload(_request(), {"query": "SELECT 1"}, query)
+
+    names = {(c.kwargs["resource_type"], c.kwargs["resource_name"]) for c in handler._enforce_pbac.await_args_list}
+    assert (ResourceType.DATASOURCE, "pg_admin") in names

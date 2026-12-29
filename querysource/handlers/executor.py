@@ -4,16 +4,14 @@ QueryExecutor.
 Handler to making queries directly to providers.
 """
 # for aiohttp
-from aiohttp import web
 import logging
-from ..exceptions import (
-    QueryException,
-    QueryError
-)
-from ..queries.executor import Executor
-from ..auth import ResourceType
-from .abstract import AbstractHandler
 
+from aiohttp import web
+
+from ..auth import ResourceType
+from ..exceptions import QueryError, QueryException
+from ..queries.executor import Executor
+from .abstract import AbstractHandler
 
 logging.getLogger('pymongo').setLevel(logging.WARNING)
 
@@ -67,6 +65,9 @@ class QueryExecutor(AbstractHandler):
         inner = getattr(query, '_query', None)
         ds = getattr(inner, 'datasource', None)
         drv = getattr(inner, 'driver', None)
+        if not ds and drv == 'pg_admin':
+            # pg_admin connects with the full-access DB* credentials.
+            ds = drv
         if ds:
             await self._enforce_pbac(
                 request,

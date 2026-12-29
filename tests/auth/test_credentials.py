@@ -1,6 +1,8 @@
 """Unit tests for querysource.auth.credentials — CredentialResolver."""
 import logging
+
 import pytest
+
 from querysource.auth import CredentialResolver, ResolvedCredentials
 
 
@@ -141,6 +143,7 @@ class TestResolverWarnings:
     def test_partial_set_warning_dedup(self, monkeypatch, caplog):
         """Same partial set hit twice -> warning logged at most once per resolver instance."""
         import logging
+
         from querysource.auth import CredentialResolver
         # Provide only one of the five required keys so partial-set is triggered
         monkeypatch.setenv("PG_BOB_HOST", "h")

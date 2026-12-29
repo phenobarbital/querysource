@@ -82,7 +82,7 @@ class semanticProvider(BaseProvider):
             elif self._credential_context:
                 app, session = self._credential_context
             source, connection = await manager.datasource(self.resource.connection, session=session, app=app)
-            self.credential_scope = manager.credential_scope(self.resource.connection, session=session, app=app)
+            self.credential_scope = manager.last_credential_scope()
             self._connection = connection
             self._datasource_name = self.resource.connection
             self._driver = source.driver

@@ -1,5 +1,5 @@
 from collections.abc import Iterable
-from typing import Optional
+from typing import Any, Optional
 
 from aiohttp import web
 from aiohttp.web_exceptions import HTTPException
@@ -86,10 +86,9 @@ class AbstractHandler(BaseHandler):
         try:
             f = args['queryformat']
             del args['queryformat']
-        except (KeyError, ValueError):
+        except (KeyError, ValueError, TypeError):
             pass
-        finally:
-            return f  # pylint: disable=W0150
+        return f
 
     def NoData(
         self,
@@ -392,6 +391,7 @@ class AbstractHandler(BaseHandler):
         request: web.Request,
         datasources: Iterable[str],
         drivers: Iterable[str] = (),
+        unresolved: Iterable[str] = (),
     ) -> None:
         """Check datasource and driver use for a collection of sources.
 
@@ -400,6 +400,8 @@ class AbstractHandler(BaseHandler):
             datasources: Datasource or provider names to check.
             drivers: Extra driver names to check, in addition to the driver
                 of every name in ``datasources``.
+            unresolved: Datasource names checked without looking up a driver,
+                for callers that already pass the driver in ``drivers``.
 
         Raises:
             web.HTTPNotFound: When a check is denied or source resolution
@@ -420,14 +422,23 @@ class AbstractHandler(BaseHandler):
                 )
                 raise web.HTTPNotFound() from err
 
-        for name in names:
+        await self._check_sources(request, sorted({*names, *unresolved}), resolved_drivers)
+
+    async def _check_sources(
+        self,
+        request: web.Request,
+        datasources: Iterable[str],
+        drivers: Iterable[str],
+    ) -> None:
+        """Require ``datasource:use`` and ``driver:use`` for already resolved names."""
+        for name in datasources:
             await self._enforce_pbac(
                 request,
                 resource_type=ResourceType.DATASOURCE,
                 resource_name=name,
                 action="datasource:use",
             )
-        for driver in sorted(resolved_drivers):
+        for driver in sorted(drivers):
             await self._enforce_pbac(
                 request,
                 resource_type=ResourceType.DRIVER,
@@ -438,7 +449,7 @@ class AbstractHandler(BaseHandler):
     async def _enforce_source_use(
         self,
         request: web.Request,
-        query,
+        query: Any,
     ) -> tuple[str | None, str | None]:
         """Check the datasource and driver resolved for a built query.
 
@@ -454,21 +465,8 @@ class AbstractHandler(BaseHandler):
             provider = getattr(query, '_qs', None)
             name = getattr(provider, '_datasource_name', None)
             driver = getattr(provider, '_driver', None)
-
-        if provider_name == 'semantic':
             if request.app.get("security") is not None:
-                await self._enforce_pbac(
-                    request,
-                    resource_type=ResourceType.DATASOURCE,
-                    resource_name=name or 'db',
-                    action="datasource:use",
-                )
-                await self._enforce_pbac(
-                    request,
-                    resource_type=ResourceType.DRIVER,
-                    resource_name=driver or 'db',
-                    action="driver:use",
-                )
+                await self._check_sources(request, (name or 'db',), (driver or 'db',))
         else:
             await self._enforce_sources(request, (name or 'db',))
         return name, driver
