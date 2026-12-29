@@ -25,7 +25,7 @@ class bigqueryProvider(sqlProvider):
 
     __parser__ = BigQueryParser
     #: FEAT-180: parser renders the partial-matching operators.
-    capabilities = sqlProvider.capabilities | {qsurl_caps.TEXT_MATCH}
+    capabilities = sqlProvider.capabilities | {qsurl_caps.TEXT_MATCH, qsurl_caps.RANGE}
 
     def __init__(
         self,
