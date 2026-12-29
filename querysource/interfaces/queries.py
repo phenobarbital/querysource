@@ -247,7 +247,8 @@ class AbstractQuery(Connection):
         Combines the loaded definition identity and revision with the provider
         checksum to create a fully scoped cache key. This prevents cache hits
         across different definitions or when a definition has been externally
-        modified.
+        modified. Results read with a per-user credential override are keyed
+        by its scope, so they are never served to another database user.
 
         Args:
             provider_checksum: The provider-specific SQL checksum.
@@ -255,8 +256,13 @@ class AbstractQuery(Connection):
         Returns:
             The composed qs:r2: cache key.
         """
+        # QS records the scope of the connection it opened; a provider that picks
+        # its own datasource (semantic) reports its own.
+        scope = getattr(self, "_credential_scope", None) or getattr(
+            getattr(self, "_qs", None), "credential_scope", None
+        )
         return result_cache_key(
-            self._definition_identity, self._definition_revision, provider_checksum
+            self._definition_identity, self._definition_revision, provider_checksum, scope
         )
 
     def save_cache(self, checksum, result, **kwargs):
