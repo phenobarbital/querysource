@@ -16,10 +16,12 @@ from typing import TYPE_CHECKING, Any
 from navconfig.logging import logging
 
 from querysource.ownership_logging import ownership_fields
+from querysource.scheduler.history import tracked_run
 from querysource.tenant_errors import TenantError
 from querysource.tenants import contract_of
 
 if TYPE_CHECKING:
+    from querysource.scheduler.history import HistoryWriter, RunTicket
     from querysource.scheduler.notifications import NotificationManager
     from querysource.tenants import TenantOwnerEnvelope
 
@@ -38,6 +40,29 @@ def _owner_key(owner: TenantOwnerEnvelope | None, slug: str) -> tuple:
     if owner is None:
         return (None, None, slug)
     return (owner.get("schema"), owner.get("table"), slug)
+
+
+def kind_of(job_id: str) -> str:
+    """Return ``query``, ``multi``, ``cache`` or ``unknown`` for a scheduler job id.
+
+    Recognizes the legacy ``<kind>_<slug>`` shape of the default store and the
+    ``qsj2-<kind>-<store digest>-<slug>`` shape of every other store.
+
+    Args:
+        job_id: APScheduler job id.
+    """
+    if job_id.startswith("qsj2-"):
+        parts = job_id.split("-", 2)
+        return parts[1] if len(parts) >= 2 and parts[1] in ("query", "multi", "cache") else "unknown"
+    for kind in ("query", "multi", "cache"):
+        if job_id.startswith(f"{kind}_"):
+            return kind
+    return "unknown"
+
+
+def has_runs_in_flight() -> bool:
+    """True while any scheduled or manual run is executing in this worker."""
+    return bool(_IN_FLIGHT)
 
 
 def in_flight(store: Any, slug: str) -> bool:
@@ -65,6 +90,13 @@ def _running(owner: TenantOwnerEnvelope | None, slug: str):
             _IN_FLIGHT[key] = remaining
         else:
             _IN_FLIGHT.pop(key, None)
+
+
+def _raise_query_error(outcome: Any) -> None:
+    """Raise the error ``QS.query()`` returns, instead of raising, in ``[result, error]``."""
+    if isinstance(outcome, (list, tuple)) and len(outcome) == 2 and outcome[1]:
+        error = outcome[1]
+        raise error if isinstance(error, BaseException) else RuntimeError(str(error))
 
 
 async def _revalidate_owner(query_obj: Any, owner: TenantOwnerEnvelope, slug: str) -> None:
@@ -108,7 +140,8 @@ async def scheduled_query_job(
     *,
     owner: TenantOwnerEnvelope | None = None,
     job_id: str | None = None,
-    guard: Callable[[str, str | None], Awaitable[bool]] | None = None,
+    guard: Callable[[str, str | None], Awaitable[RunTicket | bool]] | None = None,
+    writer: HistoryWriter | None = None,
     **kwargs: Any
 ) -> None:
     """Revalidate owner and execute QS with matching runtime/cache context.
@@ -128,16 +161,18 @@ async def scheduled_query_job(
             supplied it.
         **kwargs: Additional keyword arguments (ignored).
     """
-    if guard is not None and not await guard(slug, job_id):
+    admission = await guard(slug, job_id) if guard is not None else True
+    if not admission:
         return
     try:
         from querysource.queries.qs import QS
         tenant = owner.get("schema") if owner is not None else None
         with _running(owner, slug):
-            qs = QS(slug=slug, tenant=tenant)
-            if owner is not None:
-                await _revalidate_owner(qs, owner, slug)
-            await qs.query()
+            async with tracked_run(admission, writer):
+                qs = QS(slug=slug, tenant=tenant)
+                if owner is not None:
+                    await _revalidate_owner(qs, owner, slug)
+                _raise_query_error(await qs.query())
     except Exception as exc:
         logger.warning(
             "Scheduled job failed for slug '%s' (%s): %s",
@@ -157,7 +192,8 @@ async def scheduled_multiqs_job(
     *,
     owner: TenantOwnerEnvelope | None = None,
     job_id: str | None = None,
-    guard: Callable[[str, str | None], Awaitable[bool]] | None = None,
+    guard: Callable[[str, str | None], Awaitable[RunTicket | bool]] | None = None,
+    writer: HistoryWriter | None = None,
     run_as_user_id: int | None = None,
     identity_auth: Any = None,
     **kwargs: Any
@@ -195,25 +231,27 @@ async def scheduled_multiqs_job(
         identity_auth: Auth handler used to resolve the delegated identity.
         **kwargs: Additional keyword arguments (ignored).
     """
-    if guard is not None and not await guard(slug, job_id):
+    admission = await guard(slug, job_id) if guard is not None else True
+    if not admission:
         return
     try:
         from querysource.queries import MultiQS
         tenant = owner.get("schema") if owner is not None else None
         with _running(owner, slug):
-            if run_as_user_id is not None:
-                from querysource.auth.identity_tokens import SourceIdentityContext
+            async with tracked_run(admission, writer):
+                if run_as_user_id is not None:
+                    from querysource.auth.identity_tokens import SourceIdentityContext
 
-                qs = MultiQS(
-                    slug=slug,
-                    tenant=tenant,
-                    identity_context=SourceIdentityContext.for_scheduler(run_as_user_id, identity_auth),
-                )
-            else:
-                qs = MultiQS(slug=slug, tenant=tenant)
-            if owner is not None:
-                await _revalidate_owner(qs, owner, slug)
-            await qs.query()
+                    qs = MultiQS(
+                        slug=slug,
+                        tenant=tenant,
+                        identity_context=SourceIdentityContext.for_scheduler(run_as_user_id, identity_auth),
+                    )
+                else:
+                    qs = MultiQS(slug=slug, tenant=tenant)
+                if owner is not None:
+                    await _revalidate_owner(qs, owner, slug)
+                await qs.query()
     except Exception as exc:
         logger.warning(
             "Scheduled multi-query job failed for slug '%s' (%s): %s",
@@ -233,7 +271,8 @@ async def cache_refresh_job(
     *,
     owner: TenantOwnerEnvelope | None = None,
     job_id: str | None = None,
-    guard: Callable[[str, str | None], Awaitable[bool]] | None = None,
+    guard: Callable[[str, str | None], Awaitable[RunTicket | bool]] | None = None,
+    writer: HistoryWriter | None = None,
     **kwargs: Any
 ) -> None:
     """Refresh only this owner's current definition revision.
@@ -256,16 +295,18 @@ async def cache_refresh_job(
             re-guessed as the legacy ``cache_<slug>`` shape.
         **kwargs: Additional keyword arguments (ignored).
     """
-    if guard is not None and not await guard(slug, job_id):
+    admission = await guard(slug, job_id) if guard is not None else True
+    if not admission:
         return
     try:
         from querysource.queries.qs import QS
         tenant = owner.get("schema") if owner is not None else None
         with _running(owner, slug):
-            qs = QS(slug=slug, tenant=tenant)
-            if owner is not None:
-                await _revalidate_owner(qs, owner, slug)
-            await qs.query()
+            async with tracked_run(admission, writer):
+                qs = QS(slug=slug, tenant=tenant)
+                if owner is not None:
+                    await _revalidate_owner(qs, owner, slug)
+                _raise_query_error(await qs.query())
     except Exception as exc:
         logger.warning(
             "Cache refresh job failed for slug '%s' (%s): %s",

@@ -118,6 +118,25 @@ async def test_run_as_set_change_clear_audited(previous, written, run_as, operat
 
 
 @pytest.mark.asyncio
+async def test_audit_context_is_bound_through_text():
+    """A str bound straight to jsonb is encoded a second time by the driver codec."""
+    conn = _patched_row(_TxConn({}, SCHED))
+    statements: list[str] = []
+    record = conn.fetch_one
+
+    async def capture(sql, *args, **kwargs):
+        statements.append(sql)
+        return await record(sql, *args, **kwargs)
+
+    conn.fetch_one = capture
+    await _patch(conn)
+
+    audit = [sql for sql in statements if "INSERT INTO" in sql]
+    assert len(audit) == 1
+    assert "$6::text::jsonb" in audit[0]
+
+
+@pytest.mark.asyncio
 async def test_run_as_untouched_on_non_schedule_edit():
     conn = _patched_row(_TxConn({}, {}))
     await _patch(conn, {"description": "x"})

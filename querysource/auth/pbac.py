@@ -54,6 +54,26 @@ def _set_pbac_runtime(guardian: Any, evaluator: Any) -> None:
     _RUNTIME = PBACRuntime(guardian=guardian, evaluator=evaluator)
 
 
+def _check_policies(policies: list, adapter: Any) -> None:
+    """Refuse a policy set with a repeated name or an unsupported restriction.
+
+    Args:
+        policies: The policies read from the YAML directory.
+        adapter: navigator-auth's ``PolicyAdapter``.
+
+    Raises:
+        ValueError: A name is repeated, or the adapter rejects a policy.
+    """
+    names: set[str] = set()
+    for policy in policies:
+        if policy.name in names:
+            raise ValueError(f"Policy name '{policy.name}' is declared twice")
+        names.add(policy.name)
+        result = adapter.from_policy(policy)
+        if result.skipped:
+            raise ValueError(f"Policy '{policy.name}' cannot be loaded: {result.reason}")
+
+
 def setup_pbac(
     app: web.Application,
     policy_dir: str = "policies",
@@ -101,6 +121,7 @@ def setup_pbac(
     try:
         from navigator_auth.abac.guardian import Guardian
         from navigator_auth.abac.pdp import PDP
+        from navigator_auth.abac.policies.adapter import PolicyAdapter
         from navigator_auth.abac.policies.evaluator import PolicyLoader
         from navigator_auth.abac.storages.yaml_storage import YAMLStorage
     except ImportError as exc:
@@ -125,8 +146,12 @@ def setup_pbac(
 
     # ── Build PDP + PolicyEvaluator ────────────────────────────────────────
     try:
-        # PDP creates its own internal PolicyEvaluator; we set up externally too.
-        pdp = PDP(storage=storage, policies=policies)
+        # Policies are loaded into the evaluator below, not passed as
+        # ``policies=``: the PDP keeps those across reload_policies() on top of
+        # what storage reloads, which would index each YAML policy twice and keep
+        # a removed grant active. The two checks ``policies=`` made stay here.
+        _check_policies(policies, PolicyAdapter)
+        pdp = PDP(storage=storage)
 
         # Use the PDP's public ``evaluator`` property (returns the same internal
         # PolicyEvaluator the PDP uses internally). Falls back to the private
@@ -156,8 +181,6 @@ def setup_pbac(
         # time: "argument 'default_effect': 'PolicyEffect' object cannot be
         # converted to 'PyString'".
 
-        # Load the policies into the evaluator (PDP.__init__ may not do it if
-        # policies were passed as a list — call explicitly to be safe).
         if policies:
             evaluator.load_policies(policies)
 

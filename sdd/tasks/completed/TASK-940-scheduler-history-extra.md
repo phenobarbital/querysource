@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-181 — Scheduler Execution History
 **Spec**: `sdd/specs/scheduler-execution-history.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: medium
 **Estimated effort**: S (< 2h)
 **Depends-on**: none
@@ -40,6 +40,12 @@ extra**, not a core dependency.
 ---
 
 ## Codebase Contract (Anti-Hallucination)
+
+> **Repository conventions**: the conventions block in `AGENTS.md` describes AI-Parrot, not this repository.
+> `.claude/rules/codebase-conventions.md` is binding here: single package `querysource/`, tests under `tests/`,
+> no `packages/` layout. Do not stop on that conflict. `flowtask` is not part of this checkout: references to
+> `flowtask/...` are background only and need no verification. Bind jsonb parameters as dicts (or `$n::text::jsonb`
+> with a JSON string): the driver codec re-encodes strings.
 
 ### Verified Imports
 ```python
@@ -118,4 +124,6 @@ scheduler-history = ["asyncdb[mongodb]"]
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+Closed at the owner's request (2026-12-29). `scheduler-history = ["asyncdb[mongodb]>=2.16.3"]` added with `uv add` on a
+host with network access. The lock adds motor 3.7.0, pymongo 4.12.0 and dnspython; no existing version moved and core
+dependencies are unchanged. NOT done: installing the extra in a venv (not verified).

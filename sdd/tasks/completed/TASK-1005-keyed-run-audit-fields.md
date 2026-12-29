@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-189 — Scoped API keys for stored MultiQuery pipelines under strict ABAC
 **Spec**: `sdd/specs/apikeys-scoped-multiquery.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: medium
 **Estimated effort**: S (< 2h)
 **Depends-on**: TASK-1004
@@ -43,6 +43,9 @@ reach the audit event. `_authorize_key` (TASK-1003) stores the checked capabilit
 ---
 
 ## Codebase Contract (Anti-Hallucination)
+
+> Test layout: QuerySource is a single package; tests live in `tests/` at the repo root. The
+> `packages/<dist>/tests/` rule in `AGENTS.md` describes another repository and does not apply here.
 
 > Verified against `7a770724` (dev, 2026-12-29).
 
@@ -212,10 +215,15 @@ When you pick up this task:
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**: <session or agent ID>
-**Date**: YYYY-MM-DD
-**Notes**: What was implemented, any deviations from scope, issues encountered.
+- Task: TASK-1005
+- Feature: apikeys-scoped-multiquery
+- Implementation SHA: ee2c8b7a9cd98571fe871f6763fa6291f3babdf0
+- Closed at (UTC): 2026-12-29T02:48:56+00:00
+- Fix commits: none
 
-**Deviations from spec**: none | describe if any
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| seat_summary | Seat: gpt-5.6-luna · Backend: codex · Model: gpt-5.6-luna · Attempts: 1 · Duration: 151s · Tokens: n/a |

@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-181 — Scheduler Execution History
 **Spec**: `sdd/specs/scheduler-execution-history.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: medium
 **Estimated effort**: S (< 2h)
 **Depends-on**: TASK-930
@@ -42,6 +42,12 @@ wrote. Those destinations will now report them to the active run through
 ---
 
 ## Codebase Contract (Anti-Hallucination)
+
+> **Repository conventions**: the conventions block in `AGENTS.md` describes AI-Parrot, not this repository.
+> `.claude/rules/codebase-conventions.md` is binding here: single package `querysource/`, tests under `tests/`,
+> no `packages/` layout. Do not stop on that conflict. `flowtask` is not part of this checkout: references to
+> `flowtask/...` are background only and need no verification. Bind jsonb parameters as dicts (or `$n::text::jsonb`
+> with a JSON string): the driver codec re-encodes strings.
 
 ### Verified Imports
 ```python
@@ -139,4 +145,6 @@ class TableDestination(AbstractDestination):                        # line 58
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+Seat: gpt-6.2-sol (codex), attempt 2, 119 s (attempt 1 stopped on the contract conflict); merged by hand and fixed in e5e71584.
+The blueprint's record_detail("execute_sql", list(...)) nested the tags; each tag is now appended (repo lesson).
+Verification: tests/scheduler + destination tests 202 passed, 1 skipped.

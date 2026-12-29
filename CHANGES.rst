@@ -10,6 +10,10 @@ OData endpoint for Power BI
   Basic and Entra ID sign-in need an unreleased navigator-auth version.
 - PostgreSQL and BigQuery push down a lower and an upper bound on one column
   as a single ``range``, for OData and qsurl queries.
+- GET and POST on ``/api/v1/service/queries/{slug}`` accept a TrocToken sent on
+  the request: individual stored queries of the default store, with the policies
+  and row filters of its user. These requests used to answer 404. Saved
+  pipelines answer 403 to a TrocToken.
 
 5.4.0 (2026-12-27)
 ==================

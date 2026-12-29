@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-181 — Scheduler Execution History
 **Spec**: `sdd/specs/scheduler-execution-history.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: L (4-8h)
 **Depends-on**: TASK-929
@@ -59,6 +59,16 @@ The fire-and-forget writer is TASK-931.
 
 ## Codebase Contract (Anti-Hallucination)
 
+> **Repository conventions**: the conventions block in `AGENTS.md` describes AI-Parrot, not this repository.
+> `.claude/rules/codebase-conventions.md` is binding here: single package `querysource/`, tests under `tests/`,
+> no `packages/` layout. Do not stop on that conflict. `flowtask` is not part of this checkout: references to
+> `flowtask/...` are background only and need no verification. Bind jsonb parameters as dicts (or `$n::text::jsonb`
+> with a JSON string): the driver codec re-encodes strings.
+
+> **Approved exception (owner, 2026-12-29)**: the run-history store is not a query provider. It opens
+> `AsyncDB("mongo")` directly, as spec Module 1 requires, not through `QueryConnection`/`BaseProvider`.
+> Do not stop on that convention.
+
 ### Verified Imports
 ```python
 from querysource.conf import (                               # conf.py:251-263 (DocumentDB), TASK-929 keys
@@ -70,7 +80,8 @@ from querysource.conf import (                               # conf.py:251-263 (
 )
 from navconfig.logging import logging                        # pattern: querysource/scheduler/jobs.py:14
 # Lazy (inside functions only — NOT installed in the local dev venv; present on prod):
-import motor.motor_asyncio                                   # motor 3.7.0 (asyncdb extra "mongodb"); used by asyncdb/drivers/mongo.py:8
+import motor.motor_asyncio                                   # availability probe only, for from_conf()
+from asyncdb import AsyncDB                                  # AsyncDB("mongo", params=..., timeout=...)
 from pymongo.errors import DuplicateKeyError                 # pymongo 4.12.0
 ```
 
@@ -79,10 +90,12 @@ from pymongo.errors import DuplicateKeyError                 # pymongo 4.12.0
 # querysource/interfaces/databases/mongo.py:60-78 — DocumentDB connection params to mirror
 #   {"host": DOCUMENTDB_HOSTNAME, "port": DOCUMENTDB_PORT, "username": ..., "password": ...,
 #    "database": DOCUMENTDB_DATABASE, "dbtype": "documentdb", "ssl": True, "tlsCAFile": DOCUMENTDB_TLSFILE}
-# querysource/queries/multi/destinations/dwh.py:244-246 — AsyncDB("mongo", params=params); conn[db][collection]
+# asyncdb/drivers/mongo.py — mongo.connection() pings and returns the driver; close() closes the client
+# asyncdb/interfaces/abstract.py:66-69 — engine() returns driver._connection (the AsyncIOMotorClient)
 ```
 
 ### Does NOT Exist
+- ~~`mongo.__getitem__` on the asyncdb driver~~: subscript `driver.engine()`, not the driver.
 - ~~Any Postgres table for history (`troc.qs_scheduler_runs`)~~: forbidden by the spec. Do not create one.
 - ~~`pymongo`/`motor` importable at module import time in dev~~: import lazily, and make `from_conf()` return `None` on `ImportError`.
 - ~~`HistoryWriter`, `tracked_run`, `scheduled_slot`, `occurrence_id`~~: created by TASK-931 / TASK-932.
@@ -107,10 +120,20 @@ from pymongo.errors import DuplicateKeyError                 # pymongo 4.12.0
 ## Implementation Notes
 
 ### Key Constraints
-- Use one `motor.motor_asyncio.AsyncIOMotorClient` per `RunHistory`, created lazily
-  on first use, with `serverSelectionTimeoutMS` ≈ `claim_timeout × 1000` so a dead
-  cluster fails fast. Use Motor directly, not `AsyncDB("mongo")`, because the claim
-  needs `insert_one` + `DuplicateKeyError` semantics and a long-lived client.
+- Open the connection through asyncdb, as spec Module 1 requires (owner decision, 2026-12-29):
+  `AsyncDB("mongo", params=params, timeout=claim_timeout)`, then `await driver.connection()`,
+  once per `RunHistory`, lazily and under an `asyncio.Lock`. Keep the driver for the life of the store.
+- Use the Motor client behind it: `driver.engine()[database][collection]`. This keeps `insert_one`
+  and `DuplicateKeyError` semantics. Do NOT import or build `AsyncIOMotorClient` yourself.
+- The asyncdb mongo driver has NO `__getitem__`: never write `conn[db]` (the `dwh.py:246` form).
+- Always pass `timeout=`: without it the driver's server selection timeout is 600 s.
+- Params: `host`, `port`, `username`, `password` (both `urllib.parse.quote_plus`-encoded, the driver
+  formats them raw into the DSN), `database`, `dbtype="documentdb"`, `connection_params={"authSource": "admin"}` (the documentdb DSN ignores `authsource`), `ssl`,
+  `tlsCAFile`, `retryWrites="false"`. Do NOT pass `ssl=` as a keyword to `AsyncDB` (the driver
+  crashes on it); `ssl` inside `params` already yields `tls=true` in the DSN.
+- `claim_timeout` bounds connect plus insert together. If connecting fails or is cancelled, close the
+  half-open driver and keep nothing, so the next call retries.
+- `async def close()` closes the driver; safe to call twice or before any connection.
 - All datetimes are tz-aware UTC. `created_at` is the TTL anchor.
 - `error` is truncated to `QS_SCHEDULER_ERROR_MAX` characters.
 - Reads never raise to callers on a timeout: they raise `HistoryUnavailable`, which
@@ -210,7 +233,8 @@ class RunHistory:
         self._ttl_days = ttl_days
         self.claim_timeout = claim_timeout
         self.read_timeout = read_timeout
-        self._client: Any = None
+        self._driver: Any = None
+        self._lock = asyncio.Lock()
         self.host = socket.gethostname()
         self.pid = os.getpid()
 
@@ -222,11 +246,16 @@ class RunHistory:
         #   and return None; else build params mirroring interfaces/databases/mongo.py:67-78 — bounded by spec §2 Storage
         raise NotImplementedError
 
-    def _collection(self) -> Any:
-        """Lazily create the Motor client and return the runs collection."""
-        # FILL IN: AsyncIOMotorClient(host, port, username, password, tls=DOCUMENTDB_USE_SSL,
-        #   tlsCAFile=str(DOCUMENTDB_TLSFILE), retryWrites=False, serverSelectionTimeoutMS=int(claim_timeout*1000))
-        #   — DocumentDB requires retryWrites=False
+    async def _collection(self) -> Any:
+        """Connect once through asyncdb and return the runs collection."""
+        # FILL IN: under self._lock, if self._driver is None: driver = AsyncDB("mongo", params=self._params,
+        #   timeout=self.claim_timeout); await driver.connection() (on BaseException close it and re-raise);
+        #   self._driver = driver. Return self._driver.engine()[self._database][self._collection_name]
+        raise NotImplementedError
+
+    async def close(self) -> None:
+        """Close the connection; safe when never opened. Never raises."""
+        # FILL IN: take self._driver, set it to None, await driver.close() inside try/except → logger.warning
         raise NotImplementedError
 
     async def ensure_indexes(self) -> bool:
@@ -282,7 +311,7 @@ layer maps to 503 (spec §2). "Abandoned" is computed at read time, with no writ
 
 ### FILL IN checklist
 - [ ] `from_conf`: switch + lazy imports + params; bounded by spec §2 Storage.
-- [ ] `_collection`: Motor client options incl. `retryWrites=False`.
+- [ ] `_collection` / `close`: asyncdb connection with `timeout=`, `retryWrites="false"`, one driver per store.
 - [ ] `ensure_indexes`: 3 indexes, idempotent, never raises.
 - [ ] `claim`: document shape (spec §2 Data Models), timeout, `DuplicateKeyError` → None.
 - [ ] reads: filters, cap 200, timeout → `HistoryUnavailable`, `_present` abandoned mapping.
@@ -295,6 +324,7 @@ layer maps to 503 (spec §2). "Abandoned" is computed at read time, with no writ
 - [ ] `from querysource.scheduler.history import RunHistory, RunTicket, record_detail, run_details, HistoryUnavailable` works without motor installed.
 - [ ] `from_conf()` returns `None` (one WARNING) when motor/pymongo are missing.
 - [ ] Duplicate claim → `None`; other errors raise; claim bounded by `claim_timeout`.
+- [ ] The connection is opened with `AsyncDB("mongo", ...)`; a failed connect is retried on the next call.
 - [ ] TTL index uses `expireAfterSeconds = ttl_days × 86400`.
 - [ ] No Postgres access anywhere in the module.
 - [ ] `ruff check querysource/scheduler/history.py` clean; tests pass.
@@ -314,7 +344,7 @@ layer maps to 503 (spec §2). "Abandoned" is computed at read time, with no writ
 import pytest
 from querysource.scheduler.history import RunHistory, record_detail, run_details
 
-# FILL IN: FakeCollection with async insert_one (raise a DuplicateKeyError stand-in on repeated _id;
+# FILL IN: fake `AsyncDB` driver (connection/engine/close) returning a FakeCollection with async insert_one (raise a DuplicateKeyError stand-in on repeated _id;
 #   patch the module's DuplicateKeyError reference), find/aggregate/create_index recording calls.
 
 def test_record_detail_noop_outside_run():
@@ -341,4 +371,9 @@ def test_record_detail_noop_outside_run():
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+Implemented by sdd-worker after four coder attempts ended empty (convention conflicts).
+Verification: tests/scheduler 76 passed, 1 skipped; smoke run through the real asyncdb mongo driver with motor/pymongo stubbed.
+Not run against a DocumentDB server.
+
+History: blocked once because the task said to use Motor directly while spec Module 1 says to open with
+`AsyncDB("mongo")`. Owner decided to follow the spec (2026-12-29); constraints and blueprint updated.

@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-181 — Scheduler Execution History
 **Spec**: `sdd/specs/scheduler-execution-history.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: TASK-931
@@ -44,6 +44,12 @@ Interval triggers anchor at each worker's registration time unless they have a
 ---
 
 ## Codebase Contract (Anti-Hallucination)
+
+> **Repository conventions**: the conventions block in `AGENTS.md` describes AI-Parrot, not this repository.
+> `.claude/rules/codebase-conventions.md` is binding here: single package `querysource/`, tests under `tests/`,
+> no `packages/` layout. Do not stop on that conflict. `flowtask` is not part of this checkout: references to
+> `flowtask/...` are background only and need no verification. Bind jsonb parameters as dicts (or `$n::text::jsonb`
+> with a JSON string): the driver codec re-encodes strings.
 
 ### Verified Imports
 ```python
@@ -163,4 +169,6 @@ block (`scheduler.py:35`).
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+Seat: gpt-5.6-luna (codex), 1 attempt, 183 s. Review fix: an interval without `timezone` read the anchor in the
+host's local zone; it now uses the scheduler timezone.
+Verification: tests/scheduler 104 passed, 1 skipped.

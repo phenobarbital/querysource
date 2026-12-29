@@ -43,6 +43,7 @@ class ThreadQuery(ThreadSource):
         definition: Optional[LoadedDefinition] = None,
         hooks: Optional[SourceHooks] = None,
         principal: "QSPrincipal | None" = None,
+        userinfo: dict | None = None,
     ):
         assert isinstance(query, dict), (
             f"ThreadQuery expects a dict for 'query', got {type(query).__name__!r}"
@@ -55,6 +56,7 @@ class ThreadQuery(ThreadSource):
         # Definition MultiQS already loaded for this child (None → the QueryObject loads it).
         self._definition = definition
         self._principal = principal
+        self._user_info = userinfo
         # FEAT-157: MultiQS-validated pre/post-hooks, run around fetch() by ThreadSource.run().
         self.set_hooks(hooks)
         # Note: self._request is already set by ThreadSource.__init__ (via super());
@@ -100,6 +102,8 @@ class ThreadQuery(ThreadSource):
         }
         if self._principal is not None:
             execute_kwargs["principal"] = self._principal
+            if self._user_info:
+                execute_kwargs["userinfo"] = self._user_info
         await self._executor.execute(
             self._name,
             self._query,

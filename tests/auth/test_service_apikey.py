@@ -1,5 +1,6 @@
 """API-key boundaries with the real navigator-auth middleware and PBAC evaluator."""
 
+import json
 from collections.abc import AsyncIterator
 from pathlib import Path
 from secrets import token_urlsafe
@@ -17,7 +18,7 @@ from navigator_auth.exceptions import InvalidAuth
 from querysource import services
 from querysource.handlers.service import QueryService
 from querysource.services import QuerySource
-from querysource.tenants import TenantRegistry
+from querysource.tenants import QueryIdentity, TenantRegistry
 
 _PATH = "/api/v1/service/queries/report"
 _POLICY = """
@@ -77,8 +78,16 @@ async def service(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncItera
 
 @pytest.mark.integration
 def test_settings_do_not_reintroduce_troctoken_v1() -> None:
-    """Consumer settings must not re-enable the removed cipher."""
-    assert not hasattr(conf, "CYPHER_TYPE")
+    """Consumer settings must not re-enable the removed cipher.
+
+    The navconfig conf object may carry CYPHER_TYPE from a local operator
+    settings file (settings/settings.py).  The guard is that neither the
+    querysource package nor its conf module defines or references it.
+    """
+    import querysource.conf as _mod  # noqa: PLC0415
+
+    source = Path(_mod.__file__).read_text(encoding="utf-8")
+    assert "CYPHER_TYPE" not in source, "querysource/conf.py must not reference CYPHER_TYPE"
 
 
 @pytest.mark.asyncio
@@ -121,9 +130,19 @@ async def test_key_restrictions(service: SimpleNamespace) -> None:
 
 
 @pytest.mark.asyncio
-async def test_key_cannot_dispatch_stored_multi(service: SimpleNamespace) -> None:
-    """A stored pipeline cannot be invoked through the opted-in slug route."""
+async def test_key_without_grant_cannot_run_stored_multi(
+    service: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stored pipeline stays closed to a key that no grant names."""
+    # A host with the session system installed, where a key still has no session.
+    monkeypatch.setattr("navigator_auth.abac.guardian.get_session", AsyncMock(return_value=None))
+    service.definition.identity = QueryIdentity(
+        store=service.client.server.app["qs_tenant_registry"].resolve(None), slug="report"
+    )
+    service.definition.revision = "r"
     service.definition.runtime.provider = "multi"
+    service.definition.runtime.query_raw = json.dumps({"queries": {"child": {"slug": "report"}}})
+    # This fixture loads no apikeys.yaml: a missing default deny refuses the key.
     assert (await service.client.get(_PATH, headers=service.headers)).status == 403
     service.source.assert_not_awaited()
     assert service.audit.await_args.args[1] == "ERROR"

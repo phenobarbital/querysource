@@ -85,3 +85,42 @@ async def test_thread_query_forwards_principal():
 
     call_kwargs = query._executor.execute.await_args.kwargs
     assert call_kwargs["principal"] is principal
+
+
+@pytest.mark.asyncio
+async def test_child_userinfo_reaches_the_provider(monkeypatch):
+    """The caller's claims travel from ThreadQuery to the provider arguments."""
+    principal = QSPrincipal(user_id="user-1")
+    claims = {"associate_id": "A-1"}
+    provider_kwargs = {}
+
+    class RecorderProvider:
+        def __init__(self, **kwargs):
+            provider_kwargs.update(kwargs)
+
+        async def prepare_connection(self):
+            return None
+
+    async def fake_get_provider(self, *args, **kwargs):
+        return None, RecorderProvider
+
+    async def fake_query(self):
+        return None
+
+    monkeypatch.setattr(QueryObject, "get_provider", fake_get_provider)
+    monkeypatch.setattr(QueryObject, "query", fake_query)
+    runtime = SimpleNamespace(is_cached=False, cache_timeout=3600, conditions={})
+    definition = SimpleNamespace(identity=SimpleNamespace(slug="orders"), revision="rev-1", runtime=runtime)
+    query = ThreadQuery(
+        "child",
+        {"slug": "orders"},
+        None,
+        asyncio.Queue(),
+        definition=definition,
+        principal=principal,
+        userinfo=claims,
+    )
+
+    await query.fetch()
+
+    assert provider_kwargs["userinfo"] == claims

@@ -14,6 +14,7 @@ import logging
 from collections.abc import Awaitable, Callable, Mapping
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
 
 from asyncdb.drivers.pg import UndefinedColumnError, UndefinedTableError, pg
@@ -63,6 +64,56 @@ class RunAsChange:
     old_user_id: int | None
     new_user_id: int | None
     operation: str  # "set" | "change" | "clear"
+
+
+_PAUSE_KEYS = ("paused", "paused_by", "paused_at", "pause_reason")
+
+
+def _schedule_without_pause(scheduler: Any) -> Any:
+    """Drop the operational pause keys, which are not part of the schedule definition."""
+    if not isinstance(scheduler, Mapping):
+        return scheduler
+    return {key: value for key, value in scheduler.items() if key not in _PAUSE_KEYS}
+
+
+def _with_stored_pause(stored: Any, incoming: Any) -> Any:
+    """Carry stored ``scheduler`` pause keys into incoming ``attributes`` that omit them.
+
+    Args:
+        stored: The row's current ``attributes`` (mapping or JSON text).
+        incoming: The replacement ``attributes`` (mapping, JSON text or None).
+
+    Returns:
+        ``incoming`` unchanged when there is nothing to carry, else a new dict.
+    """
+    stored_scheduler = _scheduler_of(stored)
+    if not isinstance(stored_scheduler, Mapping):
+        return incoming
+    attributes = incoming
+    if isinstance(attributes, (str, bytes)):
+        try:
+            attributes = json.loads(attributes)
+        except ValueError:
+            return incoming
+    if attributes is None:
+        # Clearing the whole column must not silently resume a paused job.
+        attributes = {}
+    if not isinstance(attributes, Mapping):
+        return incoming
+    scheduler = attributes.get("scheduler")
+    if not isinstance(scheduler, Mapping):
+        scheduler = {}
+    if not scheduler and not stored_scheduler.get("paused"):
+        # A resumed job whose schedule is being removed: nothing left to protect.
+        return incoming
+    carried = {
+        key: stored_scheduler[key]
+        for key in _PAUSE_KEYS
+        if key not in scheduler and key in stored_scheduler
+    }
+    if not carried:
+        return incoming
+    return {**attributes, "scheduler": {**scheduler, **carried}}
 
 
 def _scheduler_of(attributes: Any) -> Any:
@@ -190,6 +241,64 @@ class DefinitionRepository:
         sql = f"SELECT 1 AS present FROM {self._qualified_table(store)} WHERE query_slug = $1"
         async with await self.connection_factory() as conn:
             return await conn.fetch_one(sql, slug) is not None
+
+    async def schedule_state(self, store: QueryStore, slug: str) -> tuple[bool, bool]:
+        """Return ``(present, paused)`` for ``slug`` in ``store``."""
+        sql = (
+            f"SELECT COALESCE((attributes->'scheduler'->>'paused')::boolean, false) AS paused "
+            f"FROM {self._qualified_table(store)} WHERE query_slug = $1"
+        )
+        async with await self.connection_factory() as conn:
+            row = await conn.fetch_one(sql, slug)
+        if row is None:
+            return False, False
+        return True, bool(row["paused"])
+
+    async def paused_slugs(self, store: QueryStore) -> set[str]:
+        """Return the slugs of ``store`` whose definition is durably paused."""
+        sql = (
+            f"SELECT query_slug FROM {self._qualified_table(store)} "
+            "WHERE COALESCE((attributes->'scheduler'->>'paused')::boolean, false)"
+        )
+        async with await self.connection_factory() as conn:
+            rows = await conn.fetch_all(sql)
+        return {row["query_slug"] for row in (rows or [])}
+
+    async def set_schedule_paused(
+        self,
+        store: QueryStore,
+        slug: str,
+        *,
+        paused: bool,
+        user: str | None,
+        reason: str | None = None,
+    ) -> bool:
+        """Atomically set scheduler pause metadata, returning False for a missing slug."""
+        pause_patch = {
+            "paused": paused,
+            "paused_by": user,
+            "paused_at": datetime.now(timezone.utc).isoformat(),
+            "pause_reason": reason if paused else None,
+        }
+        table = self._qualified_table(store)
+        sql = f"""
+            UPDATE {table}
+            SET attributes = jsonb_set(
+                COALESCE(attributes, '{{}}'::jsonb),
+                '{{scheduler}}',
+                COALESCE(attributes->'scheduler', '{{}}'::jsonb) || $1::text::jsonb,
+                true
+            )
+            WHERE query_slug = $2
+            RETURNING 1
+        """
+        try:
+            async with await self.connection_factory() as conn:
+                row = await conn.fetch_one(sql, json.dumps(pause_patch), slug)
+        except Exception as exc:
+            self._translate_write_error(exc, store)
+            raise
+        return row is not None
 
     def _translate_write_error(self, err: Exception, store: QueryStore) -> None:
         """Translate a mutation failure to the correct TenantError and raise it.
@@ -495,7 +604,8 @@ class DefinitionRepository:
 
         try:
             row = await self._write_with_run_as(
-                store, identity.slug, sql, values, run_as_actor, request_info
+                store, identity.slug, sql, values, run_as_actor, request_info,
+                columns.index("attributes") if "attributes" in columns else None,
             )
         except Exception as exc:
             self._translate_write_error(exc, store)
@@ -562,11 +672,14 @@ class DefinitionRepository:
         # Build the SET clause with only the provided fields
         set_clauses = []
         values = []
+        attributes_index: int | None = None
         for key, value in data.items():
             # Skip identity and the server-managed timestamp
             if key in ("query_slug", "updated_at"):
                 continue
             set_clauses.append(f"{quote_identifier(key)} = ${len(values) + 1}")
+            if key == "attributes":
+                attributes_index = len(values)
             values.append(value)
 
         if not set_clauses:
@@ -593,7 +706,7 @@ class DefinitionRepository:
 
         try:
             row = await self._write_with_run_as(
-                store, identity.slug, sql, values, run_as_actor, request_info
+                store, identity.slug, sql, values, run_as_actor, request_info, attributes_index
             )
         except Exception as exc:
             self._translate_write_error(exc, store)
@@ -648,6 +761,7 @@ class DefinitionRepository:
         values: list,
         actor: int | None,
         request_info: Mapping[str, Any] | None,
+        attributes_index: int | None = None,
     ) -> Mapping[str, Any] | None:
         """Run a definition write plus any run-as/audit change in one transaction.
 
@@ -674,6 +788,8 @@ class DefinitionRepository:
                     f"SELECT attributes FROM {table} WHERE query_slug = $1 for update", slug
                 )
                 previous = previous_row.get("attributes") if previous_row else None
+                if attributes_index is not None:
+                    values[attributes_index] = _with_stored_pause(previous, values[attributes_index])
                 row = await conn.fetch_one(sql, *values)
                 if row is not None:
                     await self._apply_run_as(
@@ -699,8 +815,8 @@ class DefinitionRepository:
         request_info: Mapping[str, Any] | None,
     ) -> "RunAsChange | None":
         """Set/change/clear run-as and write one audit row in the caller's transaction."""
-        prev = _scheduler_of(previous)
-        cur = _scheduler_of(current)
+        prev = _schedule_without_pause(_scheduler_of(previous))
+        cur = _schedule_without_pause(_scheduler_of(current))
         if not prev and not cur:
             return None
         if prev and cur and prev == cur:
@@ -742,7 +858,7 @@ class DefinitionRepository:
             await conn.fetch_one(
                 f"INSERT INTO {audit} "
                 "(query_slug, old_user_id, new_user_id, operation, changed_by, request_info) "
-                "VALUES ($1, $2, $3, $4, $5, $6::jsonb) RETURNING audit_id",
+                "VALUES ($1, $2, $3, $4, $5, $6::text::jsonb) RETURNING audit_id",
                 slug, old, new, operation, actor,
                 None if request_info is None else json.dumps(dict(request_info), default=str),
             )
@@ -858,7 +974,7 @@ class DefinitionRepository:
             await conn.fetch_one(
                 f"INSERT INTO {self._run_as_audit_table(store)} "
                 "(query_slug, old_user_id, new_user_id, operation, changed_by, request_info) "
-                "VALUES ($1, $2, $3, $4, $5, $6::jsonb) RETURNING audit_id",
+                "VALUES ($1, $2, $3, $4, $5, $6::text::jsonb) RETURNING audit_id",
                 slug, old, new, operation, actor, context,
             )
 

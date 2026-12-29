@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-181 — Scheduler Execution History
 **Spec**: `sdd/specs/scheduler-execution-history.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: low
 **Estimated effort**: S (< 2h)
 **Depends-on**: TASK-939
@@ -48,6 +48,12 @@ of existing interval jobs, so that must be called out.
 ---
 
 ## Codebase Contract (Anti-Hallucination)
+
+> **Repository conventions**: the conventions block in `AGENTS.md` describes AI-Parrot, not this repository.
+> `.claude/rules/codebase-conventions.md` is binding here: single package `querysource/`, tests under `tests/`,
+> no `packages/` layout. Do not stop on that conflict. `flowtask` is not part of this checkout: references to
+> `flowtask/...` are background only and need no verification. Bind jsonb parameters as dicts (or `$n::text::jsonb`
+> with a JSON string): the driver codec re-encodes strings.
 
 ### Verified Imports
 ```python
@@ -112,6 +118,9 @@ def test_history_section_present() -> None:
 
 - [ ] Section covers every Scope item and matches spec §2/§6.
 
+- [ ] Document `QS_SCHEDULER_ALERT_EMAILS` (comma-separated) and `QS_SCHEDULER_ALERT_SLACK_CHANNEL`
+  (falls back to `SLACK_DEFAULT_CHANNEL`), used by the email and slack alert providers.
+
 ---
 
 ## Validation Commands
@@ -129,4 +138,6 @@ def test_history_section_present() -> None:
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+Seat: gpt-5.6-luna (codex), 1 attempt, 205 s. Review fix: envelope field and global alert-off wording; the
+`scheduler-history` extra is not declared yet (TASK-940), so the docs say what to install without it.
+Verification: tests/scheduler/test_history_docs.py passed.

@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-189 — Scoped API keys for stored MultiQuery pipelines under strict ABAC
 **Spec**: `sdd/specs/apikeys-scoped-multiquery.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: TASK-1000
@@ -56,6 +56,9 @@ working after each task.
 ---
 
 ## Codebase Contract (Anti-Hallucination)
+
+> Test layout: QuerySource is a single package; tests live in `tests/` at the repo root. The
+> `packages/<dist>/tests/` rule in `AGENTS.md` describes another repository and does not apply here.
 
 > Verified against `7a770724` (dev, 2026-12-29). TASK-1000 inserts ~40 lines above line 164 of
 > `querysource/queries/multi/__init__.py`, so every line number below it will have moved: locate
@@ -325,10 +328,15 @@ When you pick up this task:
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**: <session or agent ID>
-**Date**: YYYY-MM-DD
-**Notes**: What was implemented, any deviations from scope, issues encountered.
+- Task: TASK-1002
+- Feature: apikeys-scoped-multiquery
+- Implementation SHA: f57f1b50f19c47fb8fb1f6854fd3405a9dc90790
+- Closed at (UTC): 2026-12-29T01:33:59+00:00
+- Fix commits: none
 
-**Deviations from spec**: none | describe if any
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| seat_summary | Seat: sonnet · Backend: native · Model: sonnet · Attempts: 2 · Duration: n/a · Tokens: n/a |

@@ -126,7 +126,8 @@ bound to `QSScheduler.admit`, which does:
 1. **Definition and pause:** one read through the definition repository returns
    whether the slug exists (FEAT-176 `definition_present` semantics: a missing slug
    is skipped and its job removed) and whether `attributes.scheduler.paused` is
-   true. If paused, the job is paused locally and skipped.
+   true. If paused, the occurrence is skipped; the local job keeps firing so the
+   worker notices a resume.
 2. **Slot:** `scheduled_for` is the latest fire time of the job's trigger that is
    ≤ now, not wall-clock truncation.
 3. **Claim:** `insert_one` of the run document with the occurrence `_id`, status
@@ -151,10 +152,14 @@ it lives on the definition.
 **Durable pause.**
 - `PATCH /jobs/{id}` writes `attributes.scheduler.paused` (+ `paused_by`,
   `paused_at`, `pause_reason`) atomically with `jsonb_set` on the slug's row in its
-  store, via a new `DefinitionRepository.set_schedule_paused`, and applies the
-  local pause.
-- Other workers honor it at their next fire (admit, step 1).
-- `startup` and `register_slug` register paused jobs in paused state.
+  store, via a new `DefinitionRepository.set_schedule_paused`. No worker pauses
+  its local job: a locally paused job never fires again and would miss a resume.
+- Every worker honors pause and resume at its next fire (admit, step 1). The pause
+  is per slug, so it covers all of the slug's jobs.
+- `startup` and `register_slug` register paused jobs like any other.
+- `GET /jobs` and `GET /jobs/{job_id}` report `paused` from the definitions (one
+  `DefinitionRepository.paused_slugs(store)` read per store), with
+  `next_run_time: null`. A failed read reports the worker's local state.
 - `DefinitionRepository.patch` preserves stored `attributes.scheduler.paused*` keys
   when an incoming `attributes` omits them, so an unrelated slug edit cannot
   silently resume a job.
@@ -383,8 +388,7 @@ In that case `GET /jobs` still answers, with `last_run: null` and `history_avail
 ### Module 3: Admission + tracked jobs
 - **Path**: `querysource/scheduler/scheduler.py`, `querysource/scheduler/jobs.py`, `querysource/scheduler/history.py`
 - **Responsibility**: `QSScheduler.admit` runs, in order:
-  1. `repo.schedule_state` (missing → skip + `remove_job`; paused → local pause +
-     skip; read error → treat as present and not paused, as FEAT-176's guard
+  1. `repo.schedule_state` (missing → skip + `remove_job`; paused → skip; read error → treat as present and not paused, as FEAT-176's guard
      never blocks);
   2. `scheduled_slot`;
   3. `claim`.
@@ -424,11 +428,11 @@ In that case `GET /jobs` still answers, with `last_run: null` and `history_avail
   - `patch` carries stored `scheduler.paused*` keys forward when the incoming
     `attributes` omits them.
   - `QSScheduler.set_job_paused_durable` resolves the job's store + slug from its
-    kwargs (`owner` envelope), calls `set_schedule_paused`, then applies the local
-    pause.
-  - PATCH calls it.
-  - `_register_query_row` / `_register_cache_row` register a paused row's jobs and
-    pause them immediately (`set_job_paused`).
+    kwargs (`owner` envelope) and calls `set_schedule_paused`. It does not pause
+    the local job; a resume also lifts a transient local pause on that job.
+  - `_register_query_row` / `_register_cache_row` register paused rows normally.
+  - `QSScheduler.paused_job_ids(jobs)` serves the jobs view from
+    `paused_slugs(store)`, bounded and never raising.
 - **Depends on**: none
 - **Interface Skeleton**:
   ```python
@@ -509,10 +513,8 @@ In that case `GET /jobs` still answers, with `last_run: null` and `history_avail
 ### Module 9: HTTP API
 - **Path**: `querysource/handlers/scheduler.py`, `querysource/services.py`
 - **Responsibility**:
-  - `SchedulerJobsView.get` overlays `paused` from the job's definition. To avoid
-    N queries it reads the in-memory paused state, which startup and register keep
-    in sync with the definition. `last_run` comes from one bounded `last_runs(ids)`
-    call.
+  - `SchedulerJobsView.get` overlays `paused` from the stored definitions via
+    `QSScheduler.paused_job_ids` (one read per store).
   - `patch` → `set_job_paused_durable`.
   - New `SchedulerRunsView` and `SchedulerRunNowView`, registered in the
     `ENABLE_QS_SCHEDULER` block.
@@ -550,13 +552,13 @@ In that case `GET /jobs` still answers, with `last_run: null` and `history_avail
 | `test_scheduled_slot_frequent_cron` | M2 | `*/1` cron with large lookback → latest minute |
 | `test_interval_anchor_default` | M2 | anchor added when `start_date` missing; preserved otherwise |
 | `test_admit_claim_once` | M3 | two admits same occurrence → one ticket, one False |
-| `test_admit_paused_skips` | M3 | paused definition → False, local job paused, no claim |
+| `test_admit_paused_skips` | M3 | paused definition → False, local job keeps firing, no claim |
 | `test_admit_missing_definition` | M3 | FEAT-176 behaviour: False + job removed |
 | `test_admit_fail_open_timeout` | M3 | claim exceeds 2 s → True, ERROR log, alert scheduled, body runs |
 | `test_tracked_run_failure_reraises` | M3 | body raises → finish(`failed`) enqueued, existing `except` notifies once |
 | `test_set_schedule_paused_atomic` | M4 | only `scheduler.paused*` keys change; other attributes intact |
 | `test_patch_preserves_pause` | M4 | `patch` with attributes lacking `scheduler.paused` keeps the stored pause |
-| `test_pause_survives_restart` | M4 | paused definition → job registered paused on startup |
+| `test_pause_survives_restart` | M4 | paused definition → still skipped after startup; job stays scheduled |
 | `test_listener_missed_enqueues_once` | M5 | MISSED on 2 listeners → one document |
 | `test_startup_abandon_local` | M5 | dead pid on this host → enqueued abandon; live pid untouched |
 | `test_run_now_manual_and_409` | M6 | manual ticket created; second call while running → `RunInProgress` |
@@ -571,7 +573,7 @@ In that case `GET /jobs` still answers, with `last_run: null` and `history_avail
 | Test | Description |
 |---|---|
 | `test_single_execution_two_schedulers` | Disposable MongoDB; 2 `QSScheduler` instances, same job, date trigger → 1 body execution, 1 `success` document |
-| `test_durable_pause_across_instances` | PATCH on instance A; instance B's next fire skips; both restart paused |
+| `test_durable_pause_across_instances` | PATCH on instance A; instance B's next fire skips; resume on A runs again on B |
 | `test_existing_scheduler_suites_green` | `tests/scheduler/`, `tests/test_scheduler_*.py`, `tests/tenants/test_query_move.py` pass |
 
 ---
@@ -892,4 +894,5 @@ Summary: **0** confirmed · **0** rejected · **0** escalated.
 |---|---|---|---|
 | 0.1 | 2026-10-20 | Juan Rodriguez (with Claude) | Initial draft from brainstorm Option A (Postgres ledger), rebased on FEAT-176 simple move |
 | 0.2 | 2026-10-20 | Juan Rodriguez (with Claude) | Lead review: history moved to DocumentDB with 90-day TTL; fire-and-forget writer; claim = unique DocumentDB insert (fail-open); durable pause moved to `attributes.scheduler.paused`; no Postgres tables |
+| 0.3 | 2026-12-29 | Jesus (with Claude) | Pause/resume: paused jobs keep firing and are skipped at fire time (a locally paused job never saw a resume); `paused` in the jobs view comes from the definition |
 | 1.0 | 2026-10-20 | Juan Rodriguez | Approved; awaited ≤2 s fail-open claim confirmed as compatible with fire-and-forget |

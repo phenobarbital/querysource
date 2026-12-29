@@ -2,12 +2,22 @@ import functools
 import json
 import time
 import traceback
+from collections.abc import Mapping
 from datetime import datetime, timezone
+from typing import Any
 
 from aiohttp import web
+from navigator_auth.abac.policies.abstract import PolicyEffect
+from navigator_auth.conf import (
+    AUTH_API_KEY_IDENTITY_KEY,
+    AUTH_MECHANISM_APIKEY,
+    AUTH_MECHANISM_KEY,
+    AUTH_SESSION_OBJECT,
+)
 from pandas import DataFrame
 
 from ..auth import ResourceType
+from ..auth.enforcement import build_eval_context, evaluate, resolve_evaluator
 from ..auth.identity_tokens import DelegatedIdentityError, SourceIdentityContext
 from ..conf import CSV_DEFAULT_DELIMITER, CSV_DEFAULT_QUOTING
 from ..exceptions import (
@@ -15,14 +25,22 @@ from ..exceptions import (
     DriverError,
     OutputError,
     ParserError,
+    QueryAccessDenied,
     QueryException,
     SlugNotFound,
     UserFilterDenied,
 )
 from ..outputs import DataOutput
 from ..queries import MultiQS
-from ..queries.multi import WRITE_DESTINATIONS, _declares_hooks, _output_step_names
+from ..queries.multi import (
+    RESERVED_CONDITION_KEYS,
+    WRITE_DESTINATIONS,
+    _declares_hooks,
+    _output_step_names,
+    pipeline_capabilities,
+)
 from ..queries.multi.operators import Filter, GroupBy
+from ..semantic.governance import principal_from_session
 from ..tenant_errors import TenantError
 from ..tenants import QueryIdentity
 from .abstract import AbstractHandler
@@ -41,6 +59,14 @@ def _has_raw_child(queries: object) -> bool:
         isinstance(cfg, dict) and "query" in cfg and not cfg.get("slug")
         for cfg in queries.values()
     )
+
+
+#: Reserved device for the synthetic check; no real key may use it.
+_NIL_DEVICE = "00000000-0000-0000-0000-000000000000"
+#: The shipped enforcing deny that must be loaded (policies/apikeys.yaml).
+_KEY_DEFAULT_DENY = "apikey_multiquery_default_deny"
+#: Reserved in Phase 1: refused even with a grant.
+_RESERVED_CAPABILITIES = frozenset({"slug:multi_raw", "slug:multi_remote"})
 
 
 class QueryHandler(AbstractHandler):
@@ -220,10 +246,174 @@ class QueryHandler(AbstractHandler):
                 )
                 raise
 
-    async def _authorize_pipeline(
-        self, request: web.Request, queries: dict, files: dict, options: dict
+    async def _authorize_key(
+        self,
+        request: web.Request,
+        queries: dict,
+        files: dict,
+        sources: list,
+        options: dict,
     ) -> None:
-        """Check every resource of a loaded stored pipeline before it runs.
+        """Check the verified device and the active policies for every required capability.
+
+        A denied Boolean is not evidence: for each action the policy that decided
+        is inspected, for the real key and for a synthetic device of the same owner.
+
+        Args:
+            request: The verified API-key request.
+            queries: The ``queries`` mapping of the loaded pipeline.
+            files: The ``files`` mapping of the loaded pipeline.
+            sources: The normalized ``sources`` list of the loaded pipeline.
+            options: The remaining pipeline options, ``Output`` and ``Transform`` included.
+
+        Raises:
+            web.HTTPForbidden: For missing or inconsistent key evidence, an unsupported pipeline
+                component, or policy evidence that is missing, ambiguous or errored.
+            web.HTTPNotFound: When a named policy denies the key a required capability.
+        """
+
+        def refuse(category: str) -> web.HTTPForbidden:
+            # The category only: never a policy, a step configuration, the key or the device.
+            self.logger.warning("Keyed MultiQuery refused: %s", category)
+            return web.HTTPForbidden()
+
+        session = request.get("user_session")
+        claims = session.get(AUTH_SESSION_OBJECT) if isinstance(session, dict) else None
+        identity = request.get(AUTH_API_KEY_IDENTITY_KEY)
+        if (
+            request.get("authenticated") is not True
+            or request.get(AUTH_MECHANISM_KEY) != AUTH_MECHANISM_APIKEY
+            or not isinstance(identity, tuple)
+            or len(identity) != 2
+        ):
+            raise refuse("missing key evidence")
+        owner, device = identity
+        if (
+            type(owner) is not int  # bool is not an owner id
+            or not isinstance(device, str)
+            or not device
+            or device.lower() == _NIL_DEVICE
+            or not isinstance(claims, dict)
+        ):
+            raise refuse("invalid key evidence")
+        claimed = claims.get("user_id")
+        try:
+            agrees = type(claimed) in (int, str) and int(claimed) == owner
+        except ValueError:
+            agrees = False
+        if not agrees:
+            raise refuse("key owner does not match the claims")
+
+        try:
+            needed = pipeline_capabilities(queries, files, sources, options)
+        except ValueError as err:
+            raise refuse("unsupported pipeline component") from err
+        if needed & _RESERVED_CAPABILITIES:
+            raise refuse("reserved pipeline component")
+
+        definition = request.get("qs_definition")
+        parent = getattr(getattr(definition, "identity", None), "slug", None)
+        # A parent holding glob characters would turn its "exact" pattern into a wildcard.
+        if not isinstance(parent, str) or not parent or "*" in parent or "?" in parent:
+            raise refuse("missing or ambiguous parent slug")
+        _, evaluator = resolve_evaluator(request, detached=True)
+        index = getattr(evaluator, "_index", None)
+        if index is None:
+            raise refuse("no policy snapshot")
+
+        def named(name: str) -> object:
+            """Return the only loaded policy called ``name``, or refuse."""
+            matches = index.get_all_by_name(name) if name else []
+            if len(matches) != 1:
+                raise refuse("missing or ambiguous policy evidence")
+            return matches[0]
+
+        def enforcing(policy: object, effect: PolicyEffect) -> bool:
+            return policy.effect == effect and policy.enforcing is True
+
+        try:
+            default_deny = named(_KEY_DEFAULT_DENY)
+            if not enforcing(default_deny, PolicyEffect.DENY):
+                raise refuse("default deny is not enforcing")
+            floor = default_deny.priority
+            for policy in index.all():
+                if any(dev == _NIL_DEVICE for _, dev in policy._subjects.api_keys or ()):
+                    raise refuse("a policy selects the reserved device")
+
+            real = build_eval_context(userinfo=claims, user=claims, session=session, request=request)
+            synthetic = build_eval_context(userinfo=claims, user=claims, session=session, request=request)
+            synthetic.api_key_identity = (owner, _NIL_DEVICE)
+            # The engine reads these two; a context that lost either one proves nothing.
+            if (
+                real.auth_mechanism != AUTH_MECHANISM_APIKEY
+                or real.api_key_identity != (owner, device.lower())
+                or synthetic.auth_mechanism != AUTH_MECHANISM_APIKEY
+                or synthetic.api_key_identity != (owner, _NIL_DEVICE)
+            ):
+                raise refuse("key evidence not accepted by the evaluator")
+
+            slug_pattern = (ResourceType.SLUG, parent)
+            for action in sorted(needed):
+                probe = await evaluate(evaluator, synthetic, ResourceType.SLUG, parent, action)
+                if probe.allowed is not False:
+                    raise refuse("synthetic device allowed")
+                blocker = named(probe.matched_policy)
+                if not enforcing(blocker, PolicyEffect.DENY) or blocker.priority < floor:
+                    raise refuse("synthetic denial without an enforcing deny")
+
+                decision = await evaluate(evaluator, real, ResourceType.SLUG, parent, action)
+                if not decision.matched_policy:
+                    raise refuse("unmatched or errored decision")
+                if not decision.allowed:
+                    self.logger.info("Keyed MultiQuery denied: capability not granted")
+                    raise web.HTTPNotFound()
+                grant = named(decision.matched_policy)
+                subjects = grant._subjects
+                selectors = subjects.api_keys or set()
+                if not (
+                    enforcing(grant, PolicyEffect.ALLOW)
+                    and grant.priority > floor
+                    and AUTH_MECHANISM_APIKEY in (subjects.auth_methods or ())
+                    and (owner, device.lower()) in selectors
+                    and (owner, None) not in selectors
+                    and slug_pattern in {(p.resource_type, p.pattern) for p in grant._resource_patterns}
+                    and action in grant._actions
+                ):
+                    raise refuse("allow without an exact grant")
+        except (AttributeError, TypeError, ValueError) as err:
+            raise refuse("policy evidence unavailable") from err
+        request["qs_capabilities"] = needed
+
+    async def _authorize_children(
+        self, request: web.Request, definitions: Mapping[str, Any]
+    ) -> None:
+        """Apply the single-query route's datasource and driver checks to keyed children.
+
+        Args:
+            request: The verified API-key request, so that key-specific policies apply.
+            definitions: The loaded child definitions, by alias.
+
+        Raises:
+            web.HTTPNotFound: When the datasource or the driver is denied.
+        """
+        if not definitions:
+            return
+        datasources = {
+            getattr(definition.runtime, "provider", None) or "db"
+            for definition in definitions.values()
+        }
+        for datasource in sorted(datasources):
+            await self._enforce_pbac(
+                request, ResourceType.DATASOURCE, datasource, "datasource:use"
+            )
+        # The single-query route names the driver from a provider attribute that
+        # no provider declares, so its resource is always "db".
+        await self._enforce_pbac(request, ResourceType.DRIVER, "db", "driver:use")
+
+    async def _authorize_pipeline(
+        self, request: web.Request, queries: dict, files: dict, sources: list, options: dict
+    ) -> None:
+        """Run the key decision for API keys, then the existing request-aware preflights.
 
         ``MultiQS`` awaits it with the definition it is about to execute, so the
         decision covers the stored children and not only the request body.
@@ -232,11 +422,15 @@ class QueryHandler(AbstractHandler):
             request: The current aiohttp web request.
             queries: The ``queries`` mapping of the pipeline.
             files: The ``files`` mapping of the pipeline.
+            sources: The normalized ``sources`` list of the pipeline.
             options: The remaining pipeline options, ``Output`` included.
 
         Raises:
             web.HTTPNotFound: When any component is denied.
+            web.HTTPForbidden: For a keyed request with unsafe or inconclusive evidence.
         """
+        if request.get(AUTH_MECHANISM_KEY) == AUTH_MECHANISM_APIKEY:
+            await self._authorize_key(request, queries, files, sources, options)
         slugs = [
             cfg["slug"] for cfg in queries.values()
             if isinstance(cfg, dict) and cfg.get("slug")
@@ -433,10 +627,23 @@ class QueryHandler(AbstractHandler):
             slug, _format = slug.split(':')
         except (ValueError, AttributeError):
             pass
-        try:
-            options = await self.json_data(request)
-        except (TypeError, ValueError):
-            options = {}
+        # A stored pipeline run by an API key: the body may only filter children and pick the format.
+        keyed = bool(slug) and request.get(AUTH_MECHANISM_KEY) == AUTH_MECHANISM_APIKEY
+        keyed_conditions: dict = {}
+        if keyed:
+            # json_data() turns unreadable JSON into None, so a keyed body is decoded here.
+            raw_body = await request.read()
+            try:
+                options = json.loads(raw_body) if raw_body.strip() else {}
+            except ValueError as err:
+                raise web.HTTPBadRequest() from err
+            if not isinstance(options, dict) or options.keys() & {"queries", "files", "sources", "Output"}:
+                raise web.HTTPBadRequest()
+        else:
+            try:
+                options = await self.json_data(request)
+            except (TypeError, ValueError):
+                options = {}
         # if option is None, then no JSON was sent:
         if options is None and slug is None:
             raise self.Error(
@@ -516,6 +723,24 @@ class QueryHandler(AbstractHandler):
             "download": download,
             "writer_options": writer_options,
         }
+        principal = None
+        if keyed:
+            # The format options are gone: the rest is per-child conditions, never a result filter.
+            keyed_conditions, data = options, {}
+            principal = principal_from_session(request.get("user_session"))
+            if principal is None:
+                raise web.HTTPForbidden()
+
+        def _validate_keyed_body(children: Mapping[str, Any]) -> None:
+            """Refuse keyed conditions that do not target a loaded child alias."""
+            for alias, conditions in keyed_conditions.items():
+                if (
+                    alias not in children
+                    or not isinstance(conditions, dict)
+                    or RESERVED_CONDITION_KEYS & conditions.keys()
+                ):
+                    raise web.HTTPBadRequest()
+
         ## Step 1: PBAC pre-flight (all-or-nothing) before thread fan-out.
         # Detect raw inline query: any non-slug, non-file/source query component.
         _has_raw = bool(
@@ -572,8 +797,13 @@ class QueryHandler(AbstractHandler):
             slug=slug,
             queries=_queries,
             files=_files,
-            query=options,
-            conditions=data,
+            query=None if keyed else options,
+            conditions=keyed_conditions if keyed else data,
+            principal=principal,
+            keyed_body_validator=_validate_keyed_body if keyed else None,
+            authorize_children=(
+                functools.partial(self._authorize_children, request) if keyed else None
+            ),
             user_session=_user_session,
             identity_context=SourceIdentityContext.from_request(request, _user_session),
             tenant=_tenant,
@@ -702,6 +932,10 @@ class QueryHandler(AbstractHandler):
                 code=err.code
             ) from err
         except (QueryException, DriverError) as qe:
+            if keyed and isinstance(qe, QueryAccessDenied):
+                # Owner and child denials of a keyed run look like any other denial. Other
+                # callers keep the generic error below.
+                raise web.HTTPNotFound() from qe
             trace = traceback.format_exc()
             _remote_queries_on_err = getattr(qs, '_remote_queries', [])
             if _remote_queries_on_err:

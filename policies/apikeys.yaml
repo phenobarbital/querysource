@@ -1,0 +1,33 @@
+# API-key scopes for stored MultiQuery (FEAT-189). See policies/HARDENING.md.
+# The deny below must stay loaded: QuerySource refuses keyed MultiQuery without it.
+version: "1.0"
+defaults:
+  effect: deny
+policies:
+  - name: apikey_multiquery_default_deny
+    effect: deny
+    resources: ["slug:*"]
+    actions:
+      - "slug:multi_execute"
+      - "slug:multi_source"
+      - "slug:multi_raw"
+      - "slug:multi_export"
+      - "slug:multi_write"
+      - "slug:multi_remote"
+    subjects:
+      auth_methods: ["apikey"]
+    priority: 500
+    enforcing: true
+
+  # Grant example. One policy per key and pipeline; priority above 500 and enforcing: true.
+  # - name: powerbi_roadshows_key
+  #   effect: allow
+  #   resources: ["slug:Roadshows_projected_exec"]
+  #   actions: ["slug:multi_execute"]
+  #   subjects:
+  #     auth_methods: ["apikey"]
+  #     api_keys:
+  #       - user_id: 1234
+  #         device_id: "00000000-0000-4000-8000-000000000001"
+  #   priority: 600
+  #   enforcing: true
