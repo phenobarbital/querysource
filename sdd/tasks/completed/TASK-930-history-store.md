@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-181 — Scheduler Execution History
 **Spec**: `sdd/specs/scheduler-execution-history.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: L (4-8h)
 **Depends-on**: TASK-929
@@ -65,6 +65,10 @@ The fire-and-forget writer is TASK-931.
 > `flowtask/...` are background only and need no verification. Bind jsonb parameters as dicts (or `$n::text::jsonb`
 > with a JSON string): the driver codec re-encodes strings.
 
+> **Approved exception (owner, 2026-12-29)**: the run-history store is not a query provider. It opens
+> `AsyncDB("mongo")` directly, as spec Module 1 requires, not through `QueryConnection`/`BaseProvider`.
+> Do not stop on that convention.
+
 ### Verified Imports
 ```python
 from querysource.conf import (                               # conf.py:251-263 (DocumentDB), TASK-929 keys
@@ -124,7 +128,7 @@ from pymongo.errors import DuplicateKeyError                 # pymongo 4.12.0
 - The asyncdb mongo driver has NO `__getitem__`: never write `conn[db]` (the `dwh.py:246` form).
 - Always pass `timeout=`: without it the driver's server selection timeout is 600 s.
 - Params: `host`, `port`, `username`, `password` (both `urllib.parse.quote_plus`-encoded, the driver
-  formats them raw into the DSN), `database`, `dbtype="documentdb"`, `authsource="admin"`, `ssl`,
+  formats them raw into the DSN), `database`, `dbtype="documentdb"`, `connection_params={"authSource": "admin"}` (the documentdb DSN ignores `authsource`), `ssl`,
   `tlsCAFile`, `retryWrites="false"`. Do NOT pass `ssl=` as a keyword to `AsyncDB` (the driver
   crashes on it); `ssl` inside `params` already yields `tls=true` in the DSN.
 - `claim_timeout` bounds connect plus insert together. If connecting fails or is cancelled, close the
@@ -367,7 +371,9 @@ def test_record_detail_noop_outside_run():
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+Implemented by sdd-worker after four coder attempts ended empty (convention conflicts).
+Verification: tests/scheduler 76 passed, 1 skipped; smoke run through the real asyncdb mongo driver with motor/pymongo stubbed.
+Not run against a DocumentDB server.
 
 History: blocked once because the task said to use Motor directly while spec Module 1 says to open with
 `AsyncDB("mongo")`. Owner decided to follow the spec (2026-12-29); constraints and blueprint updated.

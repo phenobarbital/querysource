@@ -77,6 +77,10 @@ It also adds `set_job_paused_durable`, used by PATCH (TASK-939).
 > `flowtask/...` are background only and need no verification. Bind jsonb parameters as dicts (or `$n::text::jsonb`
 > with a JSON string): the driver codec re-encodes strings.
 
+> **Approved exception (owner, 2026-12-29)**: the run-history store is not a query provider. It opens
+> `AsyncDB("mongo")` directly, as spec Module 1 requires, not through `QueryConnection`/`BaseProvider`.
+> Do not stop on that convention.
+
 ### Verified Imports
 ```python
 from apscheduler.events import EVENT_JOB_MISSED, EVENT_JOB_MAX_INSTANCES, JobExecutionEvent  # apscheduler 3.11.2 (verified)

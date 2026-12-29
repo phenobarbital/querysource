@@ -55,6 +55,10 @@ binds `run_details`, and enqueues the finish update without awaiting it.
 > `flowtask/...` are background only and need no verification. Bind jsonb parameters as dicts (or `$n::text::jsonb`
 > with a JSON string): the driver codec re-encodes strings.
 
+> **Approved exception (owner, 2026-12-29)**: the run-history store is not a query provider. It opens
+> `AsyncDB("mongo")` directly, as spec Module 1 requires, not through `QueryConnection`/`BaseProvider`.
+> Do not stop on that convention.
+
 ### Verified Imports
 ```python
 from querysource.scheduler.history import RunHistory, RunTicket, RunStatus, run_details, truncate_error, logger  # created by TASK-930
@@ -73,6 +77,8 @@ class RunTicket: run_id, job_id, slug, kind, scheduled_for, trigger, started_at
 ```
 
 ### Does NOT Exist
+- ~~A null `started_at` on `missed`/`skipped` documents~~: set it to `scheduled_for`. `list_runs` and
+  `last_runs` sort and filter on `started_at`, so a null would hide the run.
 - ~~`asyncio.create_task` per write~~: the spec forbids one task per write. Use the single drain task.
 - ~~An awaited write inside `tracked_run`~~: `finish` must be an enqueue only.
 
