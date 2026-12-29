@@ -118,4 +118,8 @@ scheduler-history = ["asyncdb[mongodb]"]
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+BLOCKED (not done): `uv lock` needs pypi.org, which the sdd-worker sandbox denies. Nothing was merged.
+Remaining, on a host with network access, in the feature worktree:
+1. under [project.optional-dependencies] add `scheduler-history = ["asyncdb[mongodb]"]`;
+2. `uv lock`, check motor/pymongo appear and no existing pin moved unexpectedly (the lock has asyncdb 2.16.3, not the 2.15.9 this task cites);
+3. commit pyproject.toml and uv.lock together.
