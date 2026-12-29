@@ -845,7 +845,7 @@ class DefinitionRepository:
             await conn.fetch_one(
                 f"INSERT INTO {audit} "
                 "(query_slug, old_user_id, new_user_id, operation, changed_by, request_info) "
-                "VALUES ($1, $2, $3, $4, $5, $6::jsonb) RETURNING audit_id",
+                "VALUES ($1, $2, $3, $4, $5, $6::text::jsonb) RETURNING audit_id",
                 slug, old, new, operation, actor,
                 None if request_info is None else json.dumps(dict(request_info), default=str),
             )
@@ -961,7 +961,7 @@ class DefinitionRepository:
             await conn.fetch_one(
                 f"INSERT INTO {self._run_as_audit_table(store)} "
                 "(query_slug, old_user_id, new_user_id, operation, changed_by, request_info) "
-                "VALUES ($1, $2, $3, $4, $5, $6::jsonb) RETURNING audit_id",
+                "VALUES ($1, $2, $3, $4, $5, $6::text::jsonb) RETURNING audit_id",
                 slug, old, new, operation, actor, context,
             )
 
