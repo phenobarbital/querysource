@@ -42,6 +42,7 @@ Spec §2.5 (M5). Children get no request, so they lose the caller's principal (s
 | `querysource/providers/semantic.py` | MODIFY | Use the context |
 | `tests/test_multiqs_principal_propagation.py` | MODIFY | End-to-end tests |
 | `tests/auth/test_apikey_multiquery.py` | MODIFY | Session children now carry a principal |
+| `tests/tenants/test_tenant_result_cache.py` | MODIFY | Test double needs the new provider attribute |
 
 ---
 
@@ -105,6 +106,10 @@ async def _resolve_datasource(self) -> tuple[str, str]:  # line 69; reads app an
     },
     {
       "path": "tests/auth/test_apikey_multiquery.py",
+      "action": "MODIFY"
+    },
+    {
+      "path": "tests/tenants/test_tenant_result_cache.py",
       "action": "MODIFY"
     }
   ],
