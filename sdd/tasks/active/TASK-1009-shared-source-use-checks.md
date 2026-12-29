@@ -34,6 +34,8 @@ Spec §2.4 (M3). `driver:use` is always evaluated on `db` because no provider de
 | `querysource/handlers/abstract.py` | MODIFY | Two methods |
 | `querysource/handlers/service.py` | MODIFY | Use the helper |
 | `tests/handlers/test_source_use_checks.py` | CREATE | Helper tests |
+| `tests/auth/test_service_apikey.py` | MODIFY | Outdated expectations (Implementation Notes) |
+| `tests/auth/test_service_troctoken.py` | MODIFY | Outdated expectations (Implementation Notes) |
 
 ---
 
@@ -77,6 +79,14 @@ EXTERNAL_PROVIDERS = ('http', 'rest', )  # line 45
     {
       "path": "tests/handlers/test_source_use_checks.py",
       "action": "CREATE"
+    },
+    {
+      "path": "tests/auth/test_service_apikey.py",
+      "action": "MODIFY"
+    },
+    {
+      "path": "tests/auth/test_service_troctoken.py",
+      "action": "MODIFY"
     }
   ],
   "contract_symbols": [

@@ -38,6 +38,7 @@ Spec §2.1, §2.2 (M1). The resolved override is discarded today because asyncdb
 | `querysource/interfaces/connections.py` | MODIFY | DSN and scope |
 | `tests/interfaces/test_credential_override.py` | CREATE | Connection tests |
 | `tests/auth/test_credentials.py` | MODIFY | Nested session shape |
+| `tests/datasources/test_driver_factory_session.py` | MODIFY | Outdated expectations (Implementation Notes) |
 
 ---
 
@@ -92,6 +93,10 @@ async def datasource(self, name: str = 'default', session=None, app=None):  # li
     },
     {
       "path": "tests/auth/test_credentials.py",
+      "action": "MODIFY"
+    },
+    {
+      "path": "tests/datasources/test_driver_factory_session.py",
       "action": "MODIFY"
     }
   ],
