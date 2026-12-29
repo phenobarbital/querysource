@@ -172,6 +172,75 @@ def test_refusals_do_not_log_secrets(caplog):
     assert "secret-url-key" not in caplog.text
 
 
+@pytest.mark.parametrize("raised", [True, False])
+@pytest.mark.parametrize(
+    ("status_class", "status", "code", "message"),
+    [
+        (web.HTTPBadRequest, 400, "parse", "Bad Request"),
+        (web.HTTPNotFound, 404, "not_found", "Not Found"),
+        (web.HTTPServiceUnavailable, 503, "unavailable", "Service Unavailable"),
+        (web.HTTPBadGateway, 502, "execution", "Bad Gateway"),
+    ],
+)
+def test_downstream_error_envelope(raised, status_class, status, code, message):
+    async def handler(_request):
+        other = {"Retry-After": "30", "X-Internal": "secret-header"}
+        if raised:
+            raise status_class(text="secret-body", headers=other)
+        return web.Response(status=status, text="secret-body", headers=other)
+
+    response = _run(odata_challenge_middleware(FakeRequest(headers={"X-API-KEY": "key"}), handler))
+    assert response.status == status
+    assert response.headers["OData-Version"] == "4.0"
+    assert response.headers["Retry-After"] == "30"
+    assert "X-Internal" not in response.headers
+    assert "WWW-Authenticate" not in response.headers
+    assert json.loads(response.text) == {"error": {"code": code, "message": message}}
+
+
+@pytest.mark.parametrize("raised", [True, False])
+def test_downstream_405_keeps_allow(raised):
+    async def handler(_request):
+        if raised:
+            raise web.HTTPMethodNotAllowed("POST", ["GET", "HEAD"])
+        return web.Response(status=405, headers={"Allow": "GET,HEAD"})
+
+    response = _run(odata_challenge_middleware(FakeRequest(headers={"X-API-KEY": "key"}), handler))
+    assert response.status == 405
+    assert response.headers["Allow"] == "GET,HEAD"
+    assert response.headers["OData-Version"] == "4.0"
+    assert json.loads(response.text)["error"]["code"] == "method_not_allowed"
+
+
+@pytest.mark.parametrize(("status", "code"), [(418, "parse"), (599, "execution")])
+def test_unmapped_status_is_kept(status, code):
+    async def handler(_request):
+        return web.Response(status=status, text="secret-body")
+
+    response = _run(odata_challenge_middleware(FakeRequest(headers={"X-API-KEY": "key"}), handler))
+    assert response.status == status
+    assert json.loads(response.text)["error"]["code"] == code
+    assert "secret-body" not in response.text
+
+
+def test_downstream_redirect_is_reraised():
+    async def handler(_request):
+        raise web.HTTPFound("/elsewhere")
+
+    with pytest.raises(web.HTTPFound):
+        _run(odata_challenge_middleware(FakeRequest(headers={"X-API-KEY": "key"}), handler))
+
+
+def test_odata_response_returned_unchanged():
+    original = web.Response(status=404, text="already enveloped", headers={"OData-Version": "4.0"})
+
+    async def handler(_request):
+        return original
+
+    response = _run(odata_challenge_middleware(FakeRequest(headers={"X-API-KEY": "key"}), handler))
+    assert response is original
+
+
 def _run(awaitable):
     import asyncio
 

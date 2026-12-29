@@ -13,7 +13,6 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from aiohttp import web
 from asyncdb.exceptions import DriverError, ProviderError
-from datamodel.exceptions import ValidationError
 from pydantic import BaseModel
 
 from ..auth.slug_visibility import (
@@ -24,7 +23,7 @@ from ..auth.slug_visibility import (
     resolve_principal,
 )
 from ..conf import QS_DESCRIBE_COLUMNS_TIMEOUT
-from ..exceptions import QueryException
+from ..exceptions import QueryAccessDenied, QueryException, UserFilterDenied
 from ..providers.abstract import BaseProvider
 from ..providers.mysql import mysqlProvider
 from ..providers.scylladb import scylladbProvider
@@ -32,8 +31,7 @@ from ..providers.sql import sqlProvider
 from ..providers.sqlserver import sqlserverProvider
 from ..queries.describe import RESERVED_PLACEHOLDERS, extract_placeholders
 from ..queries.qs import QS
-from ..tenant_errors import TenantError
-from ..tenants import LoadedDefinition, QueryIdentity, QueryStore, quote_identifier
+from ..tenants import LoadedDefinition, QueryStore, quote_identifier
 from .edm import EDM_STRING, EDM_TYPES, edm_type
 from .errors import ODataError
 
@@ -201,6 +199,8 @@ class SchemaAccess:
 
     allowed: bool
     cache_scope: str | None = None
+    capabilities: frozenset[str] = frozenset()
+    residual_scan: bool = True
 
 
 Authorizer = Callable[[LoadedDefinition], Awaitable[SchemaAccess]]
@@ -229,25 +229,10 @@ class SchemaResolver:
         repo = await request.app["qs_connection"].get_definition_repository()
         store = repo.registry.resolve(None)
         table = f"{quote_identifier(store.schema)}.{quote_identifier(store.table)}"
-        sql = (
-            f'SELECT "query_slug" FROM {table} '
-            """WHERE "attributes"->'odata'->'enabled' = to_jsonb($1::boolean) ORDER BY "query_slug" """
-        )
-        async with await repo.connection_factory() as conn:
-            rows = await conn.fetch_all(sql, True)
 
         by_name: dict[str, list[LoadedDefinition]] = {}
-        for row in rows or []:
-            slug = row["query_slug"]
-            try:
-                definition = await repo.get(QueryIdentity(store=store, slug=slug))
-            except TenantError as err:
-                if err.error_code != "query_not_found":
-                    raise
-                continue
-            except ValidationError:
-                self.logger.warning("Omitting invalid stored definition for slug %r", slug)
-                continue
+        for definition in await repo.odata_enabled(store):
+            slug = definition.identity.slug
             odata = _candidate_attributes(definition)
             if odata is None:
                 continue
@@ -307,6 +292,8 @@ class SchemaResolver:
                 schemas.append(await self.get(request, definition, cache_scope=access.cache_scope))
             except ODataError as err:
                 self.logger.warning("Omitting OData schema for slug %r: %s", definition.identity.slug, err.message)
+            except (QueryAccessDenied, UserFilterDenied):
+                self.logger.info("Omitting OData schema for slug %r: access denied", definition.identity.slug)
         return schemas
 
     async def resolve_definition(self, request: web.Request, session: Any, entity_set: str) -> LoadedDefinition:
@@ -366,7 +353,7 @@ class SchemaResolver:
             if type(provider).describe_columns is BaseProvider.describe_columns:
                 raise ODataError("schema", "The provider requires declared columns.")
             return await asyncio.wait_for(provider.describe_columns(), QS_DESCRIBE_COLUMNS_TIMEOUT)
-        except ODataError:
+        except (ODataError, QueryAccessDenied, UserFilterDenied):
             raise
         except (QueryException, DriverError, ProviderError, asyncio.TimeoutError) as err:
             raise ODataError("schema", f"Column description failed ({type(err).__name__}).") from err

@@ -153,6 +153,11 @@ class RunInProgress(Exception):
         self.run_id = run_id
 
 
+# Seconds between attempts to finish the history setup after a failed startup.
+_HISTORY_RETRY_INITIAL = 30.0
+_HISTORY_RETRY_MAX = 600.0
+
+
 class QSScheduler:
     """Embedded APScheduler for QuerySource.
 
@@ -164,6 +169,7 @@ class QSScheduler:
     _history: RunHistory | None = None
     _writer: HistoryWriter | None = None
     _alerts: AlertCallback | None = None
+    _history_retry: asyncio.Task | None = None
     _registered_jobs: dict | None = None
 
     def __init__(self, loop: asyncio.AbstractEventLoop = None):
@@ -1062,25 +1068,14 @@ class QSScheduler:
         self._scheduler = self._create_scheduler()
 
         self._history = RunHistory.from_conf()
-        if self._history is not None and not await self._history.ensure_indexes():
-            self.logger.warning("QSScheduler: run history disabled (DocumentDB indexes unavailable)")
-            self._history = None
         if self._history is not None:
+            # Jobs bind the writer at registration, so both stay in place even when the
+            # store is down: each claim reconnects, and fails open with an alert.
             self._writer = HistoryWriter(self._history)
             self._writer.start()
-            try:
-                dead_pids = set()
-                for pid in await self._history.running_pids():
-                    try:
-                        os.kill(pid, 0)
-                    except ProcessLookupError:
-                        dead_pids.add(pid)
-                    except PermissionError:
-                        continue
-                if dead_pids:
-                    self._writer.abandon_local(self._history.host, sorted(dead_pids))
-            except Exception as exc:
-                self.logger.warning("QSScheduler: could not abandon local runs: %s", exc)
+            if not await self._prepare_history():
+                self.logger.warning("QSScheduler: run history unavailable at startup; retrying in the background")
+                self._history_retry = asyncio.get_running_loop().create_task(self._retry_prepare_history())
         # Registered even when the global provider is "none": a job may override it.
         self._alerts = AlertCallback(per_job=self._job_notify)
         self.add_notification_callback(self._alerts)
@@ -1155,6 +1150,39 @@ class QSScheduler:
         )
         app["qs_scheduler"] = self
 
+    async def _prepare_history(self) -> bool:
+        """Create the history indexes and abandon runs left by dead local processes.
+
+        Returns:
+            False when the indexes could not be created.
+        """
+        if not await self._history.ensure_indexes():
+            return False
+        try:
+            dead_pids = set()
+            for pid in await self._history.running_pids():
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    dead_pids.add(pid)
+                except PermissionError:
+                    continue
+            if dead_pids:
+                self._writer.abandon_local(self._history.host, sorted(dead_pids))
+        except Exception as exc:  # noqa: BLE001 - history is optional
+            self.logger.warning("QSScheduler: could not abandon local runs: %s", exc)
+        return True
+
+    async def _retry_prepare_history(self) -> None:
+        """Retry the history setup, with backoff, until it succeeds."""
+        delay = _HISTORY_RETRY_INITIAL
+        while True:
+            await asyncio.sleep(delay)
+            if await self._prepare_history():
+                self.logger.info("QSScheduler: run history is available again")
+                return
+            delay = min(delay * 2, _HISTORY_RETRY_MAX)
+
     async def shutdown(self, app: web.Application) -> None:
         """Gracefully stop the scheduler.
 
@@ -1166,6 +1194,10 @@ class QSScheduler:
         Args:
             app: The aiohttp web application.
         """
+        if self._history_retry is not None:
+            self._history_retry.cancel()
+            # gather absorbs the task's cancellation, not a cancellation of shutdown() itself.
+            await asyncio.gather(self._history_retry, return_exceptions=True)
         # Before the drain, so the "failed" updates of cancelled runs are flushed.
         await self._cancel_manual_runs()
         # Stop first: it cancels running jobs, and nothing new fires during the drain.

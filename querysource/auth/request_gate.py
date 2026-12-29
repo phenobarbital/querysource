@@ -62,6 +62,24 @@ async def get_request_session(
     return session
 
 
+def seed_user_session(request: web.Request, claims: dict[str, Any], *, username: str | None = None) -> None:
+    """Bind verified claims as the request-local session, without loading or creating a stored one.
+
+    Args:
+        request: The current request.
+        claims: Verified claims of the caller; ``user_id`` is required.
+        username: Overrides ``claims["username"]``.
+    """
+    from navigator_auth.conf import AUTH_SESSION_OBJECT
+
+    request["user_session"] = {
+        "user_id": claims["user_id"],
+        "username": username or claims.get("username"),
+        "userinfo": claims,  # PostgreSQL credential profile
+        AUTH_SESSION_OBJECT: claims,
+    }
+
+
 async def enforce_request_pbac(
     request: web.Request,
     resource_type: Any,

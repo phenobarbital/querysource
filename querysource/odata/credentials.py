@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable, Mapping
+from http import HTTPStatus
 from typing import Any
 
 from aiohttp import web
@@ -12,6 +13,7 @@ from navigator_auth.decorators import allow_apikeys
 from pydantic import BaseModel
 
 from .. import conf
+from ..auth.request_gate import seed_user_session
 from .errors import ODataError
 
 try:  # navigator-auth FEAT-144 (coordinated release); absent on older versions.
@@ -33,6 +35,16 @@ except ImportError:
 
 Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
 ODATA_PREFIX: str = "/odata"
+_STATUS_KINDS: dict[int, str] = {
+    400: "parse",
+    401: "unauthorized",
+    403: "forbidden",
+    404: "not_found",
+    405: "method_not_allowed",
+    503: "unavailable",
+}
+_STATUS_MESSAGES: dict[int, str] = {401: "Authentication required", 403: "Forbidden"}
+_KEPT_HEADERS: tuple[str, ...] = ("Allow", "Retry-After")
 logger = logging.getLogger(__name__)
 
 
@@ -76,20 +88,36 @@ def has_credentials(request: web.Request) -> bool:
     return bool(authorization.partition(" ")[2].strip())
 
 
-def _error_response(status: int, *, challenge: bool = False) -> web.Response:
-    """Build the OData envelope used for an authentication refusal."""
-    kind = "unauthorized" if status == 401 else "forbidden"
-    error = ODataError(kind, "Authentication required" if status == 401 else "Forbidden")
+def _error_response(status: int, *, challenge: bool = False, source: Mapping[str, str] | None = None) -> web.Response:
+    """Build the OData envelope of an HTTP failure.
+
+    Args:
+        status: HTTP status of the failure, sent unchanged.
+        challenge: Whether to add the bearer challenge.
+        source: Headers of the replaced response; only ``_KEPT_HEADERS`` are copied.
+
+    Returns:
+        A response with fixed text, carrying nothing else from the replaced one.
+    """
+    kind = _STATUS_KINDS.get(status, "parse" if status < 500 else "execution")
+    message = _STATUS_MESSAGES.get(status)
+    if message is None:
+        try:
+            message = HTTPStatus(status).phrase
+        except ValueError:  # a non-standard status has no phrase
+            message = "Request failed"
     headers = {"OData-Version": "4.0", "Content-Type": "application/json;odata.metadata=minimal;charset=utf-8"}
+    if source is not None:
+        headers.update({name: source[name] for name in _KEPT_HEADERS if name in source})
     if challenge:
         headers.update(challenge_headers())
-    payload = web.json_response(error.to_dict()).body
+    payload = web.json_response(ODataError(kind, message).to_dict()).body
     return web.Response(body=payload, status=status, headers=headers)
 
 
 @web.middleware
 async def odata_challenge_middleware(request: web.Request, handler: Handler) -> web.StreamResponse:
-    """Reject URL keys, issue challenges and normalise OData authentication refusals."""
+    """Reject URL keys, issue challenges and envelope every OData HTTP failure."""
     if not is_odata_path(request.path):
         return await handler(request)
 
@@ -103,12 +131,13 @@ async def odata_challenge_middleware(request: web.Request, handler: Handler) -> 
     try:
         response = await handler(request)
     except web.HTTPException as exc:
-        if exc.status not in (401, 403):
+        if exc.status < 400:
             raise
-        return _error_response(exc.status, challenge=exc.status == 401)
-    if response.status in (401, 403):
-        return _error_response(response.status, challenge=response.status == 401)
-    return response
+        response = exc
+    else:
+        if response.status < 400 or (response.status not in (401, 403) and "OData-Version" in response.headers):
+            return response
+    return _error_response(response.status, challenge=response.status == 401, source=response.headers)
 
 
 def bind_identity(request: web.Request) -> ODataIdentity:
@@ -128,12 +157,7 @@ def bind_identity(request: web.Request) -> ODataIdentity:
             raise web.HTTPUnauthorized()
         if request.app.get("security") is None or request.app.get("policy_evaluator") is None:
             raise web.HTTPForbidden()
-        request["user_session"] = {
-            "user_id": claims["user_id"],
-            "username": claims.get("username"),
-            "userinfo": claims,
-            AUTH_SESSION_OBJECT: claims,
-        }
+        seed_user_session(request, claims)
         return ODataIdentity(mechanism=AUTH_MECHANISM_APIKEY, user_id=claims["user_id"], claims=claims)
 
     if ENTRA_AVAILABLE and mechanism == AUTH_MECHANISM_ENTRA:
@@ -142,12 +166,7 @@ def bind_identity(request: web.Request) -> ODataIdentity:
             raise web.HTTPUnauthorized()
         if not isinstance(claims, dict) or not claims.get("user_id"):
             raise web.HTTPUnauthorized()
-        request["user_session"] = {
-            "user_id": claims["user_id"],
-            "username": claims.get("username") or entra_claims.get("preferred_username"),
-            "userinfo": claims,
-            AUTH_SESSION_OBJECT: claims,
-        }
+        seed_user_session(request, claims, username=claims.get("username") or entra_claims.get("preferred_username"))
         return ODataIdentity(mechanism=AUTH_MECHANISM_ENTRA, user_id=claims["user_id"], claims=entra_claims)
 
     session = request.get("user_session")

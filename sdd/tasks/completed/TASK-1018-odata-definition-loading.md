@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-188 — QuerySource OData v4 endpoint for Power BI
 **Spec**: `sdd/specs/querysource-powerbi.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: medium
 **Estimated effort**: M (2-4h)
 **Depends-on**: TASK-1017
@@ -169,4 +169,17 @@ are equal. The execution query is still authorised on its own, as spec §2 step 
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+
+- Task: TASK-1018
+- Feature: querysource-powerbi
+- Implementation SHA: 040b71045a6b5761d57ca59a8f79c68184d83ffc
+- Closed at (UTC): 2026-12-29T20:43:18+00:00
+- Fix commits: none
+
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| checks | merge tier 2300 passed, 3 skipped; engine lint not performed (black missing); definition query not run against a real Postgres (stubs) |
+| reuse | Decision R2: _load and _qualified_table reused; odata_enabled is the only new method |
+| seat_summary | Seat: sonnet · Backend: native · Model: sonnet · Attempts: 1 · Duration: 162s · Tokens: 119633 total |
