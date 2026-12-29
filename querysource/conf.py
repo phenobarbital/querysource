@@ -235,14 +235,6 @@ QS_EVENT_CREDENTIALS = {
     "token": INFLUX_TOKEN
 }
 
-# RETHINKDB
-RT_DRIVER = config.get('RT_DRIVER', fallback='rethink')
-RT_HOST = config.get('RT_HOST', fallback='localhost')
-RT_PORT = config.get('RT_PORT', fallback=28015)
-RT_DATABASE = config.get('RT_DATABASE', fallback='navigator')
-RT_USER = config.get('RT_USER', fallback=None)
-RT_PASSWORD = config.get('RT_PWD', fallback=None)
-
 # MongoDB
 MONGO_DRIVER = config.get('MONGO_DRIVER', fallback='mongo')
 MONGO_HOST = config.get('MONGO_HOST', fallback='localhost')

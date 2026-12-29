@@ -119,13 +119,6 @@ extensions = [
         language="c"
     ),
     Extension(
-        name='querysource.parsers.rethink',
-        sources=['querysource/parsers/rethink.pyx'],
-        extra_compile_args=COMPILE_ARGS,
-        extra_link_args=LINK_ARGS,
-        language="c"
-    ),
-    Extension(
         name='querysource.parsers.arangodb',
         sources=['querysource/parsers/arangodb.pyx'],
         extra_compile_args=COMPILE_ARGS,

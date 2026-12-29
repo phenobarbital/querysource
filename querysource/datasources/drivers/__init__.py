@@ -9,7 +9,6 @@ from .jdbc import jdbcDriver
 from .sqlserver import sqlserverDriver
 from .influx import influxDriver
 from .cassandra import cassandraDriver
-from .rethink import rethinkDriver
 from .mysql import mysqlDriver
 from .mariadb import mariadbDriver
 from .mongo import mongoDriver
@@ -55,10 +54,6 @@ SUPPORTED = {
     "cassandra": {
         "name": "Apache Cassandra",
         "driver": cassandraDriver
-    },
-    "rethink": {
-        "name": "RethinkDB",
-        "driver": rethinkDriver
     },
     "mysql": {
         "name": "MySQL",

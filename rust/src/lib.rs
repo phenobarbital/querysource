@@ -17,7 +17,6 @@ mod parseqs;
 mod partial_match;
 mod pgsql_parser;
 mod pgsql_unnest;
-mod rethink_parser;
 mod safe_dict;
 mod soql_parser;
 mod sql_guard;
@@ -96,11 +95,6 @@ fn _qs_parsers(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(mongo_parser::mongo_filter_conditions, m)?)?;
     m.add_function(wrap_pyfunction!(mongo_parser::mongo_process_fields, m)?)?;
     m.add_function(wrap_pyfunction!(mongo_parser::mongo_process_ordering, m)?)?;
-
-    // -- RethinkDB Parser --
-    m.add_function(wrap_pyfunction!(rethink_parser::rethink_process_fields, m)?)?;
-    m.add_function(wrap_pyfunction!(rethink_parser::rethink_process_ordering, m)?)?;
-    m.add_function(wrap_pyfunction!(rethink_parser::rethink_classify_conditions, m)?)?;
 
     // -- ArangoDB AQL Parser --
     m.add_function(wrap_pyfunction!(arangodb_parser::aql_filter_conditions, m)?)?;

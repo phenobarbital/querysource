@@ -854,7 +854,7 @@ The core options (`fields`, `filter`, `ordering`, `grouping`, `querylimit`,
 `_offset`, placeholders) are understood by every parser. Specific features
 depend on the target:
 
-| Feature | PostgreSQL | Generic SQL | SQL Server | BigQuery | Others (Mongo, Elastic, Arango, Rethink, Cassandra, Influx, ...) |
+| Feature | PostgreSQL | Generic SQL | SQL Server | BigQuery | Others (Mongo, Elastic, Arango, Cassandra, Influx, ...) |
 |---|---|---|---|---|---|
 | Equality / IN / comparisons / NULL | yes | yes | yes | yes | translated to the native query language where supported |
 | Partial matching (`*like`, `*startswith`, ...) | yes | yes (`LOWER()`, `ESCAPE '!'`) | yes | yes | no |
@@ -862,7 +862,7 @@ depend on the target:
 | JSONB operators (`@>`, `@>\|`, `->>`, ...) | yes | no | no | `JSON_VALUE` extraction | no |
 | Typed arrays / ranges (chapter 8) | yes | no | no | no | no |
 | JSONB array aggregation, `having` | yes | no | no | no | no |
-| `distinct` option | template | template | template | template | RethinkDB |
+| `distinct` option | template | template | template | template | no |
 
 Slugs flagged `is_raw` bypass the parser entirely: none of the options in this
 guide apply to them.

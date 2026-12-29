@@ -5,7 +5,6 @@ Using a backend service to store the results of the queries.
 Backends available:
 - Redis
 - BigQuery
-- RethinkDB
 
 """
 

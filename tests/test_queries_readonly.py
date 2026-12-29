@@ -116,7 +116,7 @@ def test_cql() -> None:
 def test_unchecked_drivers() -> None:
     """Non-SQL drivers bypass SQL parsing, including non-string payloads."""
     assert ensure_read_only({"query": "DROP TABLE t"}, "mongo") is None
-    assert ensure_read_only("not SQL", "rethink") is None
+    assert ensure_read_only("not SQL", "redis") is None
 
 
 def test_parser_message_is_clean() -> None:
@@ -268,3 +268,9 @@ def test_unexpected_parser_error_is_a_parser_error(method: str, driver: str, mon
     with pytest.raises(ParserError) as caught:
         ensure_read_only("SELECT 1", driver)
     assert caught.value.code == 400
+
+
+def test_rethink_is_refused() -> None:
+    """The discontinued driver is no longer an unchecked one."""
+    with pytest.raises(QueryNotAllowed):
+        ensure_read_only("r.table('users')", "rethink")

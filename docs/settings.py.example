@@ -21,13 +21,6 @@ TIMEZONE = config.get('TIMEZONE', 'America/New_York')
 """
 Databases
 """
-# rethinkdb
-rt_host = config.get('RT_HOST', fallback='localhost')
-rt_port = config.get('RT_PORT', fallback=28015)
-rt_name = config.get('RT_NAME')
-rt_user = config.get('RT_USER')
-rt_password = config.get('RT_PWD')
-
 # POSTGRESQL
 PG_USER = config.get('DBUSER')
 PG_HOST = config.get('DBHOST', fallback='localhost')
