@@ -162,7 +162,7 @@ def _check_explain(text: str, dialect: str | None) -> None:
     # "EXPLAIN (SELECT 1)": with nothing after them, the parentheses are the statement.
     if options is not None and not rest.strip():
         options, rest = None, f"({options})"
-    if(options and _ANALYZE.search(options)) or _ANALYZE.match(rest.lstrip()):
+    if (options and _ANALYZE.search(options)) or _ANALYZE.match(rest.lstrip()):
         raise _not_allowed("EXPLAIN ANALYZE")
     # U&"..." spells an option name with escapes, which would hide ANALYZE.
     if options and "&" in options:
