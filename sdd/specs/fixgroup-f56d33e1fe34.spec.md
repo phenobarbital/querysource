@@ -30,14 +30,20 @@ QuerySource requires `pandas>=3.0`. The `[tool.uv]` override-dependencies in
 2. If a user force-installs, modin may raise an exception other than
    `ImportError` against pandas 3 — the runtime fallback already catches this
    (TASK-835), but no packaging-level guard prevents the broken install.
-3. The extra is not documented as best-effort / uv-only.
+3. The extra is not documented as best-effort.
+
+> **Correction (2026-12-29, `issue:8012501e05a7`)**: the `[tool.uv]` override
+> applies only to this source checkout and is not part of the package metadata.
+> Downstream `uv pip install querysource[modin]` conflicts just as `pip` does;
+> consumers need their own pandas override. The extra is not "uv-only".
 
 ### Goals
 
-- G1: Document the `[modin]` extra as best-effort (uv-only) until upstream
-  modin ships pandas 3 support.
-- G2: Provide a clear pip-time signal that the extra is incompatible with the
-  project's pandas floor, rather than a raw resolver error.
+- G1: Document the `[modin]` extra as best-effort, needing a pandas override,
+  until upstream modin ships pandas 3 support.
+- G2: State the incompatibility and the override where users look: README,
+  `pyproject.toml` comments, docstrings and runtime messages. (Revised: PEP 508
+  offers no way to replace the resolver error at install time.)
 - G3: Verify the existing runtime fallback covers all import-time failure modes.
 
 ### Non-Goals (explicitly out of scope)
@@ -60,12 +66,11 @@ decision audit not configured in this repository
 
 No new modules. Changes are confined to:
 
-- `pyproject.toml` — annotate the `[modin]` extra with a classifier/comment
-  and add a conditional dependency marker that makes pip emit a clear message.
+- `pyproject.toml` — annotate the `[modin]` extra with a comment.
 - `querysource/outputs/dt/modin.py` — add a module-level docstring noting
   best-effort status.
-- `querysource/queries/multi/operators/abstract.py` — no changes needed
-  (fallback already catches broad `Exception`).
+- `querysource/queries/multi/operators/abstract.py` — install hint in the
+  fallback warning only (the fallback already catches broad `Exception`).
 
 ### Key Design Decisions
 
@@ -84,7 +89,7 @@ No new modules. Changes are confined to:
 ### Phase 1: Documentation & Packaging
 
 - Update `pyproject.toml` comments on the `[modin]` extra to clearly state
-  it is best-effort and uv-only.
+  it is best-effort and needs a pandas override.
 - Add a `[modin-compat]` note or inline comment explaining the uv override.
 - Update the module-level docstring in `querysource/outputs/dt/modin.py`.
 
@@ -100,7 +105,7 @@ No new modules. Changes are confined to:
 ## 4. Acceptance Criteria
 
 - **AC-1**: `pyproject.toml` `[modin]` extra has an inline comment stating
-  best-effort status and the uv-override requirement.
+  best-effort status and the pandas-override requirement.
 - **AC-2**: `querysource/outputs/dt/modin.py` module docstring mentions
   best-effort and the pandas 3 incompatibility.
 - **AC-3**: All existing modin fallback tests pass (`pytest tests/unit/test_pandas3_modin_fallback.py`).

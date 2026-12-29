@@ -158,7 +158,7 @@ modin = ["modin>=0.37.1", "distributed"]
 - [x] AC-1: `pyproject.toml` `[modin]` extra has an inline comment stating best-effort status and the uv-override requirement.
 - [x] AC-2: `querysource/outputs/dt/modin.py` module docstring mentions best-effort and the pandas 3 incompatibility.
 - [x] AC-3: All existing modin fallback tests pass (`pytest tests/unit/test_pandas3_modin_fallback.py`).
-- [ ] AC-4: No functional regression — `ruff check` passes on the affected files.
+- [x] AC-4: No functional regression — `ruff check` passes on the affected files.
 
 ---
 
@@ -206,3 +206,7 @@ docstrings now say a pandas override is required. 4 tests passed after the fix.
 **Deviations from spec**: `black` was not run on `modin.py` (keeps the diff docstring-only). Spec goal G2
 (clear pip-time signal) is met only by comments; spec §2 mentions a dependency marker that §2 Key
 Design Decision 2 rules out.
+
+**Follow-up (2026-12-29, requested by the user)**: fixed all five deferred ledger issues beyond the
+original task scope (runtime install hints, `serialize` return-in-finally, comment accuracy, spec and
+README correction, `[tool.parrot.worktree]` declaration). `ruff check` now passes on `modin.py`.

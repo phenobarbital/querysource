@@ -1,5 +1,8 @@
 """FEAT-161: modin is optional."""
+import asyncio
+import logging
 import sys
+import types
 
 import pandas as pd
 import pytest
@@ -63,3 +66,42 @@ def test_modinformat_runtime_failure_raises(monkeypatch):
 
     with pytest.raises(QueryException, match=r"querysource\[modin\]"):
         modinFormat()
+
+
+def _serializer_with_fake_modin(monkeypatch, frame_factory):
+    """Build a modinFormat without a Dask cluster, backed by a fake modin.pandas."""
+    from querysource.outputs.dt.modin import modinFormat
+
+    fake_pandas = types.ModuleType("modin.pandas")
+    fake_pandas.DataFrame = frame_factory
+    fake_pandas.errors = pd.errors
+    fake_modin = types.ModuleType("modin")
+    fake_modin.pandas = fake_pandas
+    monkeypatch.setitem(sys.modules, "modin", fake_modin)
+    monkeypatch.setitem(sys.modules, "modin.pandas", fake_pandas)
+
+    formatter = object.__new__(modinFormat)
+    formatter.logger = logging.getLogger(__name__)
+    return formatter
+
+
+async def test_modinformat_serialize_returns_frame(monkeypatch):
+    """A successful serialization returns the frame and the incoming error."""
+    formatter = _serializer_with_fake_modin(monkeypatch, pd.DataFrame)
+
+    frame, error = await formatter.serialize([{"a": 1}], None)
+
+    assert frame["a"].tolist() == [1]
+    assert error is None
+
+
+async def test_modinformat_serialize_propagates_cancellation(monkeypatch):
+    """Cancellation is not swallowed by the error handling."""
+
+    def cancelled(*args, **kwargs):
+        raise asyncio.CancelledError
+
+    formatter = _serializer_with_fake_modin(monkeypatch, cancelled)
+
+    with pytest.raises(asyncio.CancelledError):
+        await formatter.serialize([], None)

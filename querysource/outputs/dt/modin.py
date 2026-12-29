@@ -16,8 +16,10 @@ class modinFormat(OutputFormat):
     .. warning:: Best-effort on pandas >= 3
 
        modin <= 0.37.1 declares ``pandas < 2.4``.  This output format is
-       available only when modin imports successfully; on pandas 3 it may
-       raise at init time, which is surfaced as a ``QueryException``.
+       available only when modin imports successfully.  A failure importing
+       ``modin.config`` or ``distributed`` is surfaced as a
+       ``QueryException``; Dask client and modin configuration errors
+       propagate unchanged.
        Install with ``uv pip install --override overrides.txt
        "querysource[modin]"``, where the file contains ``pandas>=3.0,<4``.
        Without an override, ``pip`` and ``uv pip`` hit a resolver conflict.
@@ -28,8 +30,9 @@ class modinFormat(OutputFormat):
             from distributed import Client
         except Exception as exc:  # modin may fail on import against pandas 3
             raise QueryException(
-                "modinFormat requires a working modin install "
-                f"(pip install querysource[modin]; modin is best-effort on pandas 3): {exc}"
+                "modinFormat requires a working modin install, best-effort on pandas 3 "
+                "(uv pip install --override overrides.txt 'querysource[modin]', "
+                f"with pandas>=3.0,<4 in overrides.txt): {exc}"
             ) from exc
         from ...conf import MODIN_SERVER
 
@@ -48,8 +51,8 @@ class modinFormat(OutputFormat):
         try:
             # result = [dict(row) for row in result]
             df = pd.DataFrame(
-                data=result,
                 *args,
+                data=result,
                 **kwargs
             )
             self._result = df
@@ -64,5 +67,4 @@ class modinFormat(OutputFormat):
         except Exception as err:
             self.logger.error(error)
             error = Exception(f"ModinFormat: Error on Data: error: {err}")
-        finally:
-            return (df, error)
+        return (df, error)
