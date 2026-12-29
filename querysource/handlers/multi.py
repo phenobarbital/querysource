@@ -904,6 +904,10 @@ class QueryHandler(AbstractHandler):
         except UserFilterDenied as err:
             # FEAT-184: also placed BEFORE the broader (QueryException,
             # DriverError) branch, which would collapse it into a 402.
+            if keyed:
+                # A child denial reveals no information about the stored query
+                # to an API-key caller, just like the other keyed denials.
+                raise web.HTTPNotFound() from err
             raise self.Error(
                 message=str(err),
                 exception=err,
