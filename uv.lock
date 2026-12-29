@@ -5647,7 +5647,7 @@ uvloop = [
 
 [[package]]
 name = "navigator-auth"
-version = "1.0.0"
+version = "1.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiogoogle" },
@@ -5672,20 +5672,20 @@ dependencies = [
     { name = "python-slugify" },
     { name = "rncryptor" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/18/89/9decfb0cc42eaba58a62f6c55afbf8eed68934333b2e757e6cae3643fd23/navigator_auth-1.0.0.tar.gz", hash = "sha256:8c057a8da67e9e90fe5af6660867d53c611baf6785d9398845adedf8d68dab9e", size = 1665792, upload-time = "2026-12-27T00:48:20.996Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a2/81/db5a760f847dfa031837dc94bb521e891529d4f8b51a6649d3584fbb7d6a/navigator_auth-1.1.0.tar.gz", hash = "sha256:110fe2805def3695f6da6dd44e8002b473b397bb897cae12da3c77d37160c385", size = 1810695, upload-time = "2026-12-28T00:14:26.328Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ef/0d/67554b62e0d0b528da27bf356841dbbf764eaecb2e9e1dbc8a5f80906fce/navigator_auth-1.0.0-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:828ecfbb9aadc993f22847421ce65aa2c6f644895b33665f6058826691be0648", size = 1738384, upload-time = "2026-12-27T00:48:06.683Z" },
-    { url = "https://files.pythonhosted.org/packages/7c/b2/3d9d8fb2b7f0ffc6524ef47ca30ed86a7e4cd5bef9dcfaa9c1df19e8f68b/navigator_auth-1.0.0-cp311-cp311-manylinux_2_28_x86_64.whl", hash = "sha256:bc0b96a65f43be77e5f41ba9a01a18f46b7a7a4657a5025787b23051496066be", size = 2726550, upload-time = "2026-12-27T00:48:08.314Z" },
-    { url = "https://files.pythonhosted.org/packages/59/c2/5e4078f2c251796c51ebc310f595618617a190ac260b0b6b98b60362c1b6/navigator_auth-1.0.0-cp311-cp311-win_amd64.whl", hash = "sha256:a02cb5c8bc4ba167cb3aca854e9558c0486f04044708178611a99caf3722afae", size = 1965436, upload-time = "2026-12-27T00:48:09.434Z" },
-    { url = "https://files.pythonhosted.org/packages/7b/08/729d2b8478a22c65e9b01a928681fb740001d864db3f229892f35fd0dd15/navigator_auth-1.0.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:62e7522d594185d269e3bf5b6d48ec1bcbc885e967689994cbf86cbefabc1071", size = 1731796, upload-time = "2026-12-27T00:48:10.493Z" },
-    { url = "https://files.pythonhosted.org/packages/04/1b/1c35b1f8f25ccc11e44c66691568cb95e148a6bb09cc9a6219151ea8da85/navigator_auth-1.0.0-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:4680421dedbc89a7e1e436a101abd4df950a84f1fcfefa7e5ced844eb43efa5e", size = 2794774, upload-time = "2026-12-27T00:48:11.911Z" },
-    { url = "https://files.pythonhosted.org/packages/59/db/c1778ea57d04a4c9b15642aeb61a31bfdd5532e5885e1d46d96a7101597b/navigator_auth-1.0.0-cp312-cp312-win_amd64.whl", hash = "sha256:e6fc8d42a748673c2cfd36321574b3de9bcff4d178a2c657ca6090a1ec09d82b", size = 1960363, upload-time = "2026-12-27T00:48:13.324Z" },
-    { url = "https://files.pythonhosted.org/packages/2d/c3/19fc8a8fe1b7a3838bba94afd50146bd3bb3a8203055c8b8c43d5aedee04/navigator_auth-1.0.0-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:1d56c400e9e04169b4ba5aefc4b186e8ec48c92659530b9ec7f63a29e4c519e4", size = 1728685, upload-time = "2026-12-27T00:48:14.559Z" },
-    { url = "https://files.pythonhosted.org/packages/0e/2c/12aea1d471656f45ebac46dd05996c36c5d0322cfc16b6faf9b58c40887e/navigator_auth-1.0.0-cp313-cp313-manylinux_2_28_x86_64.whl", hash = "sha256:9e391963ac28130b35fe98280f6d1e4c151848f3ae095108a2dbacdc48e2c03e", size = 2734325, upload-time = "2026-12-27T00:48:15.499Z" },
-    { url = "https://files.pythonhosted.org/packages/2b/67/ee127b543cbbb0731296f481b67666c82b9247d15a4fc125285ba187595f/navigator_auth-1.0.0-cp313-cp313-win_amd64.whl", hash = "sha256:e8aaa3080e964ba2613150675afd7fc10436620455158e100f277b04d50b7f6c", size = 1957986, upload-time = "2026-12-27T00:48:16.572Z" },
-    { url = "https://files.pythonhosted.org/packages/64/c2/430dfd82a8280bd4eaf316ae3aabd383b980eb70b06ef63cab16357f8642/navigator_auth-1.0.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:c07e24e2ad7a44cb557f89cc625a82235d135697a59eb93e244039378b5d9fbc", size = 1731744, upload-time = "2026-12-27T00:48:17.625Z" },
-    { url = "https://files.pythonhosted.org/packages/df/24/e1326f90084b52cb109983658122eb52828d600fc5d074794827083f5fe5/navigator_auth-1.0.0-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:f2af6f5fa961c6b96cd5431b4bc4307ec8a5a1940accb48f0bd342b23170ba58", size = 2725182, upload-time = "2026-12-27T00:48:18.74Z" },
-    { url = "https://files.pythonhosted.org/packages/aa/2a/45d84fa8339c94735b691b8dea75d12f8d7c0fc2b1244113210a3a449965/navigator_auth-1.0.0-cp314-cp314-win_amd64.whl", hash = "sha256:d244ce81423633bef6be63a01faceab257d5061fdf526b96fa27163f8fe026a6", size = 2002550, upload-time = "2026-12-27T00:48:19.816Z" },
+    { url = "https://files.pythonhosted.org/packages/6c/6d/954061879d4a5e521376c8e235fb38eeda4ecd47d393442faa3171da2a49/navigator_auth-1.1.0-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:a2647a2c5835050ab00e4c61181338aec64b01f5499b8b7b7e044499ede32a8f", size = 1789467, upload-time = "2026-12-28T00:14:10.024Z" },
+    { url = "https://files.pythonhosted.org/packages/09/26/0214e72debf62ab2a1af68987ba81ef6ca32d2e43336ffe9dd786c486390/navigator_auth-1.1.0-cp311-cp311-manylinux_2_28_x86_64.whl", hash = "sha256:1fa39943fc67fb7623a668bff9434cf7e27baafde523d6cb6e74924f93f88dcf", size = 2778866, upload-time = "2026-12-28T00:14:12.022Z" },
+    { url = "https://files.pythonhosted.org/packages/7c/cc/2361ee54f3abf60513e32796d9a54b18b07b9b4acbb62af0e2e4f98054d7/navigator_auth-1.1.0-cp311-cp311-win_amd64.whl", hash = "sha256:fed9502b74392cf58d5ee5a5177c793edfd53f6b6950c3e0cc343ee2d0c74c9a", size = 2016152, upload-time = "2026-12-28T00:14:13.356Z" },
+    { url = "https://files.pythonhosted.org/packages/0c/5a/672f6465a43a9d8b0ea033a94216d909a6f41b11fb60ae4c581342b6fa89/navigator_auth-1.1.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:648fc777a4c93b0ea83c61ccd670e541f08281af870e31606e2dc04c959c5d8d", size = 1783744, upload-time = "2026-12-28T00:14:14.724Z" },
+    { url = "https://files.pythonhosted.org/packages/ad/84/37534671412da700ad28bd433037115fadd4bb4e64fa2175e37512ec7437/navigator_auth-1.1.0-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:87007d32b06c7d20f099e5ad719ad121e38fb3eda0705c0176a48d50034f3a56", size = 2847373, upload-time = "2026-12-28T00:14:16.126Z" },
+    { url = "https://files.pythonhosted.org/packages/93/32/da8c4090e599d914111d51b75931eaee7bb072bf05385dfb9fbdc2114a25/navigator_auth-1.1.0-cp312-cp312-win_amd64.whl", hash = "sha256:2c3151be8708387e6c0513e660223b24aeb00146df12d06349f296c2d09b35cb", size = 2011849, upload-time = "2026-12-28T00:14:17.253Z" },
+    { url = "https://files.pythonhosted.org/packages/63/71/1a2b1b8136521558ae23530a3532fed5fe2571d7518960d5a5c4b085f70d/navigator_auth-1.1.0-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:ca7abbbbfe986cc70a50cf34f04bc309d1ccdf1e108f4865629dfcd43c75ac97", size = 1780439, upload-time = "2026-12-28T00:14:18.562Z" },
+    { url = "https://files.pythonhosted.org/packages/f0/eb/0e1613b8d085c451044185dce19d351dcb04ed7d712d343b23b878f5624e/navigator_auth-1.1.0-cp313-cp313-manylinux_2_28_x86_64.whl", hash = "sha256:53f687ec7ebe9c8a443889752dc254b107ca7664ddb2b0ddbeedb53ed30835fc", size = 2787134, upload-time = "2026-12-28T00:14:19.822Z" },
+    { url = "https://files.pythonhosted.org/packages/e0/fc/e3008af6ce8a373fced81d2d6ae73593c0d79a1ade0382b5f3e6de23fa0b/navigator_auth-1.1.0-cp313-cp313-win_amd64.whl", hash = "sha256:ed72f8101628cbb8488b015500e8a6f21ac2d610f1c350c701a3372aa0895f7f", size = 2009331, upload-time = "2026-12-28T00:14:21.019Z" },
+    { url = "https://files.pythonhosted.org/packages/91/d2/21a8cae51f4bd76ab44f7f7044e9782f10e2c644618c9124c603d0a02328/navigator_auth-1.1.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:8ca971078a82bc34c5a70fc6edaef89c03c53d7f2242158d38c6a1ea05edaaac", size = 1783600, upload-time = "2026-12-28T00:14:22.197Z" },
+    { url = "https://files.pythonhosted.org/packages/0c/c1/792d453cf4b6080120b58864fbaa0d691f49ada8636a0eb0c5accf75aae4/navigator_auth-1.1.0-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:b7e900fcbc522b89f380e65b329e03c58b1f2930b85c0ecdc7427edfa018b872", size = 2776198, upload-time = "2026-12-28T00:14:23.566Z" },
+    { url = "https://files.pythonhosted.org/packages/7e/dd/c3fde8377386969fe7781cec46cb913b0188b5cd1b6b50c18c6f73a14738/navigator_auth-1.1.0-cp314-cp314-win_amd64.whl", hash = "sha256:d977c55cd520735faea55a245d1764f4ae2b581a957c1a869635f7f268dc6e3c", size = 2054666, upload-time = "2026-12-28T00:14:25.005Z" },
 ]
 
 [package.optional-dependencies]
@@ -8590,7 +8590,7 @@ requires-dist = [
     { name = "msgraph-sdk", marker = "extra == 'sharepoint'", specifier = ">=1.0" },
     { name = "navconfig", extras = ["default", "uvloop"], specifier = ">=2.2.0" },
     { name = "navigator-api", extras = ["locale", "uvloop"], specifier = ">=2.12.22" },
-    { name = "navigator-auth", extras = ["otel"], specifier = ">=1.0.0,<2" },
+    { name = "navigator-auth", extras = ["otel"], specifier = ">=1.1.0,<2" },
     { name = "navigator-session", specifier = ">=1.2.0" },
     { name = "nltk", specifier = ">=3.9.3" },
     { name = "numba", marker = "extra == 'analytics'", specifier = ">=0.57.0" },
