@@ -2,6 +2,8 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
+from aiohttp import web
+from aiohttp.test_utils import make_mocked_request
 
 
 class TestDescribeRoutes:
@@ -314,3 +316,48 @@ class TestRoutesRegisteredInApp:
                 assert route.handler.__func__ is ComponentHandler.validate_pipeline
                 return
         pytest.fail("POST /api/v3/qs/validate route not found")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_odata_routes_registered(monkeypatch: pytest.MonkeyPatch, enabled: bool) -> None:
+    """Only enable OData routes and middleware after checking the settings."""
+    from querysource import services
+    from querysource.handlers import ODataService
+    from querysource.odata.credentials import odata_challenge_middleware
+
+    validate = MagicMock()
+    observe = MagicMock(wraps=services.query_middleware)
+    monkeypatch.setattr(services, "ODATA_ENABLED", enabled)
+    monkeypatch.setattr(services, "validate_odata_settings", validate)
+    monkeypatch.setattr(services, "query_middleware", observe)
+    monkeypatch.setattr(services, "TemplateParser", MagicMock())
+    app = web.Application()
+    services.QuerySource(lazy=True).setup(app)
+
+    paths = {
+        "/odata": ("/odata", ODataService.service_document),
+        "/odata/": ("/odata/", ODataService.service_document),
+        "/odata/$metadata": ("/odata/$metadata", ODataService.metadata),
+        "/odata/Sales/$count": ("/odata/{entity_set}/$count", ODataService.count),
+        "/odata/Sales": ("/odata/{entity_set}", ODataService.entity_set),
+    }
+    registered = [(route.method, route.resource.canonical) for route in app.router.routes()
+                  if route.resource.canonical.startswith("/odata")]
+    if not enabled:
+        assert registered == []
+        assert odata_challenge_middleware not in app.middlewares
+        assert observe.call_count == 1
+        validate.assert_not_called()
+        return
+
+    validate.assert_called_once_with()
+    assert registered == [("GET", canonical) for canonical, _ in paths.values()]
+    for path, (canonical, handler) in paths.items():
+        match = await app.router.resolve(make_mocked_request("GET", path, app=app))
+        assert match.route.resource.canonical == canonical
+        assert match.handler.__func__ is handler
+    assert observe.call_count == 2
+    assert observe.call_args.args[0] == {match.handler: "odata"}
+    assert next(iter(observe.call_args.args[0])) is match.handler
+    assert app.middlewares[1] is odata_challenge_middleware

@@ -14,6 +14,7 @@ from navigator_auth import conf
 from navigator_auth.backends import APIKeyAuth
 from navigator_auth.exceptions import InvalidAuth
 
+from querysource import services
 from querysource.handlers.service import QueryService
 from querysource.services import QuerySource
 from querysource.tenants import TenantRegistry
@@ -40,6 +41,7 @@ async def service(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncItera
     (tmp_path / "policy.yaml").write_text(_POLICY)
     monkeypatch.setattr("querysource.services.QS_POLICY_PATH", str(tmp_path))
     monkeypatch.setattr("querysource.services.QS_PBAC_ENABLED", True)
+    monkeypatch.setattr(services, "TemplateParser", MagicMock())
     app = web.Application()
     QuerySource(lazy=True).setup(app)
     app.on_startup.clear()
@@ -73,6 +75,7 @@ async def service(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncItera
         )
 
 
+@pytest.mark.integration
 def test_settings_do_not_reintroduce_troctoken_v1() -> None:
     """Consumer settings must not re-enable the removed cipher."""
     assert not hasattr(conf, "CYPHER_TYPE")
