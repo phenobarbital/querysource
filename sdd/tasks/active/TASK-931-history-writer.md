@@ -48,7 +48,7 @@ binds `run_details`, and enqueues the finish update without awaiting it.
 ---
 
 ## Codebase Contract (Anti-Hallucination)
-
+\n> **Repository conventions**: the conventions block in `AGENTS.md` describes AI-Parrot, not this repository.\n> `.claude/rules/codebase-conventions.md` is binding here: single package `querysource/`, tests under `tests/`,\n> no `packages/` layout. Do not stop on that conflict. `flowtask` is not part of this checkout: references to\n> `flowtask/...` are background only and need no verification. Bind jsonb parameters as dicts (or `$n::text::jsonb`\n> with a JSON string): the driver codec re-encodes strings.\n
 ### Verified Imports
 ```python
 from querysource.scheduler.history import RunHistory, RunTicket, RunStatus, run_details, truncate_error, logger  # created by TASK-930

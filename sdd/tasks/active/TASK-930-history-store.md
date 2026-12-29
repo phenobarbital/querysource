@@ -58,7 +58,7 @@ The fire-and-forget writer is TASK-931.
 ---
 
 ## Codebase Contract (Anti-Hallucination)
-
+\n> **Repository conventions**: the conventions block in `AGENTS.md` describes AI-Parrot, not this repository.\n> `.claude/rules/codebase-conventions.md` is binding here: single package `querysource/`, tests under `tests/`,\n> no `packages/` layout. Do not stop on that conflict. `flowtask` is not part of this checkout: references to\n> `flowtask/...` are background only and need no verification. Bind jsonb parameters as dicts (or `$n::text::jsonb`\n> with a JSON string): the driver codec re-encodes strings.\n
 ### Verified Imports
 ```python
 from querysource.conf import (                               # conf.py:251-263 (DocumentDB), TASK-929 keys
