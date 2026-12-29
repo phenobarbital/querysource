@@ -36,14 +36,14 @@
       "feature_id": "FEAT-183",
       "feature": "fixgroup-f56d33e1fe34",
       "spec": "sdd/specs/fixgroup-f56d33e1fe34.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "high",
       "effort": "S",
       "depends_on": [],
       "parallel": true,
       "parallelism_notes": "single task, no dependencies",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T00:16:34+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-949-modin-best-effort-docs.md"
     }
