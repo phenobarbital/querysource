@@ -1,4 +1,5 @@
 """Tests for OData paging, projections and response serialization."""
+
 import json
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -14,10 +15,13 @@ from querysource.odata.schema import EdmProperty, EntitySchema
 @pytest.fixture
 def schema():
     """Return a simple keyed entity."""
-    props = (EdmProperty(name="sale_id", column="sale_id", edm_type="Edm.Int64", nullable=False),
-             EdmProperty(name="note", column="note", edm_type="Edm.String"))
-    return EntitySchema(entity_set="Sales", slug="sales", properties=props, key=("sale_id",),
-                        revision="r1", source="declared")
+    props = (
+        EdmProperty(name="sale_id", column="sale_id", edm_type="Edm.Int64", nullable=False),
+        EdmProperty(name="note", column="note", edm_type="Edm.String"),
+    )
+    return EntitySchema(
+        entity_set="Sales", slug="sales", properties=props, key=("sale_id",), revision="r1", source="declared"
+    )
 
 
 def test_context_url_select(schema):
@@ -63,29 +67,41 @@ def test_effective_order(schema):
 
 
 def test_empty_collection_is_200(schema):
-    body = payload.build_collection([], schema, base_url="https://h.test/odata", select=None,
-                                    first_rowid=0, next_link=None)
+    body = payload.build_collection(
+        [], schema, base_url="https://h.test/odata", select=None, first_rowid=0, next_link=None
+    )
     response = payload.json_response(body)
-    assert response.status == 200 and json.loads(response.text) == {"@odata.context": "https://h.test/odata/$metadata#Sales", "value": []}
+    assert response.status == 200 and json.loads(response.text) == {
+        "@odata.context": "https://h.test/odata/$metadata#Sales",
+        "value": [],
+    }
     assert response.headers["OData-Version"] == "4.0"
     assert response.headers["Content-Type"] == payload.ODATA_JSON
 
 
 def test_virtual_projection(schema):
-    props = (EdmProperty(name="created", column="created", edm_type="Edm.DateTimeOffset"),
-             EdmProperty(name="created_date", column="created", edm_type="Edm.Date", virtual=True),
-             EdmProperty(name="__rowid", column="__rowid", edm_type="Edm.Int64", virtual=True))
-    schema = schema.model_copy(update={"properties": props, "partition_column": "created", "timezone": "America/New_York"})
+    props = (
+        EdmProperty(name="created", column="created", edm_type="Edm.DateTimeOffset"),
+        EdmProperty(name="created_date", column="created", edm_type="Edm.Date", virtual=True),
+        EdmProperty(name="__rowid", column="__rowid", edm_type="Edm.Int64", virtual=True),
+    )
+    schema = schema.model_copy(
+        update={"properties": props, "partition_column": "created", "timezone": "America/New_York"}
+    )
     rows = [{"created": datetime(2025, 1, 1, 2, tzinfo=timezone.utc)}] * 2
-    body = payload.build_collection(rows, schema, base_url="https://h.test/odata", select=["created_date", "__rowid"],
-                                    first_rowid=7, next_link=None)
-    assert body["value"] == [{"created_date": "2024-12-31", "__rowid": 7},
-                             {"created_date": "2024-12-31", "__rowid": 8}]
+    body = payload.build_collection(
+        rows, schema, base_url="https://h.test/odata", select=["created_date", "__rowid"], first_rowid=7, next_link=None
+    )
+    assert body["value"] == [{"created_date": "2024-12-31", "__rowid": 7}, {"created_date": "2024-12-31", "__rowid": 8}]
 
 
 def test_next_link_is_clean(schema):
-    link = payload.next_link("https://h.test/odata", schema,
-                             {"$filter": "note eq 'a b'", "$skip": "3", "apikey": "secret", "$count": "true"}, "abc")
+    link = payload.next_link(
+        "https://h.test/odata",
+        schema,
+        {"$filter": "note eq 'a b'", "$skip": "3", "apikey": "secret", "$count": "true"},
+        "abc",
+    )
     parts = urlsplit(link)
     assert parts.path == "/odata/Sales"
     assert parse_qs(parts.query) == {"$filter": ["note eq 'a b'"], "$skip": ["3"], "$skiptoken": ["abc"]}
@@ -94,5 +110,7 @@ def test_next_link_is_clean(schema):
 def test_decimal_and_error_headers():
     response = payload.json_response({"value": [Decimal("1E+6"), Decimal("0.0000001")]})
     assert response.text == '{"value":[1000000,0.0000001]}'
-    error = payload.error_response(ODataError("unauthorized", "Authentication required"), headers={"WWW-Authenticate": "Bearer"})
+    error = payload.error_response(
+        ODataError("unauthorized", "Authentication required"), headers={"WWW-Authenticate": "Bearer"}
+    )
     assert error.status == 401 and error.headers["WWW-Authenticate"] == "Bearer"

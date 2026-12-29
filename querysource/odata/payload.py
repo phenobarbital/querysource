@@ -1,4 +1,5 @@
 """OData JSON payloads, the paging window and the continuation token."""
+
 from __future__ import annotations
 
 import base64
@@ -56,23 +57,29 @@ def _fingerprint(schema: EntitySchema, query: Mapping[str, str], order: Sequence
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 
-def encode_skiptoken(returned: int, schema: EntitySchema, query: Mapping[str, str],
-                     order: Sequence[tuple[str, bool]]) -> str:
+def encode_skiptoken(
+    returned: int, schema: EntitySchema, query: Mapping[str, str], order: Sequence[tuple[str, bool]]
+) -> str:
     """Encode a row count and its query fingerprint as base64url JSON."""
     data = json.dumps({"o": returned, "f": _fingerprint(schema, query, order)}, separators=(",", ":"))
     return base64.urlsafe_b64encode(data.encode()).decode().rstrip("=")
 
 
-def decode_skiptoken(token: str, schema: EntitySchema, query: Mapping[str, str],
-                     order: Sequence[tuple[str, bool]]) -> int:
+def decode_skiptoken(
+    token: str, schema: EntitySchema, query: Mapping[str, str], order: Sequence[tuple[str, bool]]
+) -> int:
     """Return rows already emitted, rejecting invalid or mismatched tokens."""
     try:
         raw = base64.b64decode(token + "=" * (-len(token) % 4), altchars=b"-_", validate=True)
         value = json.loads(raw)
         offset = value["o"]
-        if (type(offset) is not int or offset <= 0 or offset > 2**63 - 1
-                or value["f"] != _fingerprint(schema, query, order)
-                or ("$top" in query and offset >= int(query["$top"]))):
+        if (
+            type(offset) is not int
+            or offset <= 0
+            or offset > 2**63 - 1
+            or value["f"] != _fingerprint(schema, query, order)
+            or ("$top" in query and offset >= int(query["$top"]))
+        ):
             raise ValueError("invalid continuation")
         return offset
     except (ValueError, TypeError, KeyError, UnicodeError, OverflowError) as exc:
@@ -86,8 +93,15 @@ def next_link(base_url: str, schema: EntitySchema, query: Mapping[str, str], tok
     return f"{base_url.rstrip('/')}/{quote(schema.entity_set, safe='')}?{urlencode(options)}"
 
 
-def build_collection(rows: Sequence[Mapping[str, Any]], schema: EntitySchema, *, base_url: str,
-                     select: Sequence[str] | None, first_rowid: int, next_link: str | None) -> dict:
+def build_collection(
+    rows: Sequence[Mapping[str, Any]],
+    schema: EntitySchema,
+    *,
+    base_url: str,
+    select: Sequence[str] | None,
+    first_rowid: int,
+    next_link: str | None,
+) -> dict:
     """Build a projected, normalized OData collection."""
     zone = ZoneInfo(schema.timezone)
     selected = set(select) if select is not None else None
