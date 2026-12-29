@@ -275,7 +275,7 @@ class TenantQueryHandler(AbstractHandler):
 
     @allow_apikeys()
     async def service_query(self, request: web.Request) -> web.StreamResponse:
-        """Allow verified API keys only for single stored queries in the default store."""
+        """Allow verified API keys for stored queries of the default store; MultiQuery needs explicit grants."""
         keyed = request.get(AUTH_MECHANISM_KEY) == AUTH_MECHANISM_APIKEY
         if keyed or "X-API-KEY" in request.headers:
             data = request.get("userdata")
@@ -323,8 +323,6 @@ class TenantQueryHandler(AbstractHandler):
             except TenantError as err:
                 return self.error(response={"message": str(err)}, status=err.code)
             if is_multi:
-                if request.get(AUTH_MECHANISM_KEY) == AUTH_MECHANISM_APIKEY:
-                    raise web.HTTPForbidden()
                 from .multi import QueryHandler
 
                 return await QueryHandler().query(request)

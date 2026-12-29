@@ -1,5 +1,6 @@
 """API-key boundaries with the real navigator-auth middleware and PBAC evaluator."""
 
+import json
 from collections.abc import AsyncIterator
 from pathlib import Path
 from secrets import token_urlsafe
@@ -16,7 +17,7 @@ from navigator_auth.exceptions import InvalidAuth
 
 from querysource.handlers.service import QueryService
 from querysource.services import QuerySource
-from querysource.tenants import TenantRegistry
+from querysource.tenants import QueryIdentity, TenantRegistry
 
 _PATH = "/api/v1/service/queries/report"
 _POLICY = """
@@ -118,9 +119,19 @@ async def test_key_restrictions(service: SimpleNamespace) -> None:
 
 
 @pytest.mark.asyncio
-async def test_key_cannot_dispatch_stored_multi(service: SimpleNamespace) -> None:
-    """A stored pipeline cannot be invoked through the opted-in slug route."""
+async def test_key_without_grant_cannot_run_stored_multi(
+    service: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stored pipeline stays closed to a key that no grant names."""
+    # A host with the session system installed, where a key still has no session.
+    monkeypatch.setattr("navigator_auth.abac.guardian.get_session", AsyncMock(return_value=None))
+    service.definition.identity = QueryIdentity(
+        store=service.client.server.app["qs_tenant_registry"].resolve(None), slug="report"
+    )
+    service.definition.revision = "r"
     service.definition.runtime.provider = "multi"
+    service.definition.runtime.query_raw = json.dumps({"queries": {"child": {"slug": "report"}}})
+    # This fixture loads no apikeys.yaml: a missing default deny refuses the key.
     assert (await service.client.get(_PATH, headers=service.headers)).status == 403
     service.source.assert_not_awaited()
     assert service.audit.await_args.args[1] == "ERROR"

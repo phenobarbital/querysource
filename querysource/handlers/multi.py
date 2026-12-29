@@ -2,7 +2,9 @@ import functools
 import json
 import time
 import traceback
+from collections.abc import Mapping
 from datetime import datetime, timezone
+from typing import Any
 
 from aiohttp import web
 from navigator_auth.abac.policies.abstract import PolicyEffect
@@ -23,6 +25,7 @@ from ..exceptions import (
     DriverError,
     OutputError,
     ParserError,
+    QueryAccessDenied,
     QueryException,
     SlugNotFound,
     UserFilterDenied,
@@ -30,12 +33,14 @@ from ..exceptions import (
 from ..outputs import DataOutput
 from ..queries import MultiQS
 from ..queries.multi import (
+    RESERVED_CONDITION_KEYS,
     WRITE_DESTINATIONS,
     _declares_hooks,
     _output_step_names,
     pipeline_capabilities,
 )
 from ..queries.multi.operators import Filter, GroupBy
+from ..semantic.governance import principal_from_session
 from ..tenant_errors import TenantError
 from ..tenants import QueryIdentity
 from .abstract import AbstractHandler
@@ -382,7 +387,7 @@ class QueryHandler(AbstractHandler):
     async def _authorize_pipeline(
         self, request: web.Request, queries: dict, files: dict, sources: list, options: dict
     ) -> None:
-        """Check every resource of a loaded stored pipeline before it runs.
+        """Run the key decision for API keys, then the existing request-aware preflights.
 
         ``MultiQS`` awaits it with the definition it is about to execute, so the
         decision covers the stored children and not only the request body.
@@ -396,7 +401,10 @@ class QueryHandler(AbstractHandler):
 
         Raises:
             web.HTTPNotFound: When any component is denied.
+            web.HTTPForbidden: For a keyed request with unsafe or inconclusive evidence.
         """
+        if request.get(AUTH_MECHANISM_KEY) == AUTH_MECHANISM_APIKEY:
+            await self._authorize_key(request, queries, files, sources, options)
         slugs = [
             cfg["slug"] for cfg in queries.values()
             if isinstance(cfg, dict) and cfg.get("slug")
@@ -593,10 +601,23 @@ class QueryHandler(AbstractHandler):
             slug, _format = slug.split(':')
         except (ValueError, AttributeError):
             pass
-        try:
-            options = await self.json_data(request)
-        except (TypeError, ValueError):
-            options = {}
+        # A stored pipeline run by an API key: the body may only filter children and pick the format.
+        keyed = bool(slug) and request.get(AUTH_MECHANISM_KEY) == AUTH_MECHANISM_APIKEY
+        keyed_conditions: dict = {}
+        if keyed:
+            # json_data() turns unreadable JSON into None, so a keyed body is decoded here.
+            raw_body = await request.read()
+            try:
+                options = json.loads(raw_body) if raw_body.strip() else {}
+            except ValueError as err:
+                raise web.HTTPBadRequest() from err
+            if not isinstance(options, dict) or options.keys() & {"queries", "files", "sources", "Output"}:
+                raise web.HTTPBadRequest()
+        else:
+            try:
+                options = await self.json_data(request)
+            except (TypeError, ValueError):
+                options = {}
         # if option is None, then no JSON was sent:
         if options is None and slug is None:
             raise self.Error(
@@ -676,6 +697,24 @@ class QueryHandler(AbstractHandler):
             "download": download,
             "writer_options": writer_options,
         }
+        principal = None
+        if keyed:
+            # The format options are gone: the rest is per-child conditions, never a result filter.
+            keyed_conditions, data = options, {}
+            principal = principal_from_session(request.get("user_session"))
+            if principal is None:
+                raise web.HTTPForbidden()
+
+        def _validate_keyed_body(children: Mapping[str, Any]) -> None:
+            """Refuse keyed conditions that do not target a loaded child alias."""
+            for alias, conditions in keyed_conditions.items():
+                if (
+                    alias not in children
+                    or not isinstance(conditions, dict)
+                    or RESERVED_CONDITION_KEYS & conditions.keys()
+                ):
+                    raise web.HTTPBadRequest()
+
         ## Step 1: PBAC pre-flight (all-or-nothing) before thread fan-out.
         # Detect raw inline query: any non-slug, non-file/source query component.
         _has_raw = bool(
@@ -732,8 +771,10 @@ class QueryHandler(AbstractHandler):
             slug=slug,
             queries=_queries,
             files=_files,
-            query=options,
-            conditions=data,
+            query=None if keyed else options,
+            conditions=keyed_conditions if keyed else data,
+            principal=principal,
+            keyed_body_validator=_validate_keyed_body if keyed else None,
             user_session=_user_session,
             identity_context=SourceIdentityContext.from_request(request, _user_session),
             tenant=_tenant,
@@ -862,6 +903,10 @@ class QueryHandler(AbstractHandler):
                 code=err.code
             ) from err
         except (QueryException, DriverError) as qe:
+            if keyed and isinstance(qe, QueryAccessDenied):
+                # Owner and child denials of a keyed run look like any other denial. Other
+                # callers keep the generic error below.
+                raise web.HTTPNotFound() from qe
             trace = traceback.format_exc()
             _remote_queries_on_err = getattr(qs, '_remote_queries', [])
             if _remote_queries_on_err:
