@@ -384,6 +384,13 @@ CSV_DEFAULT_QUOTING = config.get('CSV_DEFAULT_QUOTING', fallback='string')
 QS_QUERIES_SCHEMA = config.get('QS_QUERIES_SCHEMA', fallback='public')
 QS_QUERIES_TABLE = config.get('QS_QUERIES_TABLE', fallback='queries')
 
+## Ad-hoc SQL (queries/run):
+# SQL drivers without a known dialect that queries/run accepts anyway. List one only when its
+# database user is read-only: the guard cannot prove that its statements only read.
+QS_READONLY_ANSI_DRIVERS = frozenset(
+    name.strip().lower() for name in config.getlist("QS_READONLY_ANSI_DRIVERS", fallback=[]) if name.strip()
+)
+
 ## Describe API (FEAT-148):
 # Max pre-filtered rows the describe list scans before ABAC + in-memory paging.
 QS_DESCRIBE_MAX_SCAN = config.getint('QS_DESCRIBE_MAX_SCAN', fallback=10000)
