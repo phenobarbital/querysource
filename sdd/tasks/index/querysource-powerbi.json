@@ -393,7 +393,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [],
@@ -401,8 +401,9 @@
       "parallelism_notes": "Exclusive: rebuilds the compiled Cython and Rust extensions (querysource/parsers/sqlserver.pyx, rust/src/mssql_parser.rs). No dependency.",
       "assigned_to": null,
       "started_at": "2026-12-29T20:09:23+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1015-mssql-comparison-filters.md"
+      "completed_at": "2026-12-29T20:28:21+00:00",
+      "file": "sdd/tasks/completed/TASK-1015-mssql-comparison-filters.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-1016",
