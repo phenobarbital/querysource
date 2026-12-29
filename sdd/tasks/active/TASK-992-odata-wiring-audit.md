@@ -245,6 +245,14 @@ Do not stop for that difference.
 
 ---
 
+## Review note (from TASK-991)
+
+With the real navigator-auth middleware, verify that a Navigator bearer request carries the token owner in
+`request["userdata"]`: `ODataService._check_bearer_owner` refuses (`401`) when it is missing. Add a real-middleware
+test for a bearer caller and for a cookie caller.
+
+---
+
 ## Acceptance Criteria
 
 - [ ] With `ODATA_ENABLED` true the five paths resolve to the four handlers and `/odata/$metadata` is not captured by the dynamic route.
