@@ -113,7 +113,7 @@ dependencies = [
     "altair==5.5.0",
     "tqdm>=4.65.0,<=4.67.1",
     "phonenumbers==9.0.9",
-    "navigator-auth[otel]>=1.0.0,<2",
+    "navigator-auth[otel]>=1.1.0,<2",
     "navigator-session>=1.2.0",
     "opentelemetry-api>=1.46.2,<2",
     "lark>=1.3.1",
@@ -341,3 +341,14 @@ override-dependencies = ["aiobotocore[boto3]>=2.25,<2.26", "aioboto3>=15", "pand
 
 [tool.parrot.sdd]
 sandbox = "required"
+
+# Compiled modules are gitignored, so a fresh worktree lacks them. The SDD
+# tooling copies these from the primary checkout into each worktree.
+# `pair_sources` + `abi_scoped` report any .pyx without a build for the running
+# Python. Autobuild stays off: rebuild by hand in the primary checkout.
+[[tool.parrot.worktree.native_group]]
+name = "extensions"
+copy_globs = ["querysource/**/*.cpython-*.so"]
+pair_sources = ["querysource/**/*.pyx"]
+abi_scoped = true
+manual_hint = "make build-inplace"
