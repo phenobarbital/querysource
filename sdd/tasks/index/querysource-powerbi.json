@@ -249,7 +249,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [
@@ -261,8 +261,9 @@
       "parallelism_notes": "Reads the spike-1 and spike-2 results recorded by TASK-980 (sdd/state/FEAT-188/spike-results.md); raises ODataError from TASK-981 (errors.py); reads ODATA_AUTHORIZATION_URI from TASK-982 (querysource/conf.py).",
       "assigned_to": null,
       "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-988-odata-credentials-challenge.md"
+      "completed_at": "2026-12-29T17:22:27+00:00",
+      "file": "sdd/tasks/completed/TASK-988-odata-credentials-challenge.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-989",
