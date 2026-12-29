@@ -3,6 +3,7 @@
 import json
 import logging
 import sys
+import time
 import types
 from unittest.mock import AsyncMock, MagicMock
 from urllib.parse import quote, quote_plus
@@ -249,3 +250,48 @@ async def test_update_value_error_is_406(client, monkeypatch):
 
     assert response.status == 406
     assert "s3cr3t-token" not in body
+
+
+@pytest.mark.parametrize("params, secret", [
+    ({"password": 12345678}, "12345678"),
+    ({"dsn": "postgres://u:hunter22@h/d"}, "hunter22"),
+    ({"dsn": "host=h password=hunter22"}, "hunter22"),
+])
+def test_secret_values_covers_numbers_and_dsn(params: dict, secret: str) -> None:
+    assert secret in _secret_values(params)
+
+
+@pytest.mark.parametrize("secret, printed", [
+    ("ab/cd ef@gh", "ab/cd%20ef%40gh"),
+    ("ab/cd ef@gh", "ab%2fcd%20ef%40gh"),
+    ("pa\\ss-word", repr("pa\\ss-word")),
+    ("contrase\u00f1a1", json.dumps("contrase\u00f1a1")),
+])
+def test_encoded_and_escaped_secrets_are_removed(secret: str, printed: str) -> None:
+    masked = _mask_text(f"error near {printed}", {secret})
+    assert masked.startswith("error near")
+    assert printed.strip('"\'') not in masked
+
+
+@pytest.mark.parametrize("text", [
+    '{"password": "ab\\"cdEFgh"}',
+    "{'password': 'a\\'b\"cdEFgh'}",
+    "{'password': b'cdEFgh'}",
+    "{'private_key': 'cdEFgh'}",
+    "{'refresh_token': 'cdEFgh'}",
+])
+def test_quoted_mapping_values_are_fully_masked(text: str) -> None:
+    assert "cdEF" not in _mask_text(text)
+
+
+def test_query_string_email_is_unchanged() -> None:
+    text = "https://host?mail=a@b.com"
+    assert _mask_text(text) == text
+
+
+@pytest.mark.parametrize("unit", ["a/", "a.", "'password': '"])
+def test_masking_long_input_is_fast(unit: str) -> None:
+    text = unit * 20000
+    started = time.monotonic()
+    _mask_text(text)
+    assert time.monotonic() - started < 2.0
