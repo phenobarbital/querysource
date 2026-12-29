@@ -1,6 +1,11 @@
 Unreleased
 ==========
 
+- GET and POST on ``/api/v1/service/queries/{slug}`` accept a TrocToken sent on
+  the request: individual stored queries of the default store, with the policies
+  and row filters of its user. These requests used to answer 404. Saved
+  pipelines answer 403 to a TrocToken.
+
 5.4.0 (2026-12-27)
 ==================
 

@@ -313,3 +313,5 @@ sdd/state/.contributions/
 *.swp
 # Personal Antigravity MCP configuration (absolute paths of this machine)
 .agents/plugins/parrot/mcp_config.json
+# Stale build artifact from qs-parser
+qs-parser/
