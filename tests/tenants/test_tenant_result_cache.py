@@ -360,6 +360,7 @@ async def test_cache_key_uses_semantic_provider_scope(mock_identity, monkeypatch
     provider.resource = SimpleNamespace(connection="scoped_ds")
     provider._request = None
     provider._loop = None
+    provider._credential_context = None
 
     await provider._resolve_datasource()
 
