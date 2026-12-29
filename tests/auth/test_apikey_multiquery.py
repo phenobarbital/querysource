@@ -471,7 +471,28 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
                         "rules": [{"column": "tenant_id", "attribute": "tenant_id"}],
                     },
                 )
-            return SimpleNamespace(identity=identity, runtime=SimpleNamespace(**runtime), revision="r")
+            definition = {
+                "query_slug": slug,
+                "provider": "db",
+                "query_raw": "",
+                "attributes": {},
+                "conditions": {},
+                "cond_definition": {},
+                "filtering": {},
+                "fields": [],
+                "ordering": [],
+                "grouping": [],
+                "program_slug": "default",
+                "is_raw": False,
+                "is_cached": False,
+                "cache_timeout": 3600,
+                **runtime,
+            }
+            return SimpleNamespace(
+                identity=identity,
+                runtime=SimpleNamespace(**definition),
+                revision="r",
+            )
 
         parent = stored("report", provider="multi", query_raw=json.dumps(pipeline))
 
@@ -717,10 +738,19 @@ async def test_keyed_child_denial_returns_404(keyed: Callable) -> None:
 @pytest.mark.asyncio
 async def test_keyed_row_filter_denial_is_404(keyed: Callable) -> None:
     """A real QueryObject row-filter denial is hidden from a keyed caller."""
-    run = await keyed(_grant("slug:multi_execute"), real_path=True)
+    pipeline = {**_PIPELINE, "Transform": [{"tOrder": {}}], "Output": [{"Table": {}}]}
+    run = await keyed(
+        _grant("slug:multi_execute"),
+        _grant("slug:multi_write"),
+        pipeline=pipeline,
+        real_path=True,
+    )
 
     assert await _call(run) == 404
     assert run.db_calls
+    run.transform.assert_not_called()
+    run.destination.assert_not_called()
+    run.output.assert_not_called()
 
 
 @pytest.mark.asyncio
