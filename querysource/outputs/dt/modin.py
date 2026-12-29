@@ -1,3 +1,9 @@
+"""Modin output format (best-effort on pandas >= 3).
+
+modin <= 0.37.1 declares ``pandas < 2.4``, which is incompatible with the
+project's ``pandas >= 3`` floor. The ``[modin]`` extra only resolves under
+``uv`` (through its dependency override).
+"""
 from querysource.exceptions import QueryException
 
 from .abstract import OutputFormat
