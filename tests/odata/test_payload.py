@@ -114,3 +114,23 @@ def test_decimal_and_error_headers():
         ODataError("unauthorized", "Authentication required"), headers={"WWW-Authenticate": "Bearer"}
     )
     assert error.status == 401 and error.headers["WWW-Authenticate"] == "Bearer"
+
+
+def test_next_link_token_survives_count_and_format():
+    """A continuation built by next_link must validate against its own token."""
+    from urllib.parse import parse_qsl, urlsplit
+
+    schema = EntitySchema(
+        entity_set="Sales",
+        slug="sales",
+        properties=(EdmProperty(name="id", column="id", edm_type="Edm.Int64", nullable=False),),
+        key=("id",),
+        revision="r1",
+        source="declared",
+    )
+    query = {"$count": "false", "$format": "json"}
+    order = [("id", False)]
+    token = payload.encode_skiptoken(5, schema, query, order)
+    link = payload.next_link("https://example.test/odata", schema, query, token)
+    followed = dict(parse_qsl(urlsplit(link).query))
+    assert payload.decode_skiptoken(followed["$skiptoken"], schema, followed, order) == 5

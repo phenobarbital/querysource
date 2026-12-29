@@ -20,7 +20,7 @@ from .schema import ROWID, EntitySchema
 
 ODATA_JSON: str = "application/json;odata.metadata=minimal;charset=utf-8"
 ODATA_HEADERS: dict[str, str] = {"OData-Version": "4.0"}
-LINK_OPTIONS: tuple[str, ...] = ("$select", "$filter", "$orderby", "$top", "$skip")
+LINK_OPTIONS: tuple[str, ...] = ("$select", "$filter", "$orderby", "$top", "$skip", "$count", "$format")
 
 
 def context_url(base_url: str, schema: EntitySchema, select: Sequence[str] | None) -> str:
@@ -52,7 +52,7 @@ def page_window(top: int | None, skip: int, returned: int, page_size: int) -> tu
 
 def _fingerprint(schema: EntitySchema, query: Mapping[str, str], order: Sequence[tuple[str, bool]]) -> str:
     """Hash the continuation's schema and supported query scope."""
-    options = {key: value for key, value in query.items() if key in (*LINK_OPTIONS, "$count", "$format")}
+    options = {key: value for key, value in query.items() if key in LINK_OPTIONS}
     data = json.dumps([schema.entity_set, schema.revision, order, options], sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
