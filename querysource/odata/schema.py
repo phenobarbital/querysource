@@ -108,9 +108,7 @@ def _order_columns(odata: dict, field: str, slug: str) -> tuple[str, ...]:
     return tuple(names)
 
 
-def build_schema(
-    entity_set: str, slug: str, revision: str, odata: dict, described: list[dict] | None
-) -> EntitySchema:
+def build_schema(entity_set: str, slug: str, revision: str, odata: dict, described: list[dict] | None) -> EntitySchema:
     """Build and validate the schema from declared columns or from described ones.
 
     Raises:
@@ -266,9 +264,7 @@ class SchemaResolver:
             matches.append(definition)
 
         candidates = {
-            matches[0].identity.slug: (name, matches[0])
-            for name, matches in by_name.items()
-            if len(matches) == 1
+            matches[0].identity.slug: (name, matches[0]) for name, matches in by_name.items() if len(matches) == 1
         }
         if not candidates:
             return {}
@@ -298,9 +294,7 @@ class SchemaResolver:
         allowed = await filter_visible(request, principal, candidates, "slug:execute")
         return dict(candidates[slug] for slug in allowed)
 
-    async def visible(
-        self, request: web.Request, session: Any | None, *, authorize: Authorizer
-    ) -> list[EntitySchema]:
+    async def visible(self, request: web.Request, session: Any | None, *, authorize: Authorizer) -> list[EntitySchema]:
         """Return caller-authorized schemas ordered by entity-set name."""
         definitions = await self._visible_definitions(request, session)
         schemas = []

@@ -307,7 +307,9 @@ async def test_odata_schema_eligibility(
 
 
 @pytest.mark.asyncio
-async def test_actual_provider_and_placeholder_checks(resolver: SchemaResolver, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_actual_provider_and_placeholder_checks(
+    resolver: SchemaResolver, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Check an authorized datasource's actual provider even for declared columns."""
     loaded = definition(provider="warehouse")
     request, _, _ = discovery_request(monkeypatch, [loaded])
