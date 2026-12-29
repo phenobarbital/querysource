@@ -221,7 +221,8 @@ class QSScheduler:
             if schedule_type == "interval":
                 if "start_date" not in schedule:
                     # FEAT-181: deterministic anchor so every worker computes the same slots.
-                    schedule = {**schedule, "start_date": QS_SCHEDULER_INTERVAL_ANCHOR}
+                    # Without "timezone" the anchor would be read in each host's local zone.
+                    schedule = {**schedule, "start_date": QS_SCHEDULER_INTERVAL_ANCHOR, "timezone": tz}
                 return IntervalTrigger(**schedule)
             elif schedule_type == "crontab":
                 crontab_expr = schedule["crontab"]

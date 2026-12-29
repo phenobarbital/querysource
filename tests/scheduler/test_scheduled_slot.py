@@ -93,3 +93,12 @@ def test_occurrence_id_uses_utc_iso8601():
     slot = datetime(2026, 6, 15, 6, 0, tzinfo=timezone(timedelta(hours=-4)))
 
     assert occurrence_id("query_daily", slot) == "query_daily|2026-06-15T10:00:00+00:00"
+
+
+def test_interval_anchor_uses_scheduler_timezone(scheduler):
+    """The anchor must not depend on the host's local timezone."""
+    scheduler._timezone = "Asia/Kolkata"
+
+    trigger = scheduler._parse_trigger("interval", {"hours": 1})
+
+    assert str(trigger.timezone) == "Asia/Kolkata"
