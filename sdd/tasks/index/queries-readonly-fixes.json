@@ -37,14 +37,14 @@
       "feature_id": "FEAT-193",
       "feature": "queries-readonly-fixes",
       "spec": "sdd/specs/queries-readonly-fixes.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "high",
       "effort": "M",
       "depends_on": [],
       "parallel": true,
       "parallelism_notes": "no dependency; the only task of the feature",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T22:18:51+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-1013-readonly-guard-fail-closed.md"
     }
