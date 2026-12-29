@@ -509,8 +509,14 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         await client.start_server()
         clients.append(client)
         return SimpleNamespace(
-            client=client, started=started, built=built, output=output, transform=transform,
-            destination=destination, audit=audit, headers={"X-API-KEY": token_urlsafe()},
+            client=client,
+            started=started,
+            built=built,
+            output=output,
+            transform=transform,
+            destination=destination,
+            audit=audit,
+            headers={"X-API-KEY": token_urlsafe()},
         )
 
     yield build
@@ -632,9 +638,7 @@ async def test_keyed_raw_and_remote_are_refused(keyed: Callable, child: dict, ac
 async def test_keyed_child_denial_returns_404(keyed: Callable) -> None:
     """A denial raised inside a child thread stops the run before transforms and outputs."""
     pipeline = {**_PIPELINE, "Transform": [{"tOrder": {}}], "Output": [{"Table": {}}]}
-    run = await keyed(
-        _grant("slug:multi_execute"), _grant("slug:multi_write"), pipeline=pipeline, denied=("b",)
-    )
+    run = await keyed(_grant("slug:multi_execute"), _grant("slug:multi_write"), pipeline=pipeline, denied=("b",))
     assert await _call(run) == 404
     assert "b" in [child.name for child in run.started]
     run.transform.assert_not_called()
