@@ -342,6 +342,6 @@ def test_schema_declared_wins():
 
 **Completed by**:
 **Date**:
-**Notes**:
+**Notes**: BLOCKED, not implemented (2026-12-29, second run). Spec Module 4 builds the candidate map (provider supports parser-backed SQL, name collisions removed) before caller filtering, but datasource:use and driver:use come before provider resolution, so eligibility cannot resolve providers there. Owner decision needed. The second point raised (BigQuery describe executing the query) is settled: TASK-990 is merged and is now a dependency.
 
 **Deviations from spec**: none
