@@ -3,6 +3,7 @@
 The schema resolver and the residual stage are real; the definition store, the provider probes,
 PBAC decisions and the query execution are stubs.
 """
+
 from __future__ import annotations
 
 import json
@@ -50,9 +51,7 @@ ODATA = {
 ROWS = [{"sale_id": i, "amount": i % 2, "owner": 1 if i <= 5 else 2} for i in range(1, 8)]
 
 
-def definition(
-    slug: str = "sales", *, odata: dict = ODATA, revision: str = "r1", **fields: Any
-) -> LoadedDefinition:
+def definition(slug: str = "sales", *, odata: dict = ODATA, revision: str = "r1", **fields: Any) -> LoadedDefinition:
     """Build a stored definition."""
     runtime = QueryModel(
         **{
@@ -137,7 +136,7 @@ class FakeQuery:
         for key in reversed(self.conditions.get("ordering", [])):
             column, *direction = key.split()
             data.sort(key=lambda row: row[column], reverse=bool(direction))
-        data = data[self.conditions.get("_offset", 0):]
+        data = data[self.conditions.get("_offset", 0) :]
         if "_limit" in self.conditions:
             data = data[: self.conditions["_limit"]]
         if fields := self.conditions.get("fields"):
