@@ -165,7 +165,8 @@
       "effort": "L",
       "depends_on": [
         "TASK-981",
-        "TASK-983"
+        "TASK-983",
+        "TASK-990"
       ],
       "parallel": true,
       "parallelism_notes": "Raises ODataError from TASK-981 (querysource/odata/errors.py) and calls edm_type / EDM_TYPES from TASK-983 (querysource/odata/edm.py).",
