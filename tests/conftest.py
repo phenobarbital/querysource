@@ -46,6 +46,7 @@ def mock_evaluator_deny():
 # Test isolation
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture(autouse=True)
 def _isolated_template_dir(monkeypatch, tmp_path_factory):
     """Keep ``TemplateParser`` from compiling templates into the checkout.

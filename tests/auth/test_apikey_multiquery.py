@@ -494,7 +494,11 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         started: list = []
 
         async def execute(self: LocalExecutor, name: str, query: dict, queue: Any, request: Any, **kwargs: Any) -> None:
-            started.append(SimpleNamespace(name=name, query=dict(query), principal=kwargs.get("principal"), userinfo=kwargs.get("userinfo")))
+            started.append(
+                SimpleNamespace(
+                    name=name, query=dict(query), principal=kwargs.get("principal"), userinfo=kwargs.get("userinfo")
+                )
+            )
             if name in denied:
                 raise QueryAccessDenied()
             await queue.put({name: pd.DataFrame({"value": [1]})})
@@ -734,9 +738,7 @@ async def test_usage_event_has_capabilities_and_device(keyed: Callable) -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("resource, action", [("datasource", "datasource:use"), ("driver", "driver:use")])
-async def test_key_specific_deny_on_child_datasource_or_driver(
-    keyed: Callable, resource: str, action: str
-) -> None:
+async def test_key_specific_deny_on_child_datasource_or_driver(keyed: Callable, resource: str, action: str) -> None:
     """A key deny on the children's datasource or driver starts nothing; sessions are unaffected."""
     deny = _grant(
         action,
@@ -797,9 +799,7 @@ async def test_cookie_of_another_user_does_not_replace_the_key_owner(
 
 
 @pytest.mark.asyncio
-async def test_policy_reload_keeps_keys_working_and_drops_removed_grants(
-    keyed: Callable, tmp_path: Path
-) -> None:
+async def test_policy_reload_keeps_keys_working_and_drops_removed_grants(keyed: Callable, tmp_path: Path) -> None:
     """A reload reads each policy once: grants keep working and removed ones stop."""
     run = await keyed(_grant("slug:multi_execute"))
     pdp = run.client.server.app["abac"]

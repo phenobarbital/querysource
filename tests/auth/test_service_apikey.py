@@ -84,9 +84,7 @@ def test_settings_do_not_reintroduce_troctoken_v1() -> None:
     import querysource.conf as _mod  # noqa: PLC0415
 
     source = Path(_mod.__file__).read_text(encoding="utf-8")
-    assert "CYPHER_TYPE" not in source, (
-        "querysource/conf.py must not reference CYPHER_TYPE"
-    )
+    assert "CYPHER_TYPE" not in source, "querysource/conf.py must not reference CYPHER_TYPE"
 
 
 @pytest.mark.asyncio

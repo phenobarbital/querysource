@@ -110,12 +110,15 @@ async def test_child_userinfo_reaches_the_provider(monkeypatch):
     monkeypatch.setattr(QueryObject, "get_provider", fake_get_provider)
     monkeypatch.setattr(QueryObject, "query", fake_query)
     runtime = SimpleNamespace(is_cached=False, cache_timeout=3600, conditions={})
-    definition = SimpleNamespace(
-        identity=SimpleNamespace(slug="orders"), revision="rev-1", runtime=runtime
-    )
+    definition = SimpleNamespace(identity=SimpleNamespace(slug="orders"), revision="rev-1", runtime=runtime)
     query = ThreadQuery(
-        "child", {"slug": "orders"}, None, asyncio.Queue(),
-        definition=definition, principal=principal, userinfo=claims,
+        "child",
+        {"slug": "orders"},
+        None,
+        asyncio.Queue(),
+        definition=definition,
+        principal=principal,
+        userinfo=claims,
     )
 
     await query.fetch()
