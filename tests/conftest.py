@@ -1,5 +1,6 @@
 """Shared pytest fixtures for PBAC unit tests (TASK-641) and integration tests (TASK-642)."""
 import socket
+import sys
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 
@@ -39,6 +40,26 @@ def mock_evaluator_deny():
     ev.check_access = MagicMock(return_value=MagicMock(
         allowed=False, effect="DENY", matched_policy="P", reason="denied"))
     return ev
+
+
+# ---------------------------------------------------------------------------
+# Test isolation
+# ---------------------------------------------------------------------------
+
+@pytest.fixture(autouse=True)
+def _isolated_template_dir(monkeypatch, tmp_path_factory):
+    """Keep ``TemplateParser`` from compiling templates into the checkout.
+
+    ``QuerySource.setup()`` writes ``<BASE_DIR>/templates/.compiled``. From a
+    worktree that directory belongs to the primary checkout, which may be
+    read-only. A test that has not imported the parser is left untouched.
+    """
+    parser = sys.modules.get("querysource.template.parser")
+    if parser is None:
+        return
+    base_dir = tmp_path_factory.mktemp("template_base")
+    (base_dir / "templates").mkdir()
+    monkeypatch.setattr(parser, "BASE_DIR", base_dir)
 
 
 # ---------------------------------------------------------------------------
