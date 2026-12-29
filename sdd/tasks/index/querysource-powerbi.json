@@ -287,7 +287,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "medium",
       "effort": "M",
       "depends_on": [
@@ -297,8 +297,9 @@
       "parallelism_notes": "Modifies querysource/providers/bigquery.py after TASK-989 (same file: TASK-989 edits the capabilities line at :28). No symbol dependency.",
       "assigned_to": null,
       "started_at": "2026-12-29T14:05:33+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-990-bigquery-describe-columns.md"
+      "completed_at": "2026-12-29T14:15:23+00:00",
+      "file": "sdd/tasks/completed/TASK-990-bigquery-describe-columns.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-991",
