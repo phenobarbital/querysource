@@ -156,7 +156,8 @@ def test_cached_timestamp_strings_are_normalised(cached):
         [{"ts": cached}], schema, base_url="x", select=None, first_rowid=0, next_link=None
     )
     row = body["value"][0]
-    expected = ("2026-01-02T07:00:00Z", "2026-01-02") if cached.endswith("00:00:00") else None
+    # Text without an offset is read in the schema zone (UTC-5 here); offset text is converted to it.
+    expected = ("2026-01-02T07:00:00Z", "2026-01-02")
     if cached.endswith(("Z", "+00:00")):
         expected = ("2026-01-02T02:00:00Z", "2026-01-01")
     assert (row["ts"], row["ts_date"]) == expected
