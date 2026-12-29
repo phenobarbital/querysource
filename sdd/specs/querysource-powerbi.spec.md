@@ -842,6 +842,15 @@ tests:
 - tests/auth/test_service_apikey.py
 - tests/test_route_registration.py
 - tests/test_query_log.py
+- tests/odata/test_sql_rendering.py
+- tests/tenants/test_odata_enabled_definitions.py
+- tests/test_mssql_comparison_filters.py
+- tests/test_mssql_partial_matching.py
+- tests/test_dialect_filter_parity.py
+- tests/test_partial_matching_conformance.py
+- tests/test_cython_builder_filter_fixes.py
+- tests/unit/test_builder_between_strict.py
+- tests/auth/test_service_troctoken.py
 markers: none
 
 ### Test Data / Fixtures
@@ -1329,3 +1338,4 @@ open until §4 and §5 pass.
 | 0.8 | 2026-12-29 | Jesus Lara | Spike results: Basic and folding pass; Entra trial deferred (issue:677178966723). |
 | 0.9 | 2026-12-29 | Jesus Lara | A virtual date is orderable only as the last `$orderby` key; otherwise `unsupported`. |
 | 0.10 | 2026-12-29 | Jesus Lara | Module 12 (gateway OAuth connector, TASK-979) deferred to issue:4bdf93ac4ddf. |
+| 0.11 | 2026-12-29 | Jesus Lara | Follow-up tasks TASK-1015–TASK-1019 from the ledger: SQL Server filters, middleware envelopes, denial mapping, definition loading, own ORDER BY and $skip. The driver:use switch waits for FEAT-192 (issue:c176a67a818d). |
