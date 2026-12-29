@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from querysource.qsurl import QSUrlError, capabilities as caps
+from querysource.qsurl import QSUrlError
+from querysource.qsurl import capabilities as caps
 from querysource.qsurl.translate import like_escape, split
 
 BASE = frozenset({"select", "filter", "in_list", "null_check"})

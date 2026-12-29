@@ -1,6 +1,6 @@
 """Tests for OData source type mapping and value normalization."""
 
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -25,7 +25,7 @@ def test_unknown_is_string() -> None:
 def test_normalize_value() -> None:
     """Normalize temporal, decimal, non-finite, object, and binary values."""
     assert (
-        normalize_value(datetime(2026, 7, 1, 2, 0), "Edm.DateTimeOffset", tz=ZoneInfo("Europe/Madrid"))
+        normalize_value(datetime(2026, 7, 1, 2, 0), "Edm.DateTimeOffset", tz=ZoneInfo("Europe/Madrid"))  # noqa: DTZ001
         == "2026-07-01T00:00:00Z"
     )
     decimal = normalize_value(Decimal("1E-7"), "Edm.Decimal")
@@ -33,3 +33,11 @@ def test_normalize_value() -> None:
     assert "E" not in format(decimal, "f").upper()
     assert normalize_value(float("nan"), "Edm.Double") is None
     assert normalize_value({"a": 1}, "Edm.String") == '{"a": 1}'
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [(float("inf"), None), (timedelta(hours=1), "1:00:00"), ([date(2026, 1, 2)], '["2026-01-02"]')],
+)
+def test_driver_values_stay_serialisable(value, expected):
+    assert normalize_value(value, "Edm.String") == expected

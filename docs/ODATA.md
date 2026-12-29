@@ -132,8 +132,8 @@ Rules:
 - Only PostgreSQL and BigQuery can describe columns. MySQL, SQL Server and the
   other SQL providers require `columns`. An unrecognised source type becomes
   `Edm.String`.
-- BigQuery reports 64-bit integers as `INTEGER`, which is read as `Edm.Int32`.
-  Declare `columns` with `Edm.Int64` for those.
+- BigQuery integers are described as `Edm.Int64`, and array columns as
+  `Edm.String` holding JSON text.
 - `__rowid` is a reserved column name, and `<partition_column>_date` must not
   already exist.
 
@@ -172,8 +172,8 @@ With `ODATA_ENABLED=true`, startup fails unless:
   fragment
 - `ODATA_AUTHORIZATION_URI` is an HTTPS URL (required even if you only use API
   keys)
-- `ODATA_RESOURCE_URI`, when set, equals the origin of `ODATA_BASE_URL`. An
-  empty value counts as set and fails, so remove the line instead
+- `ODATA_RESOURCE_URI`, when set and not empty, equals the origin of
+  `ODATA_BASE_URL`
 - `ODATA_PAGE_SIZE` is positive and `ODATA_SCHEMA_CACHE_TTL` is not negative
 
 `QSURL_MAX_RESIDUAL_ROWS` (default `50000`) also applies, see
@@ -284,7 +284,11 @@ pushed down. An `or` or `not`, a second condition on one column other than a
 range, or a text match shorter than 3 characters (any text match on the generic
 SQL provider) is evaluated in memory, and then so is the page window. MySQL and
 SQL Server never receive ordering or the window, so every page reads the whole
-filtered result. Whenever something
+filtered result. A text value is
+sent to the database only when it holds letters, digits, spaces and `_.:/+@-`
+and is not a word the query parsers treat specially (such as `null` or `TODAY`).
+Other values, `ne` on a number or boolean, and `in` over dates are filtered in
+memory; the `contains` family is escaped and still sent. Whenever something
 runs in memory, a result larger than `QSURL_MAX_RESIDUAL_ROWS` fails with `400`
 `cost`. See [QSURL.md](QSURL.md#pushdown-and-residual-evaluation).
 

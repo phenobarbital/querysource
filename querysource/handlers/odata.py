@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Mapping
 from typing import Any
@@ -11,6 +12,7 @@ from navigator_auth.conf import AUTH_MECHANISM_APIKEY, AUTH_MECHANISM_KEY, AUTH_
 
 from .. import conf
 from ..auth import ResourceType
+from ..conf import QS_DESCRIBE_COLUMNS_TIMEOUT
 from ..exceptions import DataNotFound, QueryException
 from ..odata import payload
 from ..odata.credentials import (
@@ -108,6 +110,31 @@ class ODataService(QSUrlService):
         if not owner or not user or str(owner) != str(user):
             raise web.HTTPUnauthorized()
 
+    async def _enforce_source_pbac(self, request: web.Request, query: QS) -> tuple[Any, Any]:
+        """Enforce ``datasource:use`` and ``driver:use`` on a built query.
+
+        Returns:
+            The datasource and driver names, when the query reports them.
+
+        Raises:
+            web.HTTPNotFound: The caller may not use the datasource or the driver.
+        """
+        datasource = getattr(getattr(getattr(query, "_qs", None), "_definition", None), "provider", None)
+        driver = getattr(getattr(query, "_provider", None), "driver", None)
+        await self._enforce_pbac(
+            request,
+            resource_type=ResourceType.DATASOURCE,
+            resource_name=datasource or "db",
+            action="datasource:use",
+        )
+        await self._enforce_pbac(
+            request,
+            resource_type=ResourceType.DRIVER,
+            resource_name=driver or "db",
+            action="driver:use",
+        )
+        return datasource, driver
+
     async def _provider_access(
         self, request: web.Request, definition: LoadedDefinition, identity: ODataIdentity
     ) -> SchemaAccess:
@@ -130,22 +157,9 @@ class ODataService(QSUrlService):
             lazy=True,
         )
         try:
-            await query.build_provider()
-            datasource = getattr(getattr(getattr(query, "_qs", None), "_definition", None), "provider", None)
-            driver = getattr(getattr(query, "_provider", None), "driver", None)
+            await asyncio.wait_for(query.build_provider(), QS_DESCRIBE_COLUMNS_TIMEOUT)
             try:
-                await self._enforce_pbac(
-                    request,
-                    resource_type=ResourceType.DATASOURCE,
-                    resource_name=datasource or "db",
-                    action="datasource:use",
-                )
-                await self._enforce_pbac(
-                    request,
-                    resource_type=ResourceType.DRIVER,
-                    resource_name=driver or "db",
-                    action="driver:use",
-                )
+                datasource, driver = await self._enforce_source_pbac(request, query)
             except web.HTTPNotFound:
                 return SchemaAccess(False)
         finally:
@@ -225,7 +239,7 @@ class ODataService(QSUrlService):
                 ir["sort"] = [{"column": column, "order": "desc" if desc else "asc"} for column, desc in order]
                 ir["limit"], ir["offset"] = fetch, offset
                 capabilities, residual_scan = await self.resolve_capabilities(request, slug, None)
-                conditions, plan = split(ir, capabilities, residual_scan=residual_scan)
+                conditions, plan = split(ir, capabilities, residual_scan=residual_scan, strict_literals=True)
                 self.logger.debug(
                     "OData slug=%s options=%s pushdown=%s residual=%s",
                     slug,
@@ -236,6 +250,12 @@ class ODataService(QSUrlService):
                 query = await self.get_source(
                     request, slug, conditions, tenant=None, definition=definition, residual=plan
                 )
+                # Authorize the object that runs, not only the earlier probe (spec §2 step 5).
+                await query.build_provider()
+                try:
+                    await self._enforce_source_pbac(request, query)
+                except web.HTTPNotFound as err:
+                    raise ODataError("not_found", _NOT_FOUND) from err
                 rows = await self._rows(query)
 
             page = rows[:emit]

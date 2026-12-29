@@ -79,7 +79,7 @@ def normalize_value(value: Any, edm: str, *, tz: tzinfo = timezone.utc) -> Any:
         value = parse_timestamp(value)
     if value is None:
         return None
-    if isinstance(value, float) and math.isnan(value):
+    if isinstance(value, float) and not math.isfinite(value):
         return None
     if isinstance(value, datetime):
         if value.tzinfo is None or value.utcoffset() is None:
@@ -98,5 +98,10 @@ def normalize_value(value: Any, edm: str, *, tz: tzinfo = timezone.utc) -> Any:
     if isinstance(value, bytes):
         return base64.urlsafe_b64encode(value).decode("ascii").rstrip("=")
     if isinstance(value, (dict, list)):
-        return json.dumps(value)
-    return value
+        return json.dumps(value, default=str)
+    if isinstance(value, (str, int, float)):
+        return value
+    item = getattr(value, "item", None)  # numpy scalars
+    if callable(item):
+        return normalize_value(item(), edm, tz=tz)
+    return str(value)  # intervals, ranges and other driver types

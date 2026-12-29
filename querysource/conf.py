@@ -418,7 +418,7 @@ QSURL_MAX_RESIDUAL_ROWS = config.getint("QSURL_MAX_RESIDUAL_ROWS", fallback=5000
 ## OData v4 endpoint for Power BI (FEAT-188).
 ODATA_ENABLED = config.getboolean("ODATA_ENABLED", fallback=False)
 ODATA_BASE_URL = (config.get("ODATA_BASE_URL", fallback=None) or "").rstrip("/") or None
-ODATA_RESOURCE_URI = config.get("ODATA_RESOURCE_URI", fallback=None)
+ODATA_RESOURCE_URI = config.get("ODATA_RESOURCE_URI", fallback=None) or None
 ODATA_AUTHORIZATION_URI = config.get("ODATA_AUTHORIZATION_URI", fallback=None)
 ODATA_PAGE_SIZE = config.getint("ODATA_PAGE_SIZE", fallback=5000)
 ODATA_SCHEMA_CACHE_TTL = config.getint("ODATA_SCHEMA_CACHE_TTL", fallback=900)

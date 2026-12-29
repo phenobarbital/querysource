@@ -120,6 +120,7 @@ class FakeQuery:
     def __init__(self, env: Env, request: web.Request, conditions: dict, residual: Any) -> None:
         self.env, self.request, self.conditions, self._residual = env, request, conditions, residual
         self.close = AsyncMock()
+        self.build_provider = AsyncMock()
 
     async def query(self, output_format: str | None = None) -> tuple[Any, Any]:
         assert output_format == "iter"
@@ -294,6 +295,21 @@ async def test_odata_explicit_opt_in(monkeypatch):
         status, body = await env.read()
         assert status == 404 and body["error"]["code"] == "not_found"
     assert PreparedProvider.prepares == prepares
+
+
+async def test_odata_execution_object_is_authorized(monkeypatch):
+    env = Env(monkeypatch)
+    allowed = env.service._enforce_source_pbac
+
+    async def deny_execution(request, query):
+        if isinstance(query, FakeQuery):
+            raise web.HTTPNotFound()
+        return await allowed(request, query)
+
+    env.service._enforce_source_pbac = deny_execution
+    status, body = await env.read()
+    assert status == 404 and body["error"]["code"] == "not_found"
+    env.queries[0].build_provider.assert_awaited_once()
 
 
 async def test_odata_entity_set_pushdown(monkeypatch):

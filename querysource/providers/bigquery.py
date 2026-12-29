@@ -85,9 +85,16 @@ class bigqueryProvider(sqlProvider):
                     lambda: client.query(self._query, job_config=job_config),
                 )
                 schema = job.schema
-            return [{"name": field.name, "type": field.field_type} for field in schema]
+            return [{"name": field.name, "type": self._column_type(field)} for field in schema]
         except (AttributeError, BadRequest, NotFound) as ex:
             raise ParserError(f"Invalid Query or Column for query: {self._query}") from ex
+
+    @staticmethod
+    def _column_type(field: Any) -> str:
+        """Return the column type: arrays are text, and INTEGER is the 64-bit type."""
+        if getattr(field, "mode", None) == "REPEATED":
+            return "STRING"
+        return "INT64" if field.field_type == "INTEGER" else field.field_type
 
     def accepts(self) -> str:
         return None

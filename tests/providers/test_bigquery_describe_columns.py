@@ -97,3 +97,12 @@ async def test_bigquery_describe_columns_raises_parser_error_for_rejected_statem
 
     with pytest.raises(ParserError, match="Invalid Query or Column"):
         await provider.describe_columns()
+
+
+@pytest.mark.parametrize(
+    ("field_type", "mode", "expected"),
+    [("INTEGER", "NULLABLE", "INT64"), ("INTEGER", "REPEATED", "STRING"), ("FLOAT", "NULLABLE", "FLOAT")],
+)
+def test_bigquery_column_type(field_type, mode, expected):
+    field = SimpleNamespace(name="a", field_type=field_type, mode=mode)
+    assert bigqueryProvider._column_type(field) == expected
