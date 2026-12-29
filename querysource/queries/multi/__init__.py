@@ -1,7 +1,7 @@
 import asyncio
 import json
 import logging
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from importlib import import_module
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -31,7 +31,7 @@ from ...ownership_logging import ownership_fields
 from ...tenant_errors import TenantError
 from ..base import BaseQuery
 from .operators.filter import Filter
-from .sources import FileSource, ThreadQuery
+from .sources import SOURCE_REGISTRY, FileSource, ThreadQuery
 from .sources.executors import RemoteConfig
 from .transformations import (
     GoogleMaps,
@@ -183,6 +183,110 @@ def pipeline_requires_write_grant(pipeline: object) -> bool:
         isinstance(entry, Mapping) and any(key in entry for key in SOURCE_HOOK_KEYS)
         for entry in queries.values()
     )
+
+
+#: Output steps that send data outside the databases (need ``slug:multi_export``).
+EXPORT_DESTINATIONS: frozenset[str] = frozenset({"ToS3", "ToSharepoint"})
+
+#: Output steps that write to a database or DWH (need ``slug:multi_write``).
+KEYED_WRITE_DESTINATIONS: frozenset[str] = WRITE_DESTINATIONS | frozenset(
+    {"Table", "TableOutput", "tableOutput", "DWH"}
+)
+
+#: Transform steps that run in-process on the DataFrame (no capability needed).
+LOCAL_TRANSFORMS: frozenset[str] = frozenset({
+    "correlation", "crosstab", "DropCols", "FilterCols", "Forecast", "Map", "NormalizeColumns",
+    "pivot", "PluckCols", "tDiff", "tExplode", "tOrder", "tPandas",
+})
+
+
+def _pipeline_step_names(options: Mapping[str, Any], option: str) -> list[str]:
+    """Return the step names of ``options[option]``, refusing any shape that cannot be classified.
+
+    Args:
+        options: The pipeline options.
+        option: ``"Output"`` or ``"Transform"``.
+
+    Returns:
+        Every step name; empty when the option is absent.
+
+    Raises:
+        ValueError: The option is not a list of mappings.
+    """
+    if option not in options:
+        return []
+    steps = options[option]
+    if not isinstance(steps, (list, tuple)) or not all(isinstance(step, Mapping) for step in steps):
+        raise ValueError(f"malformed {option}: expected a list of steps")
+    return [name for step in steps for name in step]
+
+
+def pipeline_capabilities(
+    queries: Mapping[str, Any],
+    files: Mapping[str, Any],
+    sources: Sequence[Mapping[str, Any]],
+    options: Mapping[str, Any],
+) -> frozenset[str]:
+    """Return the capability actions a loaded MultiQuery pipeline needs for an API key.
+
+    Always includes ``slug:multi_execute``. Adds ``slug:multi_source`` for any file or source,
+    ``slug:multi_raw`` for a child with ``query`` and no ``slug``, ``slug:multi_remote`` for a child
+    with a truthy ``remote``, ``slug:multi_write`` for a KEYED_WRITE_DESTINATIONS Output step or a child
+    that declares hooks (_declares_hooks), and ``slug:multi_export`` for an EXPORT_DESTINATIONS Output
+    step or a ``GoogleMaps`` transform. Raw and remote actions are classified so the caller can refuse
+    them in Phase 1.
+
+    Args:
+        queries: The pipeline ``queries`` mapping (alias -> entry).
+        files: The pipeline ``files`` mapping.
+        sources: The normalized ``sources`` list (``[{source_type: config}, …]``).
+        options: The remaining pipeline options (``Transform``, ``Output``, …).
+
+    Returns:
+        The set of ``slug:multi_*`` action names.
+
+    Raises:
+        ValueError: For an Output step outside EXPORT_DESTINATIONS | KEYED_WRITE_DESTINATIONS, a source
+            type outside SOURCE_REGISTRY, a Transform name outside LOCAL_TRANSFORMS | {"GoogleMaps"}, a
+            child entry that is not a dict, or a malformed ``Output`` / ``Transform`` value. The
+            message names the step, never its configuration.
+    """
+    needed = {"slug:multi_execute"}
+    if files or sources:
+        needed.add("slug:multi_source")
+
+    for source in sources:
+        if not isinstance(source, Mapping):
+            raise ValueError("malformed source entry")
+        for source_type in source:
+            if source_type not in SOURCE_REGISTRY:
+                raise ValueError(f"unknown source type: {source_type}")
+
+    for alias, entry in queries.items():
+        if not isinstance(entry, dict):
+            raise ValueError(f"malformed query entry: {alias}")
+        if "query" in entry and not entry.get("slug"):
+            needed.add("slug:multi_raw")
+        if entry.get("remote"):
+            needed.add("slug:multi_remote")
+        if _declares_hooks(entry):
+            needed.add("slug:multi_write")
+
+    for name in _pipeline_step_names(options, "Output"):
+        if name in EXPORT_DESTINATIONS:
+            needed.add("slug:multi_export")
+        elif name in KEYED_WRITE_DESTINATIONS:
+            needed.add("slug:multi_write")
+        else:
+            raise ValueError(f"unknown Output step: {name}")
+
+    for name in _pipeline_step_names(options, "Transform"):
+        if name == "GoogleMaps":
+            needed.add("slug:multi_export")
+        elif name not in LOCAL_TRANSFORMS:
+            raise ValueError(f"unknown transform: {name}")
+
+    return frozenset(needed)
 
 
 def definition_requires_scheduler_grant(definition: Mapping[str, Any]) -> bool:
