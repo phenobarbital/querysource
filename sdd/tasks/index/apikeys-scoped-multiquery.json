@@ -44,14 +44,14 @@
       "feature_id": "FEAT-189",
       "feature": "apikeys-scoped-multiquery",
       "spec": "sdd/specs/apikeys-scoped-multiquery.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "high",
       "effort": "M",
       "depends_on": [],
       "parallel": true,
       "parallelism_notes": "No dependencies: adds pipeline_capabilities and three constants to querysource/queries/multi/__init__.py; first of the two tasks on that file.",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T01:26:09+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-1000-pipeline-capability-classifier.md"
     },
@@ -81,7 +81,7 @@
       "feature_id": "FEAT-189",
       "feature": "apikeys-scoped-multiquery",
       "spec": "sdd/specs/apikeys-scoped-multiquery.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "high",
       "effort": "M",
       "depends_on": [
@@ -90,7 +90,7 @@
       "parallel": true,
       "parallelism_notes": "Modifies the same file as TASK-1000 (querysource/queries/multi/__init__.py), so it runs after it.",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T01:26:09+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-1002-multiqs-keyed-preflight.md"
     },
@@ -101,7 +101,7 @@
       "feature_id": "FEAT-189",
       "feature": "apikeys-scoped-multiquery",
       "spec": "sdd/specs/apikeys-scoped-multiquery.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "high",
       "effort": "L",
       "depends_on": [
@@ -112,7 +112,7 @@
       "parallel": true,
       "parallelism_notes": "Calls pipeline_capabilities from TASK-1000 (querysource/queries/multi/__init__.py); extends tests/auth/test_apikey_multiquery.py and loads policies/apikeys.yaml, both created by TASK-1001; modifies querysource/handlers/multi.py after TASK-1002 and uses its 5-argument _authorize_pipeline signature.",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T01:26:09+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-1003-authorize-key-policy-evidence.md"
     },
@@ -123,7 +123,7 @@
       "feature_id": "FEAT-189",
       "feature": "apikeys-scoped-multiquery",
       "spec": "sdd/specs/apikeys-scoped-multiquery.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "high",
       "effort": "L",
       "depends_on": [
@@ -132,7 +132,7 @@
       "parallel": true,
       "parallelism_notes": "Calls QueryHandler._authorize_key from TASK-1003 and modifies the same files (querysource/handlers/multi.py, tests/auth/test_apikey_multiquery.py).",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T01:26:09+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-1004-keyed-multiquery-http-path.md"
     },
@@ -143,7 +143,7 @@
       "feature_id": "FEAT-189",
       "feature": "apikeys-scoped-multiquery",
       "spec": "sdd/specs/apikeys-scoped-multiquery.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "medium",
       "effort": "S",
       "depends_on": [
@@ -152,7 +152,7 @@
       "parallel": true,
       "parallelism_notes": "Its test uses the keyed route fixture TASK-1004 adds to tests/auth/test_apikey_multiquery.py (same file), and reads request['qs_capabilities'] on a run that only TASK-1004 makes reachable.",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T01:26:09+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-1005-keyed-run-audit-fields.md"
     },
@@ -163,7 +163,7 @@
       "feature_id": "FEAT-189",
       "feature": "apikeys-scoped-multiquery",
       "spec": "sdd/specs/apikeys-scoped-multiquery.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "medium",
       "effort": "S",
       "depends_on": [
@@ -172,7 +172,7 @@
       "parallel": true,
       "parallelism_notes": "Copies the grant example and the default-deny policy name from policies/apikeys.yaml, which TASK-1001 creates.",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-29T01:26:09+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-1006-hardening-guide-apikey-multiquery.md"
     }
