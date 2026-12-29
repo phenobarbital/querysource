@@ -698,3 +698,20 @@ async def test_session_caller_skips_key_decision(keyed: Callable, monkeypatch: p
     # Without the key, QueryAccessDenied keeps the generic query error it had before.
     monkeypatch.setattr(MultiQS, "query", AsyncMock(side_effect=QueryAccessDenied()))
     assert (await run.client.get(_PATH)).status == 400
+
+
+@pytest.mark.asyncio
+async def test_usage_event_has_capabilities_and_device(keyed: Callable) -> None:
+    """Keyed audit events expose checked capabilities and device, never the key value."""
+    run = await keyed(_grant("slug:multi_execute"))
+    assert await _call(run) == 200
+    keyed_record = run.audit.await_args.args[0].response
+    assert "querysource.capabilities=multi_execute" in keyed_record
+    assert f"querysource.api_key.device={_DEVICE}" in keyed_record
+    assert run.headers["X-API-KEY"] not in keyed_record
+
+    session = await keyed()
+    assert (await session.client.get(_PATH)).status == 200
+    session_record = session.audit.await_args.args[0].response
+    assert "querysource.capabilities=" not in session_record
+    assert "querysource.api_key.device=" not in session_record
