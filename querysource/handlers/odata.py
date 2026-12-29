@@ -13,7 +13,7 @@ from navigator_auth.conf import AUTH_MECHANISM_APIKEY, AUTH_MECHANISM_KEY, AUTH_
 from .. import conf
 from ..auth import ResourceType
 from ..conf import QS_DESCRIBE_COLUMNS_TIMEOUT
-from ..exceptions import DataNotFound, QueryException
+from ..exceptions import DataNotFound, QueryAccessDenied, QueryException, UserFilterDenied
 from ..odata import payload
 from ..odata.credentials import (
     AUTH_MECHANISM_ENTRA,
@@ -31,6 +31,7 @@ from ..qsurl import capabilities as caps
 from ..qsurl.translate import split
 from ..queries.describe import extract_placeholders
 from ..queries.qs import QS
+from ..tenant_errors import TenantError
 from ..tenants import LoadedDefinition
 from .qsurl import QSUrlService
 
@@ -69,8 +70,13 @@ class ODataService(QSUrlService):
             return payload.error_response(err)
         if isinstance(err, QSUrlError):
             return payload.error_response(ODataError.from_qsurl(err))
-        if isinstance(err, web.HTTPNotFound):
+        if isinstance(err, (web.HTTPNotFound, QueryAccessDenied)):
             return payload.error_response(ODataError("not_found", _NOT_FOUND))
+        if isinstance(err, UserFilterDenied):
+            return payload.error_response(ODataError("forbidden", "Forbidden"))
+        if isinstance(err, TenantError) and err.code == 503:
+            self.logger.error("OData definition store unavailable: %s", err.error_code)
+            return payload.error_response(ODataError("unavailable", "Service Unavailable"))
         if isinstance(err, (web.HTTPUnauthorized, web.HTTPForbidden)):
             raise err
         self.logger.error("OData request failed: %s", type(err).__name__, exc_info=err)

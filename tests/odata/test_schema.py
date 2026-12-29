@@ -13,6 +13,7 @@ import pytest
 from aiohttp.test_utils import make_mocked_request
 
 from querysource.auth.slug_visibility import Principal, PrincipalKind
+from querysource.exceptions import QueryAccessDenied, UserFilterDenied
 from querysource.models import QueryModel
 from querysource.odata import schema
 from querysource.odata.errors import ODataError
@@ -136,7 +137,9 @@ class PreparedProvider(schema.sqlProvider):
         return [{"name": "sale_id", "type": "bigint"}]
 
 
-def install_probe(monkeypatch: pytest.MonkeyPatch, provider: Any) -> tuple[list[LoadedDefinition], AsyncMock]:
+def install_probe(
+    monkeypatch: pytest.MonkeyPatch, provider: Any, *, build_failure: Exception | None = None
+) -> tuple[list[LoadedDefinition], AsyncMock]:
     """Substitute the provider behind QS and track its authorized definitions and cleanup."""
     definitions = []
     closer = AsyncMock()
@@ -146,7 +149,7 @@ def install_probe(monkeypatch: pytest.MonkeyPatch, provider: Any) -> tuple[list[
         assert slug == definition.identity.slug
         definitions.append(definition)
         return SimpleNamespace(
-            build_provider=AsyncMock(),
+            build_provider=AsyncMock(side_effect=build_failure),
             get_source=lambda: provider,
             close=closer,
         )
@@ -388,3 +391,47 @@ async def test_unexpected_driver_error_hides_only_that_set(
 
     assert await resolver.visible(request, None, authorize=AsyncMock(return_value=SchemaAccess(True))) == []
     closer.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("denial", ["query", "user_filter"])
+async def test_schema_describe_propagates_access_denial(
+    resolver: SchemaResolver, monkeypatch: pytest.MonkeyPatch, denial: str
+) -> None:
+    """Keep access denials distinct so the handler can map them to client-safe statuses."""
+    error = (
+        QueryAccessDenied("private schema detail")
+        if denial == "query"
+        else UserFilterDenied("private schema detail", reason_code="private_rule", slug="sales")
+    )
+    request = make_mocked_request("GET", "/odata")
+    _, closer = install_probe(monkeypatch, PreparedProvider(), build_failure=error)
+
+    with pytest.raises(type(error)) as raised:
+        await resolver._describe(request, definition(odata=PREPARE))
+
+    assert raised.value is error
+    closer.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("denial", ["query", "user_filter"])
+async def test_schema_visible_omits_only_access_denied_set(
+    resolver: SchemaResolver, monkeypatch: pytest.MonkeyPatch, denial: str
+) -> None:
+    """Discovery remains successful when one otherwise eligible set is refused."""
+    request, _, _ = discovery_request(
+        monkeypatch, [definition("denied", odata=PREPARE), definition("allowed", odata=PREPARE)]
+    )
+    error = (
+        QueryAccessDenied("private schema detail")
+        if denial == "query"
+        else UserFilterDenied("private schema detail", reason_code="private_rule", slug="denied")
+    )
+    describe = AsyncMock(side_effect=[[{"name": "sale_id", "type": "bigint"}], error])
+    monkeypatch.setattr(resolver, "_describe", describe)
+
+    result = await resolver.visible(request, None, authorize=AsyncMock(return_value=SchemaAccess(True)))
+
+    assert [item.slug for item in result] == ["allowed"]
+    assert describe.await_count == 2
