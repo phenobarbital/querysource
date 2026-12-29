@@ -42,7 +42,13 @@ wrote. Those destinations will now report them to the active run through
 ---
 
 ## Codebase Contract (Anti-Hallucination)
-\n> **Repository conventions**: the conventions block in `AGENTS.md` describes AI-Parrot, not this repository.\n> `.claude/rules/codebase-conventions.md` is binding here: single package `querysource/`, tests under `tests/`,\n> no `packages/` layout. Do not stop on that conflict. `flowtask` is not part of this checkout: references to\n> `flowtask/...` are background only and need no verification. Bind jsonb parameters as dicts (or `$n::text::jsonb`\n> with a JSON string): the driver codec re-encodes strings.\n
+
+> **Repository conventions**: the conventions block in `AGENTS.md` describes AI-Parrot, not this repository.
+> `.claude/rules/codebase-conventions.md` is binding here: single package `querysource/`, tests under `tests/`,
+> no `packages/` layout. Do not stop on that conflict. `flowtask` is not part of this checkout: references to
+> `flowtask/...` are background only and need no verification. Bind jsonb parameters as dicts (or `$n::text::jsonb`
+> with a JSON string): the driver codec re-encodes strings.
+
 ### Verified Imports
 ```python
 from querysource.scheduler.history import record_detail, run_details   # created by TASK-930
