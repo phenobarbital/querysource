@@ -35,7 +35,8 @@ class AbstractOperator(AbstractMulti):
             except Exception as exc:  # modin may fail on import against pandas 3
                 logging.getLogger(__name__).warning(
                     "Modin backend requested but modin is not installed "
-                    "or not importable (pip install querysource[modin]): %s; "
+                    "or not importable (uv pip install --override overrides.txt "
+                    "'querysource[modin]', with pandas>=3.0,<4 in overrides.txt): %s; "
                     "falling back to pandas.",
                     exc,
                 )
