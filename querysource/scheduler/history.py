@@ -10,6 +10,7 @@ import asyncio
 import os
 import socket
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -30,6 +31,8 @@ from querysource.conf import (
     QS_SCHEDULER_ERROR_MAX,
     QS_SCHEDULER_HISTORY,
     QS_SCHEDULER_HISTORY_COLLECTION,
+    QS_SCHEDULER_HISTORY_DRAIN_TIMEOUT,
+    QS_SCHEDULER_HISTORY_QUEUE,
     QS_SCHEDULER_HISTORY_DATABASE,
     QS_SCHEDULER_HISTORY_READ_TIMEOUT,
     QS_SCHEDULER_HISTORY_TTL_DAYS,
@@ -411,6 +414,64 @@ class RunHistory:
         document = await self._read(lambda collection: collection.find_one({"_id": run_id}))
         return None if document is None else self._present(document)
 
+    async def _apply_finish(
+        self,
+        ticket: RunTicket,
+        status: str,
+        error: str | None,
+        details: dict[str, Any],
+        finished_at: datetime,
+    ) -> None:
+        """Apply a terminal update for a claimed run."""
+        duration_ms = int((_as_utc(finished_at) - _as_utc(ticket.started_at)).total_seconds() * 1000)
+        await (await self._collection()).update_one(
+            {"_id": ticket.run_id},
+            {
+                "$set": {
+                    "status": status,
+                    "error": error,
+                    "details": details,
+                    "finished_at": _as_utc(finished_at),
+                    "duration_ms": duration_ms,
+                }
+            },
+        )
+
+    async def _apply_skipped(self, **payload: Any) -> None:
+        """Insert a missed or skipped occurrence unless it already exists."""
+        now = datetime.now(timezone.utc)
+        scheduled_for = _as_utc(payload["scheduled_for"])
+        owner = payload.get("owner") or {}
+        document = {
+            "_id": payload["occurrence_id"],
+            "job_id": payload["job_id"],
+            "slug": payload["slug"],
+            "kind": payload["kind"],
+            "store": {"schema": owner.get("schema"), "table": owner.get("table")},
+            "trigger": "scheduled",
+            "requested_by": None,
+            "scheduled_for": scheduled_for,
+            "started_at": scheduled_for,
+            "finished_at": scheduled_for,
+            "duration_ms": None,
+            "status": payload["status"],
+            "error": None,
+            "details": {},
+            "host": self.host,
+            "pid": self.pid,
+            "created_at": now,
+        }
+        await (await self._collection()).update_one(
+            {"_id": payload["occurrence_id"]}, {"$setOnInsert": document}, upsert=True
+        )
+
+    async def _apply_abandon_local(self, host: str, dead_pids: list[int]) -> None:
+        """Mark this host's running documents for dead processes as abandoned."""
+        await (await self._collection()).update_many(
+            {"host": host, "pid": {"$in": dead_pids}, "status": "running"},
+            {"$set": {"status": "abandoned", "finished_at": datetime.now(timezone.utc)}},
+        )
+
     @staticmethod
     def _present(doc: Mapping[str, Any]) -> dict[str, Any]:
         """Serialize a document for the API; report a stale ``running`` run as ``abandoned``."""
@@ -420,3 +481,122 @@ class RunHistory:
         if run.get("status") == "running" and started_at is not None and _as_utc(started_at) < _stale_cutoff():
             run["status"] = "abandoned"
         return {key: _as_utc(value).isoformat() if isinstance(value, datetime) else value for key, value in run.items()}
+
+
+class HistoryWriter:
+    """Per-worker bounded queue and one background drain task."""
+
+    def __init__(self, history: RunHistory, *, maxsize: int = QS_SCHEDULER_HISTORY_QUEUE) -> None:
+        """Create a writer for ``history`` with a bounded event queue."""
+        self._history = history
+        self._queue: asyncio.Queue[tuple[str, dict[str, Any]]] = asyncio.Queue(maxsize=maxsize)
+        self._task: asyncio.Task | None = None
+        self.dropped = 0
+
+    def start(self) -> None:
+        """Start the drain task on the running loop, if it is not already active."""
+        if self._task is None or self._task.done():
+            self._task = asyncio.get_running_loop().create_task(self._run())
+
+    def _put(self, kind: str, payload: dict[str, Any]) -> None:
+        """Enqueue without blocking; drop and count when the queue is full."""
+        try:
+            self._queue.put_nowait((kind, payload))
+        except asyncio.QueueFull:
+            self.dropped += 1
+            if self.dropped == 1 or self.dropped % 100 == 0:
+                logger.warning("QSScheduler: dropped %d history events; queue is full", self.dropped)
+
+    def finish(
+        self,
+        ticket: RunTicket,
+        *,
+        status: RunStatus,
+        error: str | None,
+        details: Mapping[str, Any],
+    ) -> None:
+        """Enqueue the terminal update for ``ticket``."""
+        self._put(
+            "finish",
+            {
+                "ticket": ticket,
+                "status": status,
+                "error": error,
+                "details": dict(details),
+                "finished_at": datetime.now(timezone.utc),
+            },
+        )
+
+    def skipped(
+        self,
+        *,
+        occurrence_id: str,
+        job_id: str,
+        slug: str,
+        kind: str,
+        owner: Mapping[str, Any] | None,
+        scheduled_for: datetime,
+        status: Literal["missed", "skipped"],
+    ) -> None:
+        """Enqueue an insert-if-absent terminal document."""
+        self._put(
+            "skipped",
+            {
+                "occurrence_id": occurrence_id,
+                "job_id": job_id,
+                "slug": slug,
+                "kind": kind,
+                "owner": owner,
+                "scheduled_for": scheduled_for,
+                "status": status,
+            },
+        )
+
+    def abandon_local(self, host: str, dead_pids: Sequence[int]) -> None:
+        """Enqueue an update for this host's running documents with dead pids."""
+        self._put("abandon_local", {"host": host, "dead_pids": list(dead_pids)})
+
+    async def _run(self) -> None:
+        """Drain events forever, bounding and swallowing each store operation."""
+        while True:
+            kind, payload = await self._queue.get()
+            try:
+                apply = getattr(self._history, f"_apply_{kind}")
+                await asyncio.wait_for(apply(**payload), self._history.read_timeout)
+            except Exception as exc:  # noqa: BLE001 - writer errors never reach callers
+                logger.error("QSScheduler: history %s failed: %s", kind, exc, exc_info=True)
+            finally:
+                self._queue.task_done()
+
+    async def drain(self, timeout: float = QS_SCHEDULER_HISTORY_DRAIN_TIMEOUT) -> None:
+        """Flush pending writes for at most ``timeout`` and stop the drain task."""
+        try:
+            await asyncio.wait_for(self._queue.join(), timeout)
+        except Exception as exc:  # noqa: BLE001 - shutdown never raises
+            if not isinstance(exc, asyncio.TimeoutError):
+                logger.error("QSScheduler: history drain failed: %s", exc, exc_info=True)
+        task = self._task
+        if task is not None and not task.done():
+            task.cancel()
+            try:
+                await task
+            except BaseException:  # noqa: BLE001 - cancellation is expected during shutdown
+                pass
+
+
+@asynccontextmanager
+async def tracked_run(admission: RunTicket | bool, writer: HistoryWriter | None):
+    """Track a claimed run and enqueue its finish update without awaiting it."""
+    if not isinstance(admission, RunTicket) or writer is None:
+        yield
+        return
+    token = run_details.set({})
+    try:
+        yield
+    except BaseException as exc:
+        writer.finish(admission, status="failed", error=truncate_error(exc), details=run_details.get() or {})
+        raise
+    else:
+        writer.finish(admission, status="success", error=None, details=run_details.get() or {})
+    finally:
+        run_details.reset(token)
