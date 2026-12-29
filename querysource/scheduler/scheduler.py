@@ -438,6 +438,9 @@ class QSScheduler:
             if not hasattr(self, "_job_notify"):
                 self._job_notify = {}
             self._job_notify[job_id] = notify
+        else:
+            # A re-registration without an override must drop the previous one.
+            getattr(self, "_job_notify", {}).pop(job_id, None)
         if scheduler_def.get("paused"):
             self.set_job_paused(job_id, True)
 
@@ -673,16 +676,21 @@ class QSScheduler:
         if job is None:
             return
         kwargs = job.kwargs or {}
-        status = "missed" if event.code == EVENT_JOB_MISSED else "skipped"
-        self._writer.skipped(
-            occurrence_id=occurrence_id(event.job_id, event.scheduled_run_time),
-            job_id=event.job_id,
-            slug=kwargs.get("slug", event.job_id),
-            kind=kwargs.get("kind") or _kind_of(event.job_id),
-            owner=kwargs.get("owner"),
-            scheduled_for=event.scheduled_run_time,
-            status=status,
-        )
+        if event.code == EVENT_JOB_MISSED:
+            status, run_times = "missed", [event.scheduled_run_time]
+        else:
+            # MAX_INSTANCES is a JobSubmissionEvent: it carries a list of run times.
+            status, run_times = "skipped", event.scheduled_run_times
+        for run_time in run_times:
+            self._writer.skipped(
+                occurrence_id=occurrence_id(event.job_id, run_time),
+                job_id=event.job_id,
+                slug=kwargs.get("slug", event.job_id),
+                kind=_kind_of(event.job_id),
+                owner=kwargs.get("owner"),
+                scheduled_for=run_time,
+                status=status,
+            )
 
     async def set_job_paused_durable(
         self,

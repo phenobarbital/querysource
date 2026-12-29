@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from apscheduler.events import EVENT_JOB_MISSED
+from apscheduler.events import EVENT_JOB_MAX_INSTANCES, EVENT_JOB_MISSED, JobSubmissionEvent
 
 from querysource.scheduler.history import RunHistory
 from querysource.scheduler.scheduler import QSScheduler
@@ -143,3 +143,22 @@ async def test_shutdown_drains_writer_and_closes_history() -> None:
 
     scheduler._writer.drain.assert_awaited_once()
     scheduler._history.close.assert_awaited_once()
+
+
+def test_max_instances_event_records_skipped_runs() -> None:
+    """APScheduler's real MAX_INSTANCES event carries a list of run times."""
+    scheduler = _scheduler_with_jobs()
+    job_id = scheduler._register_query_row(
+        {
+            "query_slug": "busy_query",
+            "attributes": {"scheduler": {"schedule_type": "interval", "schedule": {"minutes": 5}}},
+        }
+    )
+    scheduler._writer = MagicMock()
+    run_time = datetime.now(timezone.utc)
+
+    scheduler._on_job_skipped(JobSubmissionEvent(EVENT_JOB_MAX_INSTANCES, job_id, "default", [run_time]))
+
+    scheduler._writer.skipped.assert_called_once()
+    assert scheduler._writer.skipped.call_args.kwargs["status"] == "skipped"
+    assert scheduler._writer.skipped.call_args.kwargs["scheduled_for"] == run_time
