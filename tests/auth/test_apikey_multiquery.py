@@ -3,22 +3,31 @@
 import json
 import logging
 import shutil
+from collections.abc import AsyncIterator, Callable
 from pathlib import Path
+from secrets import token_urlsafe
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
+import pandas as pd
 import pytest
+import pytest_asyncio
 from aiohttp import web
-from aiohttp.test_utils import make_mocked_request
+from aiohttp.test_utils import TestClient, TestServer, make_mocked_request
 from navigator_auth import conf
 from navigator_auth.abac.policies.resource_policy import ResourcePolicy
+from navigator_auth.backends import APIKeyAuth
 
 from querysource.auth import ResourceType
 from querysource.auth.enforcement import build_eval_context, evaluate
+from querysource.exceptions import QueryAccessDenied
+from querysource.handlers import multi as handler_module
 from querysource.handlers.multi import QueryHandler
-from querysource.queries.multi import pipeline_capabilities
+from querysource.queries.multi import MultiQS, pipeline_capabilities
+from querysource.queries.multi.sources.executors import LocalExecutor
 from querysource.services import QuerySource
+from querysource.tenants import QueryIdentity, TenantRegistry
 
 _POLICIES = Path(__file__).resolve().parents[2] / "policies"
 _DEVICE = "0b6f2c1e-0000-4000-8000-000000000001"
@@ -371,3 +380,317 @@ async def test_exact_grants_set_capabilities(
     assert request["qs_capabilities"] == pipeline_capabilities(_QUERIES, {}, [], _WRITE)
     assert request["qs_capabilities"] == {"slug:multi_execute", "slug:multi_write"}
     assert _DEVICE not in caplog.text
+
+
+_PATH = "/api/v1/service/queries/report"
+_OWNER = """
+  - name: owner
+    effect: allow
+    resources: {resources}
+    actions: ["slug:execute"]
+    subjects:
+      groups: ["readers"]
+    priority: 10
+"""
+_CHILDREN = ("child_a", "child_b")
+_PIPELINE = {"queries": {"a": {"slug": "child_a"}, "b": {"slug": "child_b"}}}
+
+
+def _owner(*slugs: str) -> str:
+    """Return the owner's own permission to execute ``slugs``."""
+    return _OWNER.format(resources=json.dumps([f"slug:{slug}" for slug in slugs]))
+
+
+@pytest_asyncio.fixture
+async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Callable]:
+    """Serve the production routes with the real evaluator; fake only what leaves the process.
+
+    Yields a factory: it loads the given policy entries beside the shipped files and serves
+    ``pipeline`` as the stored definition of ``report``. Children run through the real
+    ``ThreadQuery`` join with their local executor replaced.
+    """
+    clients: list = []
+
+    async def build(
+        *grants: str,
+        pipeline: dict = _PIPELINE,
+        owner: tuple[str, ...] = ("report", *_CHILDREN),
+        groups: tuple[str, ...] = ("readers",),
+        denied: tuple[str, ...] = (),
+    ) -> SimpleNamespace:
+        for name in ("defaults.yaml", "apikeys.yaml"):
+            shutil.copy(_POLICIES / name, tmp_path / name)
+        (tmp_path / "zz_test.yaml").write_text(
+            'version: "1.0"\ndefaults:\n  effect: deny\npolicies:\n' + "".join((_owner(*owner), *grants))
+        )
+        monkeypatch.setattr("querysource.services.QS_POLICY_PATH", str(tmp_path))
+        monkeypatch.setattr("querysource.services.QS_PBAC_ENABLED", True)
+        monkeypatch.setattr("querysource.template.parser.BASE_DIR", tmp_path)
+        (tmp_path / "templates").mkdir(exist_ok=True)
+        app = web.Application()
+        QuerySource(lazy=True).setup(app)
+        app.on_startup.clear()
+        app.on_shutdown.clear()
+        registry = TenantRegistry()
+        app["qs_tenant_registry"] = registry
+
+        def stored(slug: str, **runtime: Any) -> SimpleNamespace:
+            identity = QueryIdentity(store=registry.resolve(None), slug=slug)
+            return SimpleNamespace(identity=identity, runtime=SimpleNamespace(**runtime), revision="r")
+
+        parent = stored("report", provider="multi", query_raw=json.dumps(pipeline))
+
+        async def get(identity: QueryIdentity) -> SimpleNamespace:
+            return parent if identity.slug == "report" else stored(identity.slug, provider="db")
+
+        repo = SimpleNamespace(registry=registry, get=AsyncMock(side_effect=get))
+        app["qs_definition_repository"] = repo
+        monkeypatch.setattr(MultiQS, "get_definition_repository", AsyncMock(return_value=repo))
+        audit = AsyncMock()
+        monkeypatch.setattr(app["abac"]._auditlog, "log", audit)
+
+        backend = APIKeyAuth(user_model=MagicMock())
+        claims = {"user_id": 7, "username": "reader", "groups": list(groups), "roles": []}
+
+        async def authorize(request: web.Request, *args: Any, **kwargs: Any) -> dict:
+            request[conf.AUTH_API_KEY_IDENTITY_KEY] = (7, _DEVICE)
+            return {conf.AUTH_SESSION_OBJECT: claims, backend.session_key_property: "id"}
+
+        backend.authorize = AsyncMock(side_effect=authorize)
+        backend.verify_exceptions = AsyncMock(return_value=False)
+        backend.create_user = AsyncMock(return_value=SimpleNamespace())
+        backend._record_usage = AsyncMock()
+
+        @web.middleware
+        async def session_caller(request: web.Request, handler: Callable) -> web.StreamResponse:
+            """Stand in for the session middleware: the guardian requires its mark."""
+            if "X-API-KEY" not in request.headers:
+                request["authenticated"] = True
+            return await handler(request)
+
+        app.middlewares.extend([backend.auth_middleware, session_caller])
+        session = {conf.AUTH_SESSION_OBJECT: claims}
+
+        async def get_session(request: web.Request, *args: Any, **kwargs: Any) -> dict | None:
+            """A key has no session; only a cookie caller does."""
+            return None if "X-API-KEY" in request.headers else session
+
+        monkeypatch.setattr("querysource.handlers.abstract.get_session", get_session)
+        monkeypatch.setattr("navigator_auth.abac.guardian.get_session", get_session)
+
+        started: list = []
+
+        async def execute(self: LocalExecutor, name: str, query: dict, queue: Any, request: Any, **kwargs: Any) -> None:
+            started.append(SimpleNamespace(name=name, query=dict(query), principal=kwargs.get("principal")))
+            if name in denied:
+                raise QueryAccessDenied()
+            await queue.put({name: pd.DataFrame({"value": [1]})})
+
+        monkeypatch.setattr(LocalExecutor, "execute", execute)
+
+        built: list = []
+
+        class SpyMultiQS(MultiQS):
+            def __init__(self, *args: Any, **kwargs: Any) -> None:
+                built.append(kwargs)
+                super().__init__(*args, **kwargs)
+
+        monkeypatch.setattr(handler_module, "MultiQS", SpyMultiQS)
+        output = MagicMock()
+        output.return_value.response = AsyncMock(return_value=web.Response(status=200))
+        monkeypatch.setattr(handler_module, "DataOutput", output)
+        transform = MagicMock()
+        monkeypatch.setattr("querysource.queries.multi.get_transform_module", transform)
+        destination = MagicMock()
+        destination.return_value.return_value.run = AsyncMock(return_value=pd.DataFrame({"value": [1]}))
+        monkeypatch.setattr("querysource.outputs.destinations.get_destination", destination)
+
+        client = TestClient(TestServer(app))
+        await client.start_server()
+        clients.append(client)
+        return SimpleNamespace(
+            client=client, started=started, built=built, output=output, transform=transform,
+            destination=destination, audit=audit, headers={"X-API-KEY": token_urlsafe()},
+        )
+
+    yield build
+    for client in clients:
+        await client.close()
+
+
+async def _call(run: SimpleNamespace, method: str = "GET", **kwargs: Any) -> int:
+    """Call the service route with the key and return the status."""
+    response = await run.client.request(method, _PATH, headers=run.headers, **kwargs)
+    return response.status
+
+
+@pytest.mark.asyncio
+async def test_key_without_grant_is_denied_for_a_superuser_owner(keyed: Callable) -> None:
+    """The shipped deny outranks the owner's full access: nothing starts."""
+    run = await keyed(groups=("superuser",))
+    assert await _call(run) == 404
+    assert run.started == []
+    assert run.audit.await_args.args[1] == "ERROR"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["GET", "POST"])
+async def test_granted_key_runs_stored_multi(keyed: Callable, method: str) -> None:
+    """A device-pinned grant runs every child as the owner principal."""
+    run = await keyed(_grant("slug:multi_execute"))
+    assert await _call(run, method) == 200
+    assert sorted(child.name for child in run.started) == ["a", "b"]
+    assert {child.principal.user_id for child in run.started} == {"7"}
+    kwargs = run.built[0]
+    assert kwargs["principal"].user_id == "7"
+    assert kwargs["query"] is None
+    assert kwargs["authorize"] is not None
+    run.output.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_keyed_body_filters_only_its_child(keyed: Callable) -> None:
+    """Conditions reach the named child; format options are not conditions."""
+    run = await keyed(_grant("slug:multi_execute"))
+    body = {"a": {"store": "x"}, "_output_options": {}, "_csv_options": {}, "_graph_options": {}, "no_return": False}
+    assert await _call(run, "POST", json=body) == 200
+    queries = {child.name: child.query for child in run.started}
+    assert queries["a"] == {"slug": "child_a", "store": "x"}
+    assert queries["b"] == {"slug": "child_b"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"queries": {}},
+        {"files": {}},
+        {"sources": []},
+        {"Output": []},
+        {"unknown": {}},
+        {"_report_options": {}},
+        {"a": "text"},
+        {"a": {"slug": "other"}},
+        {"a": {"tenant": None}},
+        {"a": {"pre-hook": "DELETE FROM t"}},
+    ],
+    ids=["queries", "files", "sources", "output", "unknown", "report", "scalar", "slug", "tenant", "hook"],
+)
+async def test_body_key_outside_children_is_400(keyed: Callable, body: dict) -> None:
+    """The body cannot redefine, route or extend the pipeline."""
+    run = await keyed(_grant("slug:multi_execute"))
+    assert await _call(run, "POST", json=body) == 400
+    assert run.started == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("raw", ["{", "[]", "null", "1", '"a"', '{"a": []}', '{"nope": {}}'])
+async def test_invalid_body_precedes_owner_preflight(keyed: Callable, raw: str) -> None:
+    """A bad body answers 400 even when the owner lacks a child."""
+    run = await keyed(_grant("slug:multi_execute"), owner=("report",))
+    assert await _call(run, "POST", data=raw) == 400
+    assert run.started == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "action, step",
+    [("slug:multi_write", "Table"), ("slug:multi_export", "ToS3")],
+)
+async def test_secondary_capability_requires_device_pin(keyed: Callable, action: str, step: str) -> None:
+    """A broad allow does not stand in for a device grant on a risky step."""
+    broad = _grant(action, subjects={"groups": ["readers"]})
+    pipeline = {**_PIPELINE, "Output": [{step: {}}]}
+    run = await keyed(_grant("slug:multi_execute"), broad, pipeline=pipeline)
+    assert await _call(run) == 403
+    assert run.started == []
+    run.destination.assert_not_called()
+
+    run = await keyed(_grant("slug:multi_execute"), _grant(action), pipeline=pipeline)
+    assert await _call(run) == 200
+    run.destination.assert_called_once_with(step)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "child, action",
+    [
+        ({"query": "SELECT 1", "driver": "pg"}, "slug:multi_raw"),
+        ({"slug": "child_b", "remote": True}, "slug:multi_remote"),
+    ],
+    ids=["raw", "remote"],
+)
+async def test_keyed_raw_and_remote_are_refused(keyed: Callable, child: dict, action: str) -> None:
+    """Reserved children answer 403 before any child starts, even when granted."""
+    pipeline = {"queries": {"a": {"slug": "child_a"}, "b": child}}
+    run = await keyed(_grant("slug:multi_execute"), _grant(action), pipeline=pipeline)
+    assert await _call(run) == 403
+    assert run.started == []
+
+
+@pytest.mark.asyncio
+async def test_keyed_child_denial_returns_404(keyed: Callable) -> None:
+    """A denial raised inside a child thread stops the run before transforms and outputs."""
+    pipeline = {**_PIPELINE, "Transform": [{"tOrder": {}}], "Output": [{"Table": {}}]}
+    run = await keyed(
+        _grant("slug:multi_execute"), _grant("slug:multi_write"), pipeline=pipeline, denied=("b",)
+    )
+    assert await _call(run) == 404
+    assert "b" in [child.name for child in run.started]
+    run.transform.assert_not_called()
+    run.destination.assert_not_called()
+    run.output.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_key_specific_deny_on_child_applies(keyed: Callable) -> None:
+    """A deny on API keys for one child beats the owner's permission."""
+    deny = _grant(
+        "slug:execute",
+        slug="child_b",
+        name="no_keys_on_child",
+        effect="deny",
+        subjects={"auth_methods": ["apikey"]},
+        priority=700,
+    )
+    run = await keyed(_grant("slug:multi_execute"), deny)
+    assert await _call(run) == 404
+    assert run.started == []
+
+
+@pytest.mark.asyncio
+async def test_owner_ceiling_applies(keyed: Callable) -> None:
+    """A key grant never exceeds what its owner may execute."""
+    run = await keyed(_grant("slug:multi_execute"), owner=("report", "child_a"))
+    assert await _call(run) == 404
+    assert run.started == []
+
+
+@pytest.mark.asyncio
+async def test_owner_principal_denial_returns_404(keyed: Callable, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A QueryAccessDenied from the owner preflight reaches the key as 404."""
+    run = await keyed(_grant("slug:multi_execute"))
+    monkeypatch.setattr(MultiQS, "_preflight_principal", AsyncMock(side_effect=QueryAccessDenied()))
+    assert await _call(run) == 404
+    assert run.started == []
+
+
+@pytest.mark.asyncio
+async def test_session_caller_skips_key_decision(keyed: Callable, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A session run has no key decision, principal, validator or keyed status mapping."""
+    decide = AsyncMock()
+    monkeypatch.setattr(QueryHandler, "_authorize_key", decide)
+    run = await keyed()
+    body = {"a": {"store": "x"}}
+    response = await run.client.post(_PATH, json=body)
+    assert response.status == 200
+    decide.assert_not_awaited()
+    assert {child.principal for child in run.started} == {None}
+    kwargs = run.built[0]
+    assert kwargs["principal"] is None
+    assert kwargs["keyed_body_validator"] is None
+    assert kwargs["query"] is not None
+
+    # Without the key, QueryAccessDenied keeps the generic query error it had before.
+    monkeypatch.setattr(MultiQS, "query", AsyncMock(side_effect=QueryAccessDenied()))
+    assert (await run.client.get(_PATH)).status == 400
