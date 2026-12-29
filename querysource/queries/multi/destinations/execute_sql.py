@@ -7,6 +7,7 @@ import pandas as pd
 from querysource.exceptions import OutputError
 from querysource.interfaces.guarded_sql import GuardedSQLError, execute_guarded, guard_statements
 from querysource.outputs.destinations.abstract import AbstractDestination
+from querysource.scheduler.history import record_detail
 
 SUPPORTED_DRIVERS = frozenset({"pg", "postgres", "postgresql"})
 DEFAULT_TIMEOUT: float = 3600.0
@@ -148,6 +149,8 @@ class ExecuteSQLDestination(AbstractDestination):
         try:
             statements = guard_statements(self._sql)
             self.results = await execute_guarded(statements, timeout=self._timeout)
+            for tag in self.results:
+                record_detail("execute_sql", tag)
         except GuardedSQLError as err:
             raise OutputError(str(err), category=err.category) from err
         self.logger.info("ExecuteSQL: %d statement(s) committed: %s", len(self.results), self.results)

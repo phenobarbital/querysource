@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-181 — Scheduler Execution History
 **Spec**: `sdd/specs/scheduler-execution-history.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: TASK-930
@@ -49,6 +49,16 @@ binds `run_details`, and enqueues the finish update without awaiting it.
 
 ## Codebase Contract (Anti-Hallucination)
 
+> **Repository conventions**: the conventions block in `AGENTS.md` describes AI-Parrot, not this repository.
+> `.claude/rules/codebase-conventions.md` is binding here: single package `querysource/`, tests under `tests/`,
+> no `packages/` layout. Do not stop on that conflict. `flowtask` is not part of this checkout: references to
+> `flowtask/...` are background only and need no verification. Bind jsonb parameters as dicts (or `$n::text::jsonb`
+> with a JSON string): the driver codec re-encodes strings.
+
+> **Approved exception (owner, 2026-12-29)**: the run-history store is not a query provider. It opens
+> `AsyncDB("mongo")` directly, as spec Module 1 requires, not through `QueryConnection`/`BaseProvider`.
+> Do not stop on that convention.
+
 ### Verified Imports
 ```python
 from querysource.scheduler.history import RunHistory, RunTicket, RunStatus, run_details, truncate_error, logger  # created by TASK-930
@@ -61,12 +71,14 @@ from contextlib import asynccontextmanager       # stdlib
 # querysource/scheduler/history.py (TASK-930)
 class RunHistory:
     host: str; pid: int
-    def _collection(self) -> Any
+    async def _collection(self) -> Any          # await it; connects through asyncdb on first use
 @dataclass(frozen=True, slots=True)
 class RunTicket: run_id, job_id, slug, kind, scheduled_for, trigger, started_at
 ```
 
 ### Does NOT Exist
+- ~~A null `started_at` on `missed`/`skipped` documents~~: set it to `scheduled_for`. `list_runs` and
+  `last_runs` sort and filter on `started_at`, so a null would hide the run.
 - ~~`asyncio.create_task` per write~~: the spec forbids one task per write. Use the single drain task.
 - ~~An awaited write inside `tracked_run`~~: `finish` must be an enqueue only.
 
@@ -245,4 +257,5 @@ Add to `RunHistory` (inside the class, after `get_run`):
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+Seat: gpt-5.6-luna (codex), 1 attempt, 196 s; review fix ac8989ec (drain cancellation; store-write tests).
+Verification: tests/scheduler + destination tests 202 passed, 1 skipped.

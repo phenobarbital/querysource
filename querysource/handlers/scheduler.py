@@ -20,14 +20,20 @@ process — multiple QS instances each report (and mutate) their own jobs.
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from aiohttp import web
 from navigator.views import BaseView
+from navigator_session import get_session
 
 from querysource.auth import ResourceType
+from querysource.auth.identity_tokens import user_id_from_session
 from querysource.auth.request_gate import enforce_request_pbac
 from querysource.queries.multi import definition_requires_scheduler_grant
+from querysource.scheduler.history import HistoryUnavailable
+from querysource.scheduler.jobs import kind_of as _kind_from_id
+from querysource.scheduler.scheduler import RunInProgress
 from querysource.tenant_errors import TenantError
 from querysource.tenants import QueryIdentity, TenantRegistry
 
@@ -39,36 +45,25 @@ if TYPE_CHECKING:
 logger = logging.getLogger("QS.SchedulerJobsView")
 
 
-def _kind_from_id(job_id: str) -> str:
-    """Map job ID prefix to its kind.
+async def _session_user(request: web.Request) -> str | None:
+    """Return the session user identifier when available."""
+    try:
+        user = user_id_from_session(await get_session(request, new=False))
+        return str(user) if user is not None else None
+    except Exception:  # noqa: BLE001
+        return None
 
-    Recognizes both the legacy shape (``"query_<slug>"``, owned by the
-    registry's configured default store) and the qsj2-qualified shape
-    (``"qsj2-<kind>-<store digest>-<slug>"``, TASK-729) used for every
-    other store — a non-default-store job must classify the same as a
-    default-store one (AC-2's serialized records carry tenant/store
-    identity, and an "unknown" kind for every tenant-owned job would
-    defeat that).
 
-    Args:
-        job_id: APScheduler job ID, e.g. ``"query_foo"`` or
-            ``"qsj2-query-a1b2c3d4e5f6-foo"``.
-
-    Returns:
-        One of ``"query"``, ``"multi"``, ``"cache"``, ``"unknown"``.
-    """
-    if job_id.startswith("qsj2-"):
-        parts = job_id.split("-", 2)
-        if len(parts) >= 2 and parts[1] in ("query", "multi", "cache"):
-            return parts[1]
-        return "unknown"
-    if job_id.startswith("query_"):
-        return "query"
-    if job_id.startswith("multi_"):
-        return "multi"
-    if job_id.startswith("cache_"):
-        return "cache"
-    return "unknown"
+async def _apply_stored_pause(scheduler: QSScheduler, jobs: list, items: list[dict]) -> None:
+    """Report ``paused`` from the stored definitions, which every worker shares."""
+    reader = getattr(scheduler, "paused_job_ids", None)
+    if reader is None:
+        return
+    paused = await reader(jobs)
+    for item in items:
+        if item["id"] in paused:
+            item["paused"] = True
+            item["next_run_time"] = None
 
 
 class SchedulerJobsView(BaseView):
@@ -191,6 +186,7 @@ class SchedulerJobsView(BaseView):
             "max_instances": int(getattr(job, "max_instances", 1)),
             "misfire_grace_time": getattr(job, "misfire_grace_time", None),
             "pending": bool(getattr(job, "pending", True)),
+            "paused": nrt is None,
         }
         
         # Include canonical owner/tenant identity from validated job kwargs
@@ -230,14 +226,30 @@ class SchedulerJobsView(BaseView):
                     response={"error": f"Job '{job_id}' not found."},
                     status=404,
                 )
-            return self.json_response(
-                response=self._serialize_job(job),
-                status=200,
-            )
+            item = self._serialize_job(job)
+            await _apply_stored_pause(scheduler, [job], [item])
+            return self.json_response(response=item, status=200)
 
         # List all jobs
         jobs = aps.get_jobs() if aps is not None else []
         logger.debug("Listing %d scheduler job(s).", len(jobs))
+        history = getattr(scheduler, "_history", None)
+        history_available = history is not None
+        last_runs = {}
+        if history is not None:
+            try:
+                last_runs = await history.last_runs([job.id for job in jobs])
+            except HistoryUnavailable:
+                history_available = False
+        serialized = [self._serialize_job(job) for job in jobs]
+        await _apply_stored_pause(scheduler, jobs, serialized)
+        for item in serialized:
+            run = last_runs.get(item["id"])
+            item["last_run"] = (
+                {key: run.get(key) for key in (
+                    "run_id", "status", "started_at", "finished_at", "duration_ms"
+                )} if run else None
+            )
         return self.json_response(
             response={
                 "scheduler": {
@@ -246,7 +258,8 @@ class SchedulerJobsView(BaseView):
                     "timezone": str(scheduler._timezone),
                     "job_count": len(jobs),
                 },
-                "jobs": [self._serialize_job(j) for j in jobs],
+                "jobs": serialized,
+                "history_available": history_available,
             },
             status=200,
         )
@@ -406,7 +419,11 @@ class SchedulerJobsView(BaseView):
                 response={"error": "Body 'action' must be 'pause' or 'resume'."},
                 status=400,
             )
-        if not scheduler.set_job_paused(job_id, action == "pause"):
+        user = await _session_user(self.request)
+        if not await scheduler.set_job_paused_durable(
+            job_id, action == "pause", user=user,
+            reason=body.get("reason") if isinstance(body, dict) else None,
+        ):
             return self.json_response(
                 response={"error": f"Job '{job_id}' not found."},
                 status=404,
@@ -415,3 +432,66 @@ class SchedulerJobsView(BaseView):
             response={"status": f"{action}d", "id": job_id},
             status=200,
         )
+
+
+class SchedulerRunsView(BaseView):
+    """Read scheduler run history."""
+
+    async def get(self) -> web.Response:
+        """Return a run or a filtered page of runs."""
+        scheduler = self.request.app.get("qs_scheduler")
+        history = getattr(scheduler, "_history", None)
+        if history is None:
+            return self.json_response(response={"error_code": "history_unavailable"}, status=503)
+        params = self.match_parameters(self.request)
+        run_id = params.get("run_id")
+        try:
+            if run_id:
+                run = await history.get_run(run_id)
+                if run is None:
+                    return self.json_response(response={"error": "Run not found."}, status=404)
+                return self.json_response(response=run, status=200)
+            query = self.request.query
+            limit = min(int(query.get("limit", 50)), 200)
+            offset = int(query.get("offset", 0))
+            if limit < 1 or offset < 0:
+                raise ValueError("Invalid pagination")
+            since = datetime.fromisoformat(query["since"].replace("Z", "+00:00")) if query.get("since") else None
+            until = datetime.fromisoformat(query["until"].replace("Z", "+00:00")) if query.get("until") else None
+            runs, total = await history.list_runs(
+                job_id=params.get("job_id") or query.get("job_id"), slug=query.get("slug"),
+                status=query.get("status"), since=since, until=until, limit=limit, offset=offset,
+            )
+        except ValueError:
+            return self.json_response(response={"error": "Invalid history filters."}, status=400)
+        except HistoryUnavailable:
+            return self.json_response(response={"error_code": "history_unavailable"}, status=503)
+        return self.json_response(response={"runs": runs, "total": total, "limit": limit, "offset": offset}, status=200)
+
+
+class SchedulerRunNowView(BaseView):
+    """Start a manual scheduler run."""
+
+    async def post(self) -> web.Response:
+        """Run an existing job on demand."""
+        scheduler = self.request.app.get("qs_scheduler")
+        if scheduler is None:
+            return self.json_response(response={"error_code": "history_unavailable"}, status=503)
+        job_id = self.match_parameters(self.request).get("job_id")
+        aps = scheduler._scheduler
+        job = aps.get_job(job_id) if aps is not None else None
+        if job is None:
+            return self.json_response(response={"error": "Job not found."}, status=404)
+        kwargs = job.kwargs or {}
+        if _kind_from_id(job_id) == "multi" and kwargs.get("slug"):
+            owner = kwargs.get("owner") or {}
+            await SchedulerJobsView._enforce_scheduler_grant(self, kwargs["slug"], owner.get("schema"))
+        try:
+            ticket = await scheduler.run_now(job_id, user=await _session_user(self.request))
+        except KeyError:
+            return self.json_response(response={"error": "Job not found."}, status=404)
+        except RunInProgress as exc:
+            return self.json_response(response={"error_code": "run_in_progress", "run_id": exc.run_id}, status=409)
+        except RuntimeError:
+            return self.json_response(response={"error_code": "history_unavailable"}, status=503)
+        return self.json_response(response={"run_id": ticket.run_id, "status": "running"}, status=202)

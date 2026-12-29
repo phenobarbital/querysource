@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-181 — Scheduler Execution History
 **Spec**: `sdd/specs/scheduler-execution-history.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: S (< 2h)
 **Depends-on**: none
@@ -170,4 +170,6 @@ def test_history_keys_defaults() -> None:
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+Implemented by sdd-worker (attempt 3) after two empty deliveries: gpt-6.1-terra stopped on the flowtask/conf.py reference (file not in this checkout),
+gpt-6.2-sol on the AGENTS.md layout conflict (AI-Parrot conventions block). Both are repo lessons; a note was added to the open tasks' contracts.
+Verification: tests/scheduler/test_history_config.py 17 passed; ruff clean.

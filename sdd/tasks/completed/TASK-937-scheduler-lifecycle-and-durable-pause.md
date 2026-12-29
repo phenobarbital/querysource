@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-181 — Scheduler Execution History
 **Spec**: `sdd/specs/scheduler-execution-history.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: L (4-8h)
 **Depends-on**: TASK-936, TASK-934
@@ -53,7 +53,8 @@ It also adds `set_job_paused_durable`, used by PATCH (TASK-939).
   3. `self.set_job_paused(job_id, paused)`.
 
   It returns False when the job is unknown here.
-- `shutdown`: `await self._writer.drain()` before stopping the scheduler.
+- `shutdown`: `await self._writer.drain()` before stopping the scheduler, then `await history.close()`
+  on the `RunHistory` built at startup (TASK-930).
 
 **NOT in scope**: run now (TASK-938), HTTP (TASK-939).
 
@@ -69,6 +70,16 @@ It also adds `set_job_paused_durable`, used by PATCH (TASK-939).
 ---
 
 ## Codebase Contract (Anti-Hallucination)
+
+> **Repository conventions**: the conventions block in `AGENTS.md` describes AI-Parrot, not this repository.
+> `.claude/rules/codebase-conventions.md` is binding here: single package `querysource/`, tests under `tests/`,
+> no `packages/` layout. Do not stop on that conflict. `flowtask` is not part of this checkout: references to
+> `flowtask/...` are background only and need no verification. Bind jsonb parameters as dicts (or `$n::text::jsonb`
+> with a JSON string): the driver codec re-encodes strings.
+
+> **Approved exception (owner, 2026-12-29)**: the run-history store is not a query provider. It opens
+> `AsyncDB("mongo")` directly, as spec Module 1 requires, not through `QueryConnection`/`BaseProvider`.
+> Do not stop on that convention.
 
 ### Verified Imports
 ```python
@@ -207,4 +218,7 @@ In `_register_query_row` and `_register_cache_row`, right after each `add_job(..
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+Seat: gpt-5.6-luna (codex), 1 attempt, 259 s. Review fixes: MAX_INSTANCES skips were never recorded (the event
+carries scheduled_run_times); a removed notify override stayed. The dead-pid sweep reads at most 200 running runs
+across all hosts.
+Verification: scheduler, tenant and core tests 289 passed, 23 skipped, 5 failed (read-only templates/.compiled).

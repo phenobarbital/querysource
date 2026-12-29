@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-181 — Scheduler Execution History
 **Spec**: `sdd/specs/scheduler-execution-history.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: TASK-939, TASK-940
@@ -49,6 +49,12 @@ end:
 ---
 
 ## Codebase Contract (Anti-Hallucination)
+
+> **Repository conventions**: the conventions block in `AGENTS.md` describes AI-Parrot, not this repository.
+> `.claude/rules/codebase-conventions.md` is binding here: single package `querysource/`, tests under `tests/`,
+> no `packages/` layout. Do not stop on that conflict. `flowtask` is not part of this checkout: references to
+> `flowtask/...` are background only and need no verification. Bind jsonb parameters as dicts (or `$n::text::jsonb`
+> with a JSON string): the driver codec re-encodes strings.
 
 ### Verified Imports
 ```python
@@ -146,4 +152,6 @@ async def test_history_hang_does_not_block(two_schedulers):
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+Test written ahead of TASK-940 at the owner's request (2026-12-29): 3 fake variants pass, 3 real-MongoDB variants
+skipped (no QS_TEST_MONGO_URL, motor/pymongo not installed; never run). Uses an interval trigger, not DateTrigger.
+A control with history off ran the body twice. Closed at the owner's request (2026-12-29) with the real-MongoDB variants still NOT run.

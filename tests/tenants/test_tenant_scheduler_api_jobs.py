@@ -193,6 +193,9 @@ async def test_api_serialization_filter_pause_resume_delete() -> None:
             self.calls.append(("set_job_paused", (job_id, paused)))
             return job_id == "qsj2-query-abc123-shared"
 
+        async def set_job_paused_durable(self, job_id, paused, *, user, reason=None):
+            return self.set_job_paused(job_id, paused)
+
         def remove_job(self, job_id):
             self.calls.append(("remove_job", (job_id,)))
             return job_id == "qsj2-query-abc123-shared"

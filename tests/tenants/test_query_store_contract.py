@@ -240,8 +240,8 @@ async def test_fire_time_guard_skips_and_removes_a_job_whose_slug_is_gone() -> N
         def __init__(self) -> None:
             self.present = True
 
-        async def exists(self, store: QueryStore, slug: str) -> bool:
-            return self.present
+        async def schedule_state(self, store: QueryStore, slug: str) -> tuple[bool, bool]:
+            return self.present, False
 
     store = _store("public", True)
     sched = QSScheduler()
