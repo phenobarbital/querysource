@@ -11,7 +11,6 @@ from .documentdb import DocumentDBOutput
 from .mongodb import MongoDBOutput
 from .mysql import MysqlOutput
 from .postgres import PgOutput
-from .rethink import RethinkOutput
 from .sa import SaOutput
 
 
@@ -201,8 +200,6 @@ class TableOutput:
                 self._engine = MysqlOutput(parent=self)
             elif self.flavor == 'sqlalchemy':
                 self._engine = SaOutput(parent=self)
-            elif self.flavor == 'rethink':
-                self._engine = RethinkOutput(parent=self, external=True)
             elif self.flavor == 'bigquery':
                 self._engine = BigQueryOutput(parent=self, external=True)
             elif self.flavor == 'mongodb':

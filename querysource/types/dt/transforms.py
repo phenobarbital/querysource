@@ -936,7 +936,8 @@ def coalesce(df: pd.DataFrame, field: str, column: str = None, match: str = None
             fname = match[0]
             args = {}
             result = None
-            func = globals()[fname]
+            # only allowlisted helpers can be named by a request (FEAT-166)
+            func = getFunction(fname)
             if len(match) > 1:
                 args = match[1]
             if callable(func):

@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-193 — Fail-closed read-only guard for ad-hoc SQL
 **Spec**: `sdd/specs/queries-readonly-fixes.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: none
@@ -199,10 +199,19 @@ def test_unexpected_parser_error_is_a_parser_error(monkeypatch) -> None:
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-1013
+- Feature: queries-readonly-fixes
+- Implementation SHA: 2bfd9fdcf5fd10353539b3282057ebae39168635
+- Closed at (UTC): 2026-12-29T22:24:14+00:00
+- Fix commits: 2bfd9fdcf5fd10353539b3282057ebae39168635
 
-**Deviations from spec**:
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 1 |
+| ac4_note | EXPLAIN (DELETE FROM t) is refused as ParserError (400) because sqlglot cannot parse it |
+| close | Nothing omitted from the blueprint. Format pass not performed (black missing). Residual risk: previously accepted unmapped drivers now get 403 |
+| refused_sql_drivers | Of datasources SUPPORTED, only jdbc is now refused. odbc, sa, snowflake and unknown names are refused too, until listed in QS_READONLY_ANSI_DRIVERS |
+| reuse_assessment | R6: single change to ensure_read_only; config.getlist and str.rsplit reused; Executor._guard_query unchanged |
+| seat_summary | Seat: sonnet · Backend: native · Model: sonnet · Attempts: 1 · Duration: 191s (host notification) · Tokens: 104486 total |

@@ -84,3 +84,16 @@ async def test_datasource_driver_selects_dialect(client, fake_db):
     resp = await client.post(URL, json={"query": "SELECT TOP 5 * FROM [a].[b]", "datasource": "warehouse"})
     assert resp.status == 200
     fake_db.query.assert_awaited_once_with("SELECT TOP 5 * FROM [a].[b]")
+
+
+async def test_run_unsupported_driver_is_a_client_error(client, fake_db):
+    resp = await client.post(URL, json={"query": "r.table('t')", "driver": "rethink"})
+    assert resp.status == 400
+    fake_db.connection.assert_not_called()
+
+
+async def test_run_rejects_mongo_javascript_in_parameters(client, fake_db):
+    payload = {"query": {"collection": "c"}, "driver": "mongo", "parameters": {"filter": {"$where": "1"}}}
+    resp = await client.post(URL, json=payload)
+    assert resp.status == 403
+    fake_db.connection.assert_not_called()
