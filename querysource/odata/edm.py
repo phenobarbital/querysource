@@ -1,4 +1,5 @@
 """Source type names to Edm primitive types, and JSON-ready value normalisation."""
+
 from __future__ import annotations
 
 import base64
@@ -11,18 +12,34 @@ from uuid import UUID
 
 EDM_STRING = "Edm.String"
 EDM_TYPES: dict[str, str] = {
-    "int2": "Edm.Int16", "smallint": "Edm.Int16",
-    "int4": "Edm.Int32", "integer": "Edm.Int32", "int": "Edm.Int32",
-    "int8": "Edm.Int64", "bigint": "Edm.Int64", "int64": "Edm.Int64",
-    "float4": "Edm.Double", "float8": "Edm.Double", "float": "Edm.Double",
-    "float64": "Edm.Double", "double precision": "Edm.Double",
-    "numeric": "Edm.Decimal", "decimal": "Edm.Decimal", "bignumeric": "Edm.Decimal", "money": "Edm.Decimal",
-    "bool": "Edm.Boolean", "boolean": "Edm.Boolean",
+    "int2": "Edm.Int16",
+    "smallint": "Edm.Int16",
+    "int4": "Edm.Int32",
+    "integer": "Edm.Int32",
+    "int": "Edm.Int32",
+    "int8": "Edm.Int64",
+    "bigint": "Edm.Int64",
+    "int64": "Edm.Int64",
+    "float4": "Edm.Double",
+    "float8": "Edm.Double",
+    "float": "Edm.Double",
+    "float64": "Edm.Double",
+    "double precision": "Edm.Double",
+    "numeric": "Edm.Decimal",
+    "decimal": "Edm.Decimal",
+    "bignumeric": "Edm.Decimal",
+    "money": "Edm.Decimal",
+    "bool": "Edm.Boolean",
+    "boolean": "Edm.Boolean",
     "date": "Edm.Date",
-    "timestamp": "Edm.DateTimeOffset", "timestamptz": "Edm.DateTimeOffset", "datetime": "Edm.DateTimeOffset",
-    "time": "Edm.TimeOfDay", "timetz": "Edm.TimeOfDay",
+    "timestamp": "Edm.DateTimeOffset",
+    "timestamptz": "Edm.DateTimeOffset",
+    "datetime": "Edm.DateTimeOffset",
+    "time": "Edm.TimeOfDay",
+    "timetz": "Edm.TimeOfDay",
     "uuid": "Edm.Guid",
-    "bytea": "Edm.Binary", "bytes": "Edm.Binary",
+    "bytea": "Edm.Binary",
+    "bytes": "Edm.Binary",
 }
 
 

@@ -24,9 +24,10 @@ def test_unknown_is_string() -> None:
 
 def test_normalize_value() -> None:
     """Normalize temporal, decimal, non-finite, object, and binary values."""
-    assert normalize_value(
-        datetime(2026, 7, 1, 2, 0), "Edm.DateTimeOffset", tz=ZoneInfo("Europe/Madrid")
-    ) == "2026-07-01T00:00:00Z"
+    assert (
+        normalize_value(datetime(2026, 7, 1, 2, 0), "Edm.DateTimeOffset", tz=ZoneInfo("Europe/Madrid"))
+        == "2026-07-01T00:00:00Z"
+    )
     decimal = normalize_value(Decimal("1E-7"), "Edm.Decimal")
     assert isinstance(decimal, Decimal)
     assert "E" not in format(decimal, "f").upper()
