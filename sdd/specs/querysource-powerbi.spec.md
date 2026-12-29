@@ -693,6 +693,7 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
 
 ### Module 12: Gateway connector
 - **Task**: TASK-979 — Develop the gateway OAuth connector and its end-to-end test.
+- **Status**: deferred (rev 0.10, issue:4bdf93ac4ddf); not delivered by FEAT-188. Its acceptance checks stay open.
 - **Path**: `connectors/powerbi/QuerySource.pq`, `connectors/powerbi/README.md`,
   `tests/e2e/test_powerbi_gateway_oauth.py`
 - **Responsibility**: a Power Query custom connector that wraps `OData.Feed` on the endpoint and signs
@@ -1327,3 +1328,4 @@ open until §4 and §5 pass.
 | 0.7 | 2026-12-29 | Jesus Lara | Eligibility and collisions come from the stored definition; the provider is checked after authorization; column types only from providers with their own describe_columns. |
 | 0.8 | 2026-12-29 | Jesus Lara | Spike results: Basic and folding pass; Entra trial deferred (issue:677178966723). |
 | 0.9 | 2026-12-29 | Jesus Lara | A virtual date is orderable only as the last `$orderby` key; otherwise `unsupported`. |
+| 0.10 | 2026-12-29 | Jesus Lara | Module 12 (gateway OAuth connector, TASK-979) deferred to issue:4bdf93ac4ddf. |

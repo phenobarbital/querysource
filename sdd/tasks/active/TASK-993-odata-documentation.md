@@ -5,7 +5,7 @@
 **Status**: pending
 **Priority**: medium
 **Estimated effort**: M (2-4h)
-**Depends-on**: TASK-979, TASK-989, TASK-990, TASK-992
+**Depends-on**: TASK-989, TASK-990, TASK-992
 **Assigned-to**: unassigned
 
 ---
@@ -25,6 +25,12 @@ Spec §3 Module 13 and §10 (AC14). The repository has no `wiki/` tree: document
 - Add `tests/odata/test_docs.py` checking the pages mention every setting and every route.
 
 **NOT in scope**: the connector README (TASK-979), navigator-auth documentation (FEAT-144).
+
+**Orchestrator note (2026-12-29)**: the owner DEFERRED the Power Query connector (TASK-979, issue:4bdf93ac4ddf).
+`connectors/powerbi/` does not exist: do not link to it, whatever the blueprint says. The "Navigator OAuth through
+the custom connector" section states that the connector is not available yet, names that issue, says it would need an
+on-premises data gateway and claims no support. Basic sign-in on this endpoint also needs the unreleased
+navigator-auth companion (FEAT-144); the recorded Basic pass was against the spike server only. Entra was not run.
 
 ---
 

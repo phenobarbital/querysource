@@ -365,13 +365,12 @@
       "priority": "medium",
       "effort": "M",
       "depends_on": [
-        "TASK-979",
         "TASK-989",
         "TASK-990",
         "TASK-992"
       ],
       "parallel": true,
-      "parallelism_notes": "Links to connectors/powerbi/README.md created by TASK-979; documents the RANGE capability from TASK-989 (docs/QSURL.md table), the BigQuery dry run chosen by TASK-990, and the routes, settings and audit behaviour wired by TASK-992 (querysource/services.py).",
+      "parallelism_notes": "Connector TASK-979 is deferred (issue:4bdf93ac4ddf); documents the RANGE capability from TASK-989 (docs/QSURL.md table), the BigQuery dry run chosen by TASK-990, and the routes, settings and audit behaviour wired by TASK-992 (querysource/services.py).",
       "assigned_to": null,
       "started_at": null,
       "completed_at": null,
