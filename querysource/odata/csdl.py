@@ -1,4 +1,5 @@
 """CSDL $metadata and the service document."""
+
 from __future__ import annotations
 
 from collections.abc import Sequence

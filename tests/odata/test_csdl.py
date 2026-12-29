@@ -30,7 +30,9 @@ def test_metadata_xml() -> None:
 
     assert root.tag == f"{{{EDMX_NS}}}Edmx"
     assert root.get("Version") == "4.0"
-    assert root.xpath("//e:EntityType[@Name='SalesType']/e:Key/e:PropertyRef/@Name", namespaces=namespaces) == ["sale_id"]
+    assert root.xpath("//e:EntityType[@Name='SalesType']/e:Key/e:PropertyRef/@Name", namespaces=namespaces) == [
+        "sale_id"
+    ]
     assert root.xpath("//e:EntitySet[@Name='Sales']/@EntityType", namespaces=namespaces) == ["QuerySource.SalesType"]
     assert root.xpath("//e:Property[@Name='sale_id']/@Nullable", namespaces=namespaces) == ["false"]
     assert root.xpath("//e:Property[@Name='amount']/@Precision", namespaces=namespaces) == ["18"]
@@ -42,7 +44,9 @@ def test_metadata_defaults_and_empty_container() -> None:
     """Use variable decimal scale and retain a valid container with no schemas."""
     schema = _schema()
     schema = schema.model_copy(
-        update={"properties": (schema.properties[0], EdmProperty(name="amount", column="amount", edm_type="Edm.Decimal"))}
+        update={
+            "properties": (schema.properties[0], EdmProperty(name="amount", column="amount", edm_type="Edm.Decimal"))
+        }
     )
     root = etree.fromstring(build_metadata([schema], namespace="QuerySource"))
     namespaces = {"e": EDM_NS}
