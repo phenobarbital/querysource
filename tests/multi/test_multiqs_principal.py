@@ -163,10 +163,7 @@ def _stored(payload):
     return _get_slug
 
 
-_MULTI_PAYLOAD = (
-    '{"queries": {"a": {"slug": "report_a"}}, '
-    '"sources": {"s": {"type": "SmartSheetSource"}}}'
-)
+_MULTI_PAYLOAD = '{"queries": {"a": {"slug": "report_a"}}, ' '"sources": {"s": {"type": "SmartSheetSource"}}}'
 
 
 @pytest.mark.asyncio
@@ -174,8 +171,10 @@ async def test_keyed_validator_runs_before_owner_checks(principal, deny):
     validator = MagicMock(side_effect=ValueError("bad body"))
     authorize = AsyncMock()
     mqs = MultiQS(
-        slug="pipeline_a", principal=principal,
-        keyed_body_validator=validator, authorize=authorize,
+        slug="pipeline_a",
+        principal=principal,
+        keyed_body_validator=validator,
+        authorize=authorize,
     )
     mqs.get_slug = _stored(_MULTI_PAYLOAD)
 
@@ -201,7 +200,8 @@ async def test_keyed_order_is_validator_authorize_owner(principal, allow):
 
     allow.side_effect = _owner
     mqs = MultiQS(
-        slug="pipeline_a", principal=principal,
+        slug="pipeline_a",
+        principal=principal,
         keyed_body_validator=lambda queries: calls.append("validator"),
         authorize=_authorize,
     )
