@@ -85,3 +85,10 @@ def test_pbac_defaults_enabled_and_strict() -> None:
 
     assert conf.QS_PBAC_ENABLED is True
     assert conf.QS_PBAC_STRICT_BOOT is True
+
+
+def test_duplicate_policy_names_fail_the_bootstrap(tmp_path) -> None:
+    """A name declared in two files never boots."""
+    (tmp_path / "a.yaml").write_text(_GOOD_POLICY)
+    (tmp_path / "b.yaml").write_text(_GOOD_POLICY)
+    assert setup_pbac(web.Application(), policy_dir=str(tmp_path)) == (None, None, None)

@@ -792,3 +792,40 @@ async def test_cookie_of_another_user_does_not_replace_the_key_owner(
     assert await _call(run) == 200
     assert seen and set(seen) == {7}
     assert {child.principal.user_id for child in run.started} == {"7"}
+
+
+@pytest.mark.asyncio
+async def test_policy_reload_keeps_keys_working_and_drops_removed_grants(
+    keyed: Callable, tmp_path: Path
+) -> None:
+    """A reload reads each policy once: grants keep working and removed ones stop."""
+    run = await keyed(_grant("slug:multi_execute"))
+    pdp = run.client.server.app["abac"]
+
+    def snapshot() -> dict:
+        return {
+            p.name: (
+                p.effect,
+                p.priority,
+                p.enforcing,
+                sorted(p._actions),
+                str(p._subjects.api_keys),
+                str(p._subjects.auth_methods),
+                sorted(r.pattern for r in p._resource_patterns),
+            )
+            for p in pdp.evaluator._index.all()
+        }
+
+    booted = snapshot()
+    for _ in range(2):
+        await pdp.reload_policies()
+    assert len(pdp.evaluator._index.all()) == len(booted)
+    assert snapshot() == booted
+    assert await _call(run) == 200
+
+    policies = (tmp_path / "zz_test.yaml").read_text()
+    (tmp_path / "zz_test.yaml").write_text(policies.replace(_grant("slug:multi_execute"), ""))
+    await pdp.reload_policies()
+    run.started.clear()
+    assert await _call(run) == 404
+    assert run.started == []
