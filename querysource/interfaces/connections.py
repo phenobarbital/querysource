@@ -18,7 +18,6 @@ from datamodel.exceptions import ValidationError
 from navconfig import config
 from navconfig.logging import logging
 
-from querysource.auth.credentials import ResolvedCredentials
 from ..conf import (
     DB_IDLE_IN_TRANSACTION_TIMEOUT,
     DB_KEEPALIVE_IDLE,
@@ -495,11 +494,7 @@ class Connection:
         """
         override = None
         if session is not None and app is not None and hasattr(source, "override_for"):
-            candidate = source.override_for(session, app)
-            if isinstance(candidate, ResolvedCredentials):
-                override = candidate
-            elif candidate is not None and hasattr(source, "params_for"):
-                return source.dsn, source.params_for(session, app), None
+            override = source.override_for(session, app)
 
         params = source.params()
         if override is None:

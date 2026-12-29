@@ -1,36 +1,43 @@
 """Tests for driver factory session plumbing (TASK-637).
 
 Verifies that Connection.datasource() and Connection.default_driver()
-call params_for(session, app) when a session and app are supplied, and
-fall back to params() otherwise.
+call override_for(session, app) when a session and app are supplied, and
+use the driver's own DSN and params() otherwise.
 """
 import pytest
 from unittest.mock import MagicMock, patch
 from asyncdb.exceptions import ProviderError, DriverError
+
+from querysource.auth.credentials import ResolvedCredentials
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _make_pg_driver_mock(params_return=None):
-    """Build a mock that looks like a pgDriver instance with params_for."""
+def _make_pg_driver_mock(override=None):
+    """Build a mock that looks like a pgDriver instance with override_for."""
     drv = MagicMock()
     drv.driver_type = 'asyncdb'
     drv.driver = 'pg'
     drv.dsn = 'postgres://u:p@h:5432/db'
-    drv.params = MagicMock(return_value={"host": "default-h", "port": 5432,
+    drv.params = MagicMock(return_value={"host": "h", "port": 5432,
                                           "username": "u", "password": "p",
                                           "database": "db"})
-    drv.params_for = MagicMock(return_value=params_return or {
-        "host": "resolved-h", "port": 6543,
-        "username": "ru", "password": "rp", "database": "rd",
-    })
+    drv.override_for = MagicMock(return_value=override)
     return drv
 
 
+def _override():
+    """Credentials of a per-user override on the same destination."""
+    return ResolvedCredentials(
+        host="h", port=5432, user="ru", password="rp", database="db",
+        source="user-override",
+    )
+
+
 def _make_mysql_driver_mock():
-    """Build a mock that looks like a MySQL driver (no params_for)."""
+    """Build a mock that looks like a MySQL driver (no override_for)."""
     drv = MagicMock()
     drv.driver_type = 'asyncdb'
     drv.driver = 'mysql'
@@ -38,8 +45,8 @@ def _make_mysql_driver_mock():
     drv.params = MagicMock(return_value={"host": "h", "port": 3306,
                                           "username": "u", "password": "p",
                                           "database": "db"})
-    # No params_for attribute
-    del drv.params_for
+    # No override_for attribute
+    del drv.override_for
     return drv
 
 
@@ -51,11 +58,11 @@ class TestDatasourceSessionPlumbing:
     """Unit tests for Connection.datasource() FEAT-091 plumbing."""
 
     @pytest.mark.asyncio
-    async def test_pg_uses_params_for_when_session_and_app_present(self):
-        """When session+app are provided and driver has params_for, use it."""
+    async def test_pg_uses_override_when_session_and_app_present(self):
+        """When session+app are provided, the override reaches the DSN."""
         from querysource.interfaces.connections import Connection, DATASOURCES
 
-        pg_drv = _make_pg_driver_mock()
+        pg_drv = _make_pg_driver_mock(_override())
         DATASOURCES['_test_pg'] = pg_drv
         try:
             conn = Connection.__new__(Connection)
@@ -68,8 +75,8 @@ class TestDatasourceSessionPlumbing:
                 MockAsyncDB.return_value = MagicMock()
                 result = await conn.datasource('_test_pg', session=session, app=app)
 
-            pg_drv.params_for.assert_called_once_with(session, app)
-            pg_drv.params.assert_not_called()
+            pg_drv.override_for.assert_called_once_with(session, app)
+            assert MockAsyncDB.call_args.kwargs["dsn"] == "postgres://ru:rp@h:5432/db"
         finally:
             DATASOURCES.pop('_test_pg', None)
 
@@ -89,7 +96,7 @@ class TestDatasourceSessionPlumbing:
                 await conn.datasource('_test_pg2', session=None, app={"credential_resolver": MagicMock()})
 
             pg_drv.params.assert_called_once()
-            pg_drv.params_for.assert_not_called()
+            pg_drv.override_for.assert_not_called()
         finally:
             DATASOURCES.pop('_test_pg2', None)
 
@@ -110,13 +117,13 @@ class TestDatasourceSessionPlumbing:
                 await conn.datasource('_test_pg3', session=session, app=None)
 
             pg_drv.params.assert_called_once()
-            pg_drv.params_for.assert_not_called()
+            pg_drv.override_for.assert_not_called()
         finally:
             DATASOURCES.pop('_test_pg3', None)
 
     @pytest.mark.asyncio
     async def test_non_pg_always_uses_params(self):
-        """A MySQL driver (no params_for) always calls params()."""
+        """A MySQL driver (no override_for) always calls params()."""
         from querysource.interfaces.connections import Connection, DATASOURCES
 
         mysql_drv = _make_mysql_driver_mock()
@@ -132,7 +139,7 @@ class TestDatasourceSessionPlumbing:
                 await conn.datasource('_test_mysql', session=session, app=app)
 
             mysql_drv.params.assert_called_once()
-            assert not hasattr(mysql_drv, 'params_for')
+            assert not hasattr(mysql_drv, 'override_for')
         finally:
             DATASOURCES.pop('_test_mysql', None)
 
@@ -145,11 +152,11 @@ class TestDefaultDriverSessionPlumbing:
     """Unit tests for Connection.default_driver() FEAT-091 plumbing."""
 
     @pytest.mark.asyncio
-    async def test_pg_uses_params_for_when_session_and_app_present(self):
-        """When session+app are present, default_driver calls params_for."""
+    async def test_pg_uses_override_when_session_and_app_present(self):
+        """When session+app are present, default_driver connects with the override."""
         from querysource.interfaces.connections import Connection, DRIVERS_CACHE
 
-        pg_drv = _make_pg_driver_mock()
+        pg_drv = _make_pg_driver_mock(_override())
         DRIVERS_CACHE['querysource.datasources.drivers._test_drv'] = pg_drv
         try:
             conn = Connection.__new__(Connection)
@@ -172,8 +179,8 @@ class TestDefaultDriverSessionPlumbing:
                     DRIVERS_CACHE.pop('querysource.datasources.drivers._test_drv', None)
                     await conn.default_driver('_test_drv', session=session, app=app)
 
-            pg_drv.params_for.assert_called_once_with(session, app)
-            pg_drv.params.assert_not_called()
+            pg_drv.override_for.assert_called_once_with(session, app)
+            assert MockAsyncDB.call_args.kwargs["dsn"] == "postgres://ru:rp@h:5432/db"
         finally:
             DRIVERS_CACHE.pop('querysource.datasources.drivers._test_drv', None)
 
@@ -202,5 +209,5 @@ class TestDefaultDriverSessionPlumbing:
                 await conn.default_driver('_test_drv2', session=None, app={"credential_resolver": MagicMock()})
 
         pg_drv.params.assert_called_once()
-        pg_drv.params_for.assert_not_called()
+        pg_drv.override_for.assert_not_called()
         DRIVERS_CACHE.pop('querysource.datasources.drivers._test_drv2', None)

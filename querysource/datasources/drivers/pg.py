@@ -71,12 +71,10 @@ class pgDriver(SQLDriver):
             if session and hasattr(session, 'get'):
                 credential_profile = session.get('credential_profile')
                 if not credential_profile:
-                    try:
-                        from querysource.auth.user_filter import session_userinfo
+                    # Imported here to avoid an import cycle.
+                    from querysource.auth.user_filter import session_userinfo
 
-                        userinfo = session_userinfo(session)
-                    except (ImportError, OSError, PermissionError):
-                        userinfo = session.get('user', {}) or session.get('userinfo', {}) or {}
+                    userinfo = session_userinfo(session)
                     if isinstance(userinfo, dict):
                         credential_profile = userinfo.get('credential_profile')
         except Exception:

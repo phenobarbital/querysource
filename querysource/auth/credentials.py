@@ -90,12 +90,10 @@ class CredentialResolver:
             username = session.get("username") or session.get("user_id")
             if username:
                 return str(username)
-            try:
-                from querysource.auth.user_filter import session_userinfo
+            # Imported here to avoid an import cycle.
+            from querysource.auth.user_filter import session_userinfo
 
-                claims = session_userinfo(session)
-            except (ImportError, OSError, PermissionError):
-                claims = session.get("user", {}) or session.get("userinfo", {}) or {}
+            claims = session_userinfo(session)
             if isinstance(claims, dict):
                 username = claims.get("username") or claims.get("user_id")
                 if username:
