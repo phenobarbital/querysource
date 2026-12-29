@@ -66,6 +66,53 @@ class RunAsChange:
     operation: str  # "set" | "change" | "clear"
 
 
+_PAUSE_KEYS = ("paused", "paused_by", "paused_at", "pause_reason")
+
+
+def _schedule_without_pause(scheduler: Any) -> Any:
+    """Drop the operational pause keys, which are not part of the schedule definition."""
+    if not isinstance(scheduler, Mapping):
+        return scheduler
+    return {key: value for key, value in scheduler.items() if key not in _PAUSE_KEYS}
+
+
+def _with_stored_pause(stored: Any, incoming: Any) -> Any:
+    """Carry stored ``scheduler`` pause keys into incoming ``attributes`` that omit them.
+
+    Args:
+        stored: The row's current ``attributes`` (mapping or JSON text).
+        incoming: The replacement ``attributes`` (mapping, JSON text or None).
+
+    Returns:
+        ``incoming`` unchanged when there is nothing to carry, else a new dict.
+    """
+    stored_scheduler = _scheduler_of(stored)
+    if not isinstance(stored_scheduler, Mapping):
+        return incoming
+    attributes = incoming
+    if isinstance(attributes, (str, bytes)):
+        try:
+            attributes = json.loads(attributes)
+        except ValueError:
+            return incoming
+    if attributes is None:
+        # Clearing the whole column must not silently resume a paused job.
+        attributes = {}
+    if not isinstance(attributes, Mapping):
+        return incoming
+    scheduler = attributes.get("scheduler")
+    if not isinstance(scheduler, Mapping):
+        scheduler = {}
+    carried = {
+        key: stored_scheduler[key]
+        for key in _PAUSE_KEYS
+        if key not in scheduler and key in stored_scheduler
+    }
+    if not carried:
+        return incoming
+    return {**attributes, "scheduler": {**scheduler, **carried}}
+
+
 def _scheduler_of(attributes: Any) -> Any:
     """Return the ``scheduler`` entry of an attributes value (dict or JSON text)."""
     if isinstance(attributes, (str, bytes)):
@@ -226,7 +273,7 @@ class DefinitionRepository:
             SET attributes = jsonb_set(
                 COALESCE(attributes, '{{}}'::jsonb),
                 '{{scheduler}}',
-                COALESCE(attributes->'scheduler', '{{}}'::jsonb) || $1::jsonb,
+                COALESCE(attributes->'scheduler', '{{}}'::jsonb) || $1::text::jsonb,
                 true
             )
             WHERE query_slug = $2
@@ -544,7 +591,8 @@ class DefinitionRepository:
 
         try:
             row = await self._write_with_run_as(
-                store, identity.slug, sql, values, run_as_actor, request_info
+                store, identity.slug, sql, values, run_as_actor, request_info,
+                columns.index("attributes") if "attributes" in columns else None,
             )
         except Exception as exc:
             self._translate_write_error(exc, store)
@@ -608,17 +656,17 @@ class DefinitionRepository:
                 error_code="invalid_tenant",
             )
 
-        if "attributes" in data:
-            data = await self._preserve_schedule_pause(store, identity.slug, data)
-
         # Build the SET clause with only the provided fields
         set_clauses = []
         values = []
+        attributes_index: int | None = None
         for key, value in data.items():
             # Skip identity and the server-managed timestamp
             if key in ("query_slug", "updated_at"):
                 continue
             set_clauses.append(f"{quote_identifier(key)} = ${len(values) + 1}")
+            if key == "attributes":
+                attributes_index = len(values)
             values.append(value)
 
         if not set_clauses:
@@ -645,7 +693,7 @@ class DefinitionRepository:
 
         try:
             row = await self._write_with_run_as(
-                store, identity.slug, sql, values, run_as_actor, request_info
+                store, identity.slug, sql, values, run_as_actor, request_info, attributes_index
             )
         except Exception as exc:
             self._translate_write_error(exc, store)
@@ -658,43 +706,6 @@ class DefinitionRepository:
             )
 
         return self._project(dict(row), store)
-
-    async def _preserve_schedule_pause(self, store: QueryStore, slug: str, data: Mapping[str, Any]) -> dict[str, Any]:
-        """Carry stored scheduler pause keys into incoming attributes when omitted."""
-        incoming_attributes = data["attributes"]
-        if isinstance(incoming_attributes, (str, bytes)):
-            try:
-                incoming_attributes = json.loads(incoming_attributes)
-            except (TypeError, ValueError):
-                return dict(data)
-        if not isinstance(incoming_attributes, Mapping):
-            return dict(data)
-
-        current_row = await self._fetch_row(store, slug)
-        if current_row is None:
-            return dict(data)
-        stored_scheduler = _scheduler_of(current_row.get("attributes"))
-        if not isinstance(stored_scheduler, Mapping):
-            return dict(data)
-
-        incoming_attributes = dict(incoming_attributes)
-        incoming_scheduler = incoming_attributes.get("scheduler", {})
-        if isinstance(incoming_scheduler, (str, bytes)):
-            try:
-                incoming_scheduler = json.loads(incoming_scheduler)
-            except (TypeError, ValueError):
-                incoming_scheduler = {}
-        if not isinstance(incoming_scheduler, Mapping):
-            incoming_scheduler = {}
-        incoming_scheduler = dict(incoming_scheduler)
-        for key in ("paused", "paused_by", "paused_at", "pause_reason"):
-            if key not in incoming_scheduler and key in stored_scheduler:
-                incoming_scheduler[key] = stored_scheduler[key]
-        incoming_attributes["scheduler"] = incoming_scheduler
-
-        preserved = dict(data)
-        preserved["attributes"] = incoming_attributes
-        return preserved
 
     @staticmethod
     def _reject_run_as(data: Mapping[str, Any]) -> None:
@@ -737,6 +748,7 @@ class DefinitionRepository:
         values: list,
         actor: int | None,
         request_info: Mapping[str, Any] | None,
+        attributes_index: int | None = None,
     ) -> Mapping[str, Any] | None:
         """Run a definition write plus any run-as/audit change in one transaction.
 
@@ -763,6 +775,8 @@ class DefinitionRepository:
                     f"SELECT attributes FROM {table} WHERE query_slug = $1 for update", slug
                 )
                 previous = previous_row.get("attributes") if previous_row else None
+                if attributes_index is not None:
+                    values[attributes_index] = _with_stored_pause(previous, values[attributes_index])
                 row = await conn.fetch_one(sql, *values)
                 if row is not None:
                     await self._apply_run_as(
@@ -788,8 +802,8 @@ class DefinitionRepository:
         request_info: Mapping[str, Any] | None,
     ) -> "RunAsChange | None":
         """Set/change/clear run-as and write one audit row in the caller's transaction."""
-        prev = _scheduler_of(previous)
-        cur = _scheduler_of(current)
+        prev = _schedule_without_pause(_scheduler_of(previous))
+        cur = _schedule_without_pause(_scheduler_of(current))
         if not prev and not cur:
             return None
         if prev and cur and prev == cur:
