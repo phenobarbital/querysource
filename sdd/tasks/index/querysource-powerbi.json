@@ -454,7 +454,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "medium",
       "effort": "M",
       "depends_on": [
@@ -464,8 +464,9 @@
       "parallelism_notes": "Edits querysource/odata/schema.py, querysource/handlers/odata.py and their two test files after TASK-1017.",
       "assigned_to": null,
       "started_at": "2026-12-29T20:09:23+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1018-odata-definition-loading.md"
+      "completed_at": "2026-12-29T20:43:18+00:00",
+      "file": "sdd/tasks/completed/TASK-1018-odata-definition-loading.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-1019",
