@@ -155,3 +155,5 @@ FILL IN: a stored `ordering` condition — the request's own `ordering` replaces
 | fix_commits | 0 |
 | checks | merge tier 2311 passed, 3 skipped; engine lint not performed (black missing) |
 | seat_summary | Seat: gpt-5.6-luna · Backend: codex · Model: gpt-5.6-luna · Attempts: 1 · Duration: 346s · Tokens: n/a |
+
+Post-feature code review (4aa06014): the own-order detector disagreed with SQLParser.order_by for commented or quoted "order by"; those slugs now order in memory. The task blueprint had asked for the old behaviour. Deferred: issue:c0d7e9275092.
