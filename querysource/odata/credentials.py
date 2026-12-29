@@ -1,4 +1,5 @@
 """Power BI challenge and credential binding for the OData routes."""
+
 from __future__ import annotations
 
 import logging

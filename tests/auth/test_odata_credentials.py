@@ -5,18 +5,18 @@ import json
 import pytest
 from aiohttp import web
 from multidict import CIMultiDict, CIMultiDictProxy
+from navigator_auth.conf import AUTH_MECHANISM_APIKEY, AUTH_MECHANISM_KEY, AUTH_SESSION_OBJECT
 
 from querysource.odata.credentials import (
+    AUTH_MECHANISM_ENTRA,
     BASIC_KEYS_AVAILABLE,
     ENTRA_AVAILABLE,
-    AUTH_MECHANISM_ENTRA,
     bind_identity,
     challenge_headers,
     has_credentials,
     odata_challenge_middleware,
     opt_in,
 )
-from navigator_auth.conf import AUTH_MECHANISM_APIKEY, AUTH_MECHANISM_KEY, AUTH_SESSION_OBJECT
 
 
 class FakeRequest(dict):
@@ -51,7 +51,12 @@ def test_bind_identity_apikey():
     )
     identity = bind_identity(request)
     assert identity.user_id == 7
-    assert request["user_session"] == {"user_id": 7, "username": "alice", "userinfo": claims, AUTH_SESSION_OBJECT: claims}
+    assert request["user_session"] == {
+        "user_id": 7,
+        "username": "alice",
+        "userinfo": claims,
+        AUTH_SESSION_OBJECT: claims,
+    }
 
 
 def test_odata_url_key_rejected():
