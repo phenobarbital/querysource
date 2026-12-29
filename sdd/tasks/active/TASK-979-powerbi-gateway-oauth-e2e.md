@@ -57,9 +57,17 @@ import pytest  # tests/e2e/test_qs_dry_run.py:14
 
 - The spec defines NA-5 at line 173, the M12 interface at lines 652–670 and the live gate in
   §5 AC13–AC15 and §8 Spike 4. Use the public service root, metadata and entity collection routes.
-- Sibling `../navigator-auth/documentation/oauth.md` at `fa67baf`, lines 36–49, 92–137, 153–165
-  and 197–201 documents the authorization and token endpoints, S256, rotating refresh tokens and
-  `offline_access`. Check the deployed issuer's configuration before registering the client.
+- OAuth contract of navigator-auth, verified by the orchestrator on 2026-12-29 against its
+  `documentation/oauth.md` at `f2ebe33`. Use these facts; do not look for another checkout or revision:
+  `GET /oauth2/authorize` with `response_type=code`, `client_id`, `redirect_uri`, `scope`, `state`,
+  `code_challenge`, `code_challenge_method=S256` (`plain` is rejected; PKCE is required for public clients).
+  `POST /oauth2/token`, form-encoded: `grant_type=authorization_code`, `code`, `client_id`, `redirect_uri`,
+  `code_verifier`; the response has `access_token`, `token_type`, `expires_in`, `refresh_token`, `scope`.
+  Refresh: `grant_type=refresh_token`, `refresh_token`, `client_id` (no secret for a public client). It returns a
+  new access token AND a new refresh token; the old one is revoked at once and reusing it revokes the whole chain
+  with `invalid_grant`. A refresh token is issued only when `offline_access` was requested.
+  `POST /oauth2/revoke` takes `token`, `token_type_hint`, `client_id` and always answers 200.
+  Access tokens live 3600 s by default. Check the deployed issuer before registering the client.
 - Use Microsoft's [OAuth callback signatures](https://learn.microsoft.com/en-us/power-query/handling-authentication),
   [URI parameter contract](https://learn.microsoft.com/en-us/power-query/handling-resource-path),
   [TestConnection contract](https://learn.microsoft.com/en-us/power-query/handling-gateway-support),
@@ -71,7 +79,8 @@ import pytest  # tests/e2e/test_qs_dry_run.py:14
 ### Does NOT Exist
 
 - No connector, packaged extension, Power Query runner fixture or deployed test identity is supplied.
-- The planned OData handler is absent at this revision. Do not simulate successful Service refresh
+- The OData handler and routes now exist in this branch (`querysource/handlers/odata.py`), but no deployed
+  test service exists. Do not simulate successful Service refresh
   with a Python client, mocked bearer, source-text check or dry-run fixture.
 
 ## Complexity Contract
