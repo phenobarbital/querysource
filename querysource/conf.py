@@ -422,6 +422,11 @@ QS_SCHEDULER_ALERT_COOLDOWN = config.getint('QS_SCHEDULER_ALERT_COOLDOWN', fallb
 QS_SCHEDULER_ALERT_URL = config.get('QS_SCHEDULER_ALERT_URL', fallback=None)
 EVENT_CHAT_BOT = config.get('EVENT_CHAT_BOT', fallback=None)
 EVENT_CHAT_ID = config.get('EVENT_CHAT_ID', fallback=None)
+## Alert recipients for the email (comma-separated) and slack providers.
+QS_SCHEDULER_ALERT_EMAILS = config.get('QS_SCHEDULER_ALERT_EMAILS', fallback=None)
+QS_SCHEDULER_ALERT_SLACK_CHANNEL = config.get(
+    'QS_SCHEDULER_ALERT_SLACK_CHANNEL', fallback=config.get('SLACK_DEFAULT_CHANNEL', fallback=None)
+)
 
 ## QuerySource Query Timeout:
 DEFAULT_QUERY_TIMEOUT = config.getint('DEFAULT_QUERY_TIMEOUT', fallback=3600)

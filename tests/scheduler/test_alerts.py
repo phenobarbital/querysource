@@ -37,6 +37,12 @@ class FakeNotify:
         self.connection = FakeConnection(self.sent)
         self.instances.append(self)
 
+    async def send(self, **kwargs: object) -> None:
+        self.sent.append(kwargs)
+
+    async def close(self) -> None:
+        self.closed = True
+
     def __await__(self):
         return self.connection.__await__()
 
@@ -58,7 +64,25 @@ def fake_notify(monkeypatch: pytest.MonkeyPatch) -> list[FakeNotify]:
             self.chat_id = chat_id
             self.chat_name = chat_name
 
+    class Account:
+        def __init__(self, *, provider: str, address: str) -> None:
+            self.provider = provider
+            self.address = address
+
+    class Actor:
+        def __init__(self, *, name: str, account: Account) -> None:
+            self.name = name
+            self.account = account
+
+    class Channel:
+        def __init__(self, *, channel_id: str, channel_name: str) -> None:
+            self.channel_id = channel_id
+            self.channel_name = channel_name
+
     chat_module.Chat = Chat
+    chat_module.Account = Account
+    chat_module.Actor = Actor
+    chat_module.Channel = Channel
     notify_module = types.ModuleType("notify")
     notify_module.Notify = FakeNotify
     monkeypatch.setitem(sys.modules, "notify", notify_module)
@@ -134,3 +158,52 @@ async def test_pending_send_is_referenced_until_done(fake_notify: list[FakeNotif
 
     await drain_tasks()
     assert not callback._pending
+
+
+@pytest.mark.asyncio
+async def test_email_alert_goes_to_configured_addresses(
+    fake_notify: list[FakeNotify], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The email provider sends to every configured address and closes."""
+    monkeypatch.setattr(notifications, "QS_SCHEDULER_ALERT_EMAILS", "a@example.com, b@example.com")
+
+    notifications.AlertCallback(provider="email")("job-1", "daily", RuntimeError("failure"))
+    await drain_tasks()
+
+    sent = fake_notify[0].sent[0]
+    assert fake_notify[0].provider == "email"
+    assert [actor.account.address for actor in sent["recipient"]] == ["a@example.com", "b@example.com"]
+    assert "daily (job-1) failed" in sent["subject"]
+    assert fake_notify[0].closed
+
+
+@pytest.mark.asyncio
+async def test_slack_alert_goes_to_configured_channel(
+    fake_notify: list[FakeNotify], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The slack provider posts to the configured channel."""
+    monkeypatch.setattr(notifications, "QS_SCHEDULER_ALERT_SLACK_CHANNEL", "C123")
+
+    notifications.AlertCallback(provider="slack")("job-1", "daily", RuntimeError("failure"))
+    await drain_tasks()
+
+    sent = fake_notify[0].connection.sent[0]
+    assert fake_notify[0].provider == "slack"
+    assert sent["recipient"][0].channel_id == "C123"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "provider,setting",
+    [("email", "QS_SCHEDULER_ALERT_EMAILS"), ("slack", "QS_SCHEDULER_ALERT_SLACK_CHANNEL")],
+)
+async def test_missing_recipient_sends_nothing(
+    fake_notify: list[FakeNotify], monkeypatch: pytest.MonkeyPatch, provider: str, setting: str
+) -> None:
+    """Without a recipient no provider is built."""
+    monkeypatch.setattr(notifications, setting, None)
+
+    notifications.AlertCallback(provider=provider)("job-1", "daily", RuntimeError("failure"))
+    await drain_tasks()
+
+    assert not fake_notify

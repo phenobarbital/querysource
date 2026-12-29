@@ -15,6 +15,8 @@ from querysource.conf import (
     EVENT_CHAT_BOT,
     EVENT_CHAT_ID,
     QS_SCHEDULER_ALERT_COOLDOWN,
+    QS_SCHEDULER_ALERT_EMAILS,
+    QS_SCHEDULER_ALERT_SLACK_CHANNEL,
     QS_SCHEDULER_ALERT_URL,
     QS_SCHEDULER_NOTIFY,
 )
@@ -85,24 +87,56 @@ class AlertCallback:
 
     async def _send(self, provider: str, message: str) -> None:
         """Send an alert through async-notify, swallowing integration failures."""
+        senders = {"telegram": self._send_telegram, "email": self._send_email, "slack": self._send_slack}
+        sender = senders.get(provider)
+        if sender is None:
+            logger.warning("Unknown scheduler alert provider %s", provider)
+            return
         try:
-            from notify import Notify
-
-            if provider == "telegram":
-                if not EVENT_CHAT_BOT or not EVENT_CHAT_ID:
-                    logger.warning("Scheduler Telegram alert credentials are not configured")
-                    return
-                from notify.models import Chat
-
-                chat = Chat(chat_id=EVENT_CHAT_ID, chat_name="Navigator")
-                ntf = Notify("telegram", bot_token=EVENT_CHAT_BOT)
-                async with ntf as conn:
-                    await conn.send(recipient=[chat], message=message)
-                return
-
-            logger.warning("Scheduler alert provider %s is not configured", provider)
+            await sender(message)
         except Exception:
             logger.exception("Scheduler alert send failed")
+
+    async def _send_telegram(self, message: str) -> None:
+        """Send the alert to the configured Telegram chat."""
+        if not EVENT_CHAT_BOT or not EVENT_CHAT_ID:
+            logger.warning("Scheduler Telegram alert credentials are not configured")
+            return
+        from notify import Notify
+        from notify.models import Chat
+
+        chat = Chat(chat_id=EVENT_CHAT_ID, chat_name="Navigator")
+        async with Notify("telegram", bot_token=EVENT_CHAT_BOT) as conn:
+            await conn.send(recipient=[chat], message=message)
+
+    async def _send_email(self, message: str) -> None:
+        """Email the alert to QS_SCHEDULER_ALERT_EMAILS (SMTP settings come from async-notify)."""
+        addresses = [item.strip() for item in (QS_SCHEDULER_ALERT_EMAILS or "").split(",") if item.strip()]
+        if not addresses:
+            logger.warning("Scheduler email alert recipients are not configured")
+            return
+        from notify import Notify
+        from notify.models import Account, Actor
+
+        recipients = [Actor(name=item, account=Account(provider="email", address=item)) for item in addresses]
+        # The email provider connects inside send(), so only close() is ours.
+        mailer = Notify("email")
+        try:
+            await mailer.send(recipient=recipients, message=message, subject=message.splitlines()[0][:150])
+        finally:
+            await mailer.close()
+
+    async def _send_slack(self, message: str) -> None:
+        """Post the alert to the configured Slack channel."""
+        if not QS_SCHEDULER_ALERT_SLACK_CHANNEL:
+            logger.warning("Scheduler Slack alert channel is not configured")
+            return
+        from notify import Notify
+        from notify.models import Channel
+
+        channel = Channel(channel_id=QS_SCHEDULER_ALERT_SLACK_CHANNEL, channel_name="alerts")
+        async with Notify("slack") as conn:
+            await conn.send(recipient=[channel], message=message)
 
 
 class NotificationManager:

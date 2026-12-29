@@ -118,6 +118,9 @@ def test_history_section_present() -> None:
 
 - [ ] Section covers every Scope item and matches spec §2/§6.
 
+- [ ] Document `QS_SCHEDULER_ALERT_EMAILS` (comma-separated) and `QS_SCHEDULER_ALERT_SLACK_CHANNEL`
+  (falls back to `SLACK_DEFAULT_CHANNEL`), used by the email and slack alert providers.
+
 ---
 
 ## Validation Commands
