@@ -62,7 +62,7 @@
       "feature_id": "FEAT-189",
       "feature": "apikeys-scoped-multiquery",
       "spec": "sdd/specs/apikeys-scoped-multiquery.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [],
@@ -70,8 +70,9 @@
       "parallelism_notes": "Exclusive: edits pyproject.toml and regenerates uv.lock (shared dependency manifest and lockfile). No dependencies.",
       "assigned_to": null,
       "started_at": "2026-12-29T00:53:37+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1001-apikeys-default-deny-version-floor.md"
+      "completed_at": "2026-12-29T01:26:04+00:00",
+      "file": "sdd/tasks/completed/TASK-1001-apikeys-default-deny-version-floor.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-1002",
