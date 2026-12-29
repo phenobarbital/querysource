@@ -1,4 +1,5 @@
 """Client-safe OData failures and their HTTP statuses."""
+
 from __future__ import annotations
 
 from ..exceptions import QueryException
@@ -50,7 +51,7 @@ class ODataError(QueryException):
         return {"error": error}
 
     @classmethod
-    def from_qsurl(cls, err: QSUrlError) -> "ODataError":
+    def from_qsurl(cls, err: QSUrlError) -> ODataError:
         """Map a QSUrlError to its client-safe OData error kind."""
         kind = _QSURL_KINDS.get(err.kind, "parse")
         return cls(kind, err.message)
