@@ -205,7 +205,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "medium",
       "effort": "S",
       "depends_on": [
@@ -215,8 +215,9 @@
       "parallelism_notes": "Takes EntitySchema / EdmProperty from TASK-984 (querysource/odata/schema.py).",
       "assigned_to": null,
       "started_at": "2026-12-29T14:18:30+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-986-odata-csdl-service-document.md"
+      "completed_at": "2026-12-29T14:29:53+00:00",
+      "file": "sdd/tasks/completed/TASK-986-odata-csdl-service-document.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-987",
