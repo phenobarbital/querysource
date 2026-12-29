@@ -441,6 +441,7 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         groups: tuple[str, ...] = ("readers",),
         denied: tuple[str, ...] = (),
         outer: tuple = (),
+        pbac: bool = True,
     ) -> SimpleNamespace:
         for name in ("defaults.yaml", "apikeys.yaml"):
             shutil.copy(_POLICIES / name, tmp_path / name)
@@ -448,7 +449,7 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
             'version: "1.0"\ndefaults:\n  effect: deny\npolicies:\n' + "".join((_owner(*owner), *grants))
         )
         monkeypatch.setattr("querysource.services.QS_POLICY_PATH", str(tmp_path))
-        monkeypatch.setattr("querysource.services.QS_PBAC_ENABLED", True)
+        monkeypatch.setattr("querysource.services.QS_PBAC_ENABLED", pbac)
         monkeypatch.setattr("querysource.template.parser.BASE_DIR", tmp_path)
         (tmp_path / "templates").mkdir(exist_ok=True)
         app = web.Application()
@@ -471,7 +472,8 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         app["qs_definition_repository"] = repo
         monkeypatch.setattr(MultiQS, "get_definition_repository", AsyncMock(return_value=repo))
         audit = AsyncMock()
-        monkeypatch.setattr(app["abac"]._auditlog, "log", audit)
+        if pbac:
+            monkeypatch.setattr(app["abac"]._auditlog, "log", audit)
 
         backend = APIKeyAuth(user_model=MagicMock())
         claims = {"user_id": 7, "username": "reader", "groups": list(groups), "roles": []}
@@ -711,7 +713,7 @@ async def test_owner_principal_denial_returns_404(keyed: Callable, monkeypatch: 
 
 @pytest.mark.asyncio
 async def test_session_caller_skips_key_decision(keyed: Callable, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A session run has no key decision, principal, validator or keyed status mapping."""
+    """A session run has no key decision, validator or keyed status mapping."""
     decide = AsyncMock()
     monkeypatch.setattr(QueryHandler, "_authorize_key", decide)
     run = await keyed()
@@ -719,7 +721,8 @@ async def test_session_caller_skips_key_decision(keyed: Callable, monkeypatch: p
     response = await run.client.post(_PATH, json=body)
     assert response.status == 200
     decide.assert_not_awaited()
-    assert {child.principal for child in run.started} == {None}
+    # Children run as the session user; MultiQS itself gets no principal.
+    assert {child.principal.user_id for child in run.started} == {"7"}
     kwargs = run.built[0]
     assert kwargs["principal"] is None
     assert kwargs["keyed_body_validator"] is None
@@ -728,6 +731,23 @@ async def test_session_caller_skips_key_decision(keyed: Callable, monkeypatch: p
     # Without the key, QueryAccessDenied keeps the generic query error it had before.
     monkeypatch.setattr(MultiQS, "query", AsyncMock(side_effect=QueryAccessDenied()))
     assert (await run.client.get(_PATH)).status == 400
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("pbac", [True, False])
+async def test_handler_passes_credential_context(keyed: Callable, pbac: bool) -> None:
+    """MultiQS gets the app and session that pick database credentials, with or without PBAC."""
+    run = await keyed(pbac=pbac)
+    app = run.client.server.app
+    assert (app.get("security") is not None) is pbac
+
+    assert (await run.client.get(_PATH)).status == 200
+
+    context_app, context_session = run.built[0]["credential_context"]
+    assert context_app is app
+    assert context_session is run.built[0]["user_session"]
+    assert context_session[conf.AUTH_SESSION_OBJECT]["user_id"] == 7
+    assert {child.principal.user_id for child in run.started} == {"7"}
 
 
 @pytest.mark.asyncio

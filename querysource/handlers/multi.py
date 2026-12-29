@@ -780,7 +780,9 @@ class QueryHandler(AbstractHandler):
             files=list((_files or {}).keys()),
             has_raw_query=_has_raw,
         )
-        _user_session = request.get('user_session')  # memoized by _get_user_session above
+        # With PBAC disabled no pre-flight has memoized the session yet; children still
+        # need it for row filtering and credentials, as on the single-query route.
+        _user_session = await self._get_user_session(request)
 
         # Owner-aware execution: TenantQueryHandler.query() stashes the
         # resolved tenant selector on request['qs_tenant'] before
@@ -802,6 +804,8 @@ class QueryHandler(AbstractHandler):
                 functools.partial(self._authorize_children, request)
             ),
             user_session=_user_session,
+            # The same app and session the single-query route resolves credentials from.
+            credential_context=(request.app, _user_session) if _user_session is not None else None,
             identity_context=SourceIdentityContext.from_request(request, _user_session),
             tenant=_tenant,
             definition=request.get('qs_definition'),
