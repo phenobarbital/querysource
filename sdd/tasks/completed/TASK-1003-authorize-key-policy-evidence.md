@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-189 — Scoped API keys for stored MultiQuery pipelines under strict ABAC
 **Spec**: `sdd/specs/apikeys-scoped-multiquery.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: L (4-8h)
 **Depends-on**: TASK-1000, TASK-1001, TASK-1002
@@ -356,10 +356,15 @@ When you pick up this task:
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**: <session or agent ID>
-**Date**: YYYY-MM-DD
-**Notes**: What was implemented, any deviations from scope, issues encountered.
+- Task: TASK-1003
+- Feature: apikeys-scoped-multiquery
+- Implementation SHA: 612977639821e31a4c52b78983b6c82db5894fc2
+- Closed at (UTC): 2026-12-29T02:38:40+00:00
+- Fix commits: none
 
-**Deviations from spec**: none | describe if any
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| seat_summary | Seat: sonnet, then gpt-6.2-sol · Backend: native, codex · Model: sonnet, gpt-6.2-sol · Attempts: 2 · Duration: 65s (attempt 2; attempt 1 n/a) · Tokens: n/a |

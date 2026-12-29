@@ -103,7 +103,7 @@
       "feature_id": "FEAT-189",
       "feature": "apikeys-scoped-multiquery",
       "spec": "sdd/specs/apikeys-scoped-multiquery.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "L",
       "depends_on": [
@@ -115,8 +115,9 @@
       "parallelism_notes": "Calls pipeline_capabilities from TASK-1000 (querysource/queries/multi/__init__.py); extends tests/auth/test_apikey_multiquery.py and loads policies/apikeys.yaml, both created by TASK-1001; modifies querysource/handlers/multi.py after TASK-1002 and uses its 5-argument _authorize_pipeline signature.",
       "assigned_to": null,
       "started_at": "2026-12-29T01:26:09+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1003-authorize-key-policy-evidence.md"
+      "completed_at": "2026-12-29T02:38:40+00:00",
+      "file": "sdd/tasks/completed/TASK-1003-authorize-key-policy-evidence.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-1004",
