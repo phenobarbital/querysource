@@ -152,4 +152,6 @@ async def test_history_hang_does_not_block(two_schedulers):
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+Test written ahead of TASK-940 at the owner's request (2026-12-29): 3 fake variants pass, 3 real-MongoDB variants
+skipped (no QS_TEST_MONGO_URL, motor/pymongo not installed; never run). Uses an interval trigger, not DateTrigger.
+A control with history off ran the body twice. Close once TASK-940 is done and the MongoDB variants have run.
