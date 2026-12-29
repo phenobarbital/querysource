@@ -5,7 +5,7 @@
   "type": "feature",
   "base_branch": "dev",
   "created_at": "2026-12-29T20:11:03Z",
-  "completed_at": null,
+  "completed_at": "2026-12-29T23:30:10+00:00",
   "parallel_semantics": "exclusive",
   "validation_contract": "required",
   "test_contract": {
@@ -155,7 +155,7 @@
       "feature_id": "FEAT-192",
       "feature": "handlers-multi-tech-debt",
       "spec": "sdd/specs/handlers-multi-tech-debt.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "medium",
       "effort": "M",
       "depends_on": [
@@ -165,8 +165,9 @@
       "parallelism_notes": "TASK-1011: both modify querysource/handlers/multi.py. Exclusive: edits tests/conftest.py, which every other test loads",
       "assigned_to": null,
       "started_at": "2026-12-29T22:18:54+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1012-keyed-denial-404-and-docs.md"
+      "completed_at": "2026-12-29T23:30:10+00:00",
+      "file": "sdd/tasks/completed/TASK-1012-keyed-denial-404-and-docs.md",
+      "verification": "verified"
     }
   ]
 }
