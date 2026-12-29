@@ -83,6 +83,16 @@ class FakeCollection:
             raise DuplicateKeyError("dup")
         self.documents[document["_id"]] = document
 
+    async def update_one(self, query: dict, update: dict) -> Any:
+        document = self.documents.get(query["_id"])
+        if document is None or document["status"] not in query["status"]["$in"]:
+            return types.SimpleNamespace(modified_count=0)
+        document.update(update["$set"])
+        return types.SimpleNamespace(modified_count=1)
+
+    async def index_information(self) -> dict:
+        return {options.get("name"): {} for _, options in self.indexes}
+
     async def create_index(self, keys: list, **options: Any) -> None:
         await self._wait()
         self.indexes.append((keys, options))
@@ -215,6 +225,7 @@ async def test_ensure_indexes_ttl(store: RunHistory, driver: FakeDriver) -> None
     assert [keys for keys, _ in driver.collection.indexes[1:]] == [
         [("job_id", 1), ("started_at", -1)],
         [("slug", 1), ("started_at", -1)],
+        [("started_at", -1)],
     ]
 
     driver.collection.error = RuntimeError("denied")
@@ -280,3 +291,26 @@ def test_from_conf_builds_documentdb_params(monkeypatch: pytest.MonkeyPatch) -> 
 
     monkeypatch.setattr(history, "DOCUMENTDB_HOSTNAME", None)
     assert RunHistory.from_conf() is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", ["missed", "skipped"])
+async def test_claim_takes_over_a_record_nobody_ran(store: RunHistory, driver: FakeDriver, status: str) -> None:
+    driver.collection.documents["job|t"] = {"_id": "job|t", "status": status}
+    assert await claim(store) is not None
+    assert driver.collection.documents["job|t"]["status"] == "running"
+    assert await claim(store) is None
+
+
+@pytest.mark.asyncio
+async def test_existing_ttl_index_keeps_history_enabled(store: RunHistory, driver: FakeDriver) -> None:
+    assert await store.ensure_indexes() is True
+    driver.collection.error = RuntimeError("IndexOptionsConflict")
+    driver.collection.indexes = driver.collection.indexes[:1]
+
+    async def reject_ttl_only(keys: list, **options: Any) -> None:
+        if options.get("name"):
+            raise RuntimeError("IndexOptionsConflict")
+
+    driver.collection.create_index = reject_ttl_only
+    assert await store.ensure_indexes() is True

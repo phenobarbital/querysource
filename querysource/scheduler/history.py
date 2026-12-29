@@ -7,6 +7,7 @@ by job code; every other write goes through the fire-and-forget writer.
 from __future__ import annotations
 
 import asyncio
+import copy
 import os
 import socket
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -220,12 +221,20 @@ class RunHistory:
             ([("created_at", 1)], {"expireAfterSeconds": self._ttl_days * 86400, "name": "ttl_created_at"}),
             ([("job_id", 1), ("started_at", -1)], {}),
             ([("slug", 1), ("started_at", -1)], {}),
+            ([("started_at", -1)], {}),
         )
 
         async def create() -> None:
             collection = await self._collection()
             for keys, options in indexes:
-                await collection.create_index(keys, **options)
+                try:
+                    await collection.create_index(keys, **options)
+                except Exception as exc:
+                    name = options.get("name")
+                    if not name or name not in await collection.index_information():
+                        raise
+                    # Disabling history here would disable claims: every worker would run every job.
+                    logger.warning(f"QSScheduler: keeping the existing {name} index; change it with collMod: {exc!r}")
 
         try:
             await asyncio.wait_for(create(), self.claim_timeout + self.read_timeout)
@@ -292,7 +301,12 @@ class RunHistory:
             try:
                 await collection.insert_one(document)
             except DuplicateKeyError:
-                return False
+                # A busy or late worker only recorded it as missed/skipped: nobody ran it, so take it over.
+                takeover = {key: value for key, value in document.items() if key != "_id"}
+                result = await collection.update_one(
+                    {"_id": occurrence_id, "status": {"$in": ["missed", "skipped"]}}, {"$set": takeover}
+                )
+                return result.modified_count == 1
             return True
 
         if not await asyncio.wait_for(insert(), self.claim_timeout):
@@ -601,6 +615,18 @@ async def tracked_run(admission: RunTicket | bool, writer: HistoryWriter | None)
         run_details.reset(token)
 
 
+def _latest_fire(trigger: Any, start: datetime, now: datetime) -> tuple[datetime | None, bool]:
+    """Walk from ``start`` to ``now``; return the last fire time and whether the walk hit its cap."""
+    latest = None
+    fire_time = trigger.get_next_fire_time(None, start)
+    for _ in range(_SCHEDULED_SLOT_MAX_ITERATIONS):
+        if fire_time is None or fire_time > now:
+            return latest, False
+        latest = fire_time
+        fire_time = trigger.get_next_fire_time(fire_time, fire_time + timedelta(microseconds=1))
+    return latest, True
+
+
 def scheduled_slot(trigger: Any, now: datetime, *, lookback: timedelta) -> datetime:
     """Return the latest trigger fire time at or before ``now``.
 
@@ -613,29 +639,32 @@ def scheduled_slot(trigger: Any, now: datetime, *, lookback: timedelta) -> datet
         The latest fire time at or before ``now``, or ``now`` truncated to the
         second when no fire falls within the lookback window.
     """
-    window = lookback
+    if getattr(trigger, "jitter", None):
+        # Jitter is random per call; workers must agree on the nominal slot.
+        trigger = copy.copy(trigger)
+        trigger.jitter = None
+    # Start small and widen: walking a whole day of a per-second schedule blocks the event loop.
+    empty = timedelta(0)
+    too_dense: timedelta | None = None
+    window = min(lookback, timedelta(minutes=1))
     while True:
-        start = now - window
-        fire_time = trigger.get_next_fire_time(None, start)
-        latest = None
-        iterations = 0
-        while fire_time is not None and fire_time <= now:
-            latest = fire_time
-            iterations += 1
-            if iterations >= _SCHEDULED_SLOT_MAX_ITERATIONS:
-                break
-            fire_time = trigger.get_next_fire_time(fire_time, fire_time + timedelta(microseconds=1))
-        if iterations < _SCHEDULED_SLOT_MAX_ITERATIONS:
-            if latest is not None:
-                return latest
-            fallback = now.replace(microsecond=0)
-            logger.debug("QSScheduler: no scheduled fire time found at %s", now)
-            return fallback
-        shorter = window / 2
-        if shorter <= timedelta(microseconds=1):
-            logger.debug("QSScheduler: scheduled slot walk reached its iteration cap")
-            return now.replace(microsecond=0)
-        window = shorter
+        latest, capped = _latest_fire(trigger, now - window, now)
+        if latest is not None and not capped:
+            return latest
+        if capped:
+            too_dense = window
+        elif window >= lookback:
+            break
+        else:
+            empty = window
+        if too_dense is None:
+            window = min(window * 8, lookback)
+        elif too_dense - empty > timedelta(microseconds=1):
+            window = empty + (too_dense - empty) / 2
+        else:
+            break
+    logger.debug("QSScheduler: no scheduled fire time found at %s", now)
+    return now.replace(microsecond=0)
 
 
 def occurrence_id(job_id: str, slot: datetime) -> str:

@@ -93,3 +93,31 @@ async def test_slot_failure_is_open(setup_scheduler):
     with patch("querysource.scheduler.scheduler.scheduled_slot", side_effect=ValueError("bad trigger")):
         assert await scheduler.admit(None, "foo", "query_foo") is True
     scheduler._history.claim.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "job,target",
+    [(scheduled_query_job, "querysource.queries.qs.QS"), (cache_refresh_job, "querysource.queries.qs.QS")],
+)
+async def test_returned_error_is_a_failure(job, target):
+    """QS.query() reports SQL errors in its return value, without raising."""
+    writer = SimpleNamespace(finish=Mock())
+    notifications = SimpleNamespace(notify=Mock())
+    query = SimpleNamespace(query=AsyncMock(return_value=[None, "Postgres Error: conflict with recovery"]))
+    with patch(target, return_value=query):
+        await job("foo", notifications, job_id="query_foo", guard=AsyncMock(return_value=ticket()), writer=writer)
+
+    assert writer.finish.call_args.kwargs["status"] == "failed"
+    assert "conflict with recovery" in writer.finish.call_args.kwargs["error"]
+    notifications.notify.assert_called_once()
+
+
+async def test_last_occurrence_is_still_claimed(setup_scheduler):
+    """APScheduler removes a finishing job before its last run executes."""
+    scheduler = setup_scheduler
+    run = ticket()
+    scheduler._registered_jobs = {"query_foo": SimpleNamespace(trigger=Mock(), kwargs={})}
+    scheduler._scheduler.get_job.return_value = None
+    scheduler._history.claim.return_value = run
+    with patch("querysource.scheduler.scheduler.scheduled_slot", return_value=run.scheduled_for):
+        assert await scheduler.admit(None, "foo", "query_foo") is run

@@ -40,7 +40,6 @@ from querysource.conf import (
     QS_SCHEDULER_HISTORY_DRAIN_TIMEOUT,
     QS_SCHEDULER_INTERVAL_ANCHOR,
     QS_SCHEDULER_MAX_INSTANCES,
-    QS_SCHEDULER_NOTIFY,
     QS_SCHEDULER_SLOT_LOOKBACK,
     QS_SCHEDULER_TIMEZONE,
 )
@@ -56,6 +55,7 @@ from querysource.scheduler.history import (
 )
 from querysource.scheduler.jobs import (
     cache_refresh_job,
+    has_runs_in_flight,
     scheduled_multiqs_job,
     scheduled_query_job,
 )
@@ -155,6 +155,7 @@ class RunInProgress(Exception):
     """A manual run of the job is still running."""
 
     def __init__(self, run_id: str) -> None:
+        """Keep the id of the run already in progress."""
         super().__init__(run_id)
         self.run_id = run_id
 
@@ -170,6 +171,7 @@ class QSScheduler:
     _history: RunHistory | None = None
     _writer: HistoryWriter | None = None
     _alerts: AlertCallback | None = None
+    _registered_jobs: dict | None = None
 
     def __init__(self, loop: asyncio.AbstractEventLoop = None):
         self.logger = logger
@@ -445,6 +447,10 @@ class QSScheduler:
 
     def _apply_scheduler_options(self, row: dict, job_id: str, *, attributes: dict | None = None) -> None:
         """Apply notification and paused flags after registering a job."""
+        # APScheduler drops a job before running its last occurrence; admit() still needs its trigger.
+        if self._registered_jobs is None:
+            self._registered_jobs = {}
+        self._registered_jobs[job_id] = self._scheduler.get_job(job_id)
         if attributes is None:
             attributes = row.get("attributes") or {}
             if isinstance(attributes, str):
@@ -801,6 +807,15 @@ class QSScheduler:
         if pending:
             self.logger.warning("QSScheduler: %d manual run(s) did not stop in time", len(pending))
 
+    async def _wait_for_cancelled_runs(self) -> None:
+        """Wait, bounded, until cancelled scheduled runs have enqueued their outcome."""
+        deadline = asyncio.get_running_loop().time() + QS_SCHEDULER_HISTORY_DRAIN_TIMEOUT
+        # AsyncIOScheduler defers its shutdown to the next loop iteration.
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        while has_runs_in_flight() and asyncio.get_running_loop().time() < deadline:  # noqa: ASYNC110 - no event
+            await asyncio.sleep(0.05)
+
     def pause_slug_jobs(self, slug: str, store: QueryStore) -> list:
         """Pause this worker's running jobs for ``slug`` in ``store``; return the paused ids.
 
@@ -848,6 +863,8 @@ class QSScheduler:
 
     async def admit(self, store: QueryStore, slug: str, job_id: str | None) -> RunTicket | bool:
         """Admit an existing, unpaused occurrence, claiming it when history is enabled."""
+        # Read before the round trip below, so workers do not straddle a slot boundary.
+        now = datetime.now(timezone.utc)
         if self._repository is not None:
             try:
                 present, paused = await self._repository.schedule_state(store, slug)
@@ -873,9 +890,10 @@ class QSScheduler:
             return True
         job = self._scheduler.get_job(job_id) if self._scheduler is not None else None
         if job is None:
+            job = (self._registered_jobs or {}).get(job_id)
+        if job is None:
             return True
         try:
-            now = datetime.now(timezone.utc)
             slot = scheduled_slot(job.trigger, now, lookback=timedelta(seconds=QS_SCHEDULER_SLOT_LOOKBACK))
             ticket = await self._history.claim(
                 occurrence_id=occurrence_id(job_id, slot),
@@ -1029,9 +1047,9 @@ class QSScheduler:
                     self._writer.abandon_local(self._history.host, sorted(dead_pids))
             except Exception as exc:
                 self.logger.warning("QSScheduler: could not abandon local runs: %s", exc)
-        if QS_SCHEDULER_NOTIFY.lower() != "none":
-            self._alerts = AlertCallback(per_job=self._job_notify)
-            self.add_notification_callback(self._alerts)
+        # Registered even when the global provider is "none": a job may override it.
+        self._alerts = AlertCallback(per_job=self._job_notify)
+        self.add_notification_callback(self._alerts)
 
         # Discovery is already complete (see docstring); enumerate every
         # unique eligible physical store, falling back to just the
@@ -1116,11 +1134,13 @@ class QSScheduler:
         """
         # Before the drain, so the "failed" updates of cancelled runs are flushed.
         await self._cancel_manual_runs()
-        if self._writer is not None:
-            await self._writer.drain()
+        # Stop first: it cancels running jobs, and nothing new fires during the drain.
         if self._scheduler and self._scheduler.running:
             self._scheduler.shutdown(wait=True)
+            await self._wait_for_cancelled_runs()
             self.logger.info("QSScheduler stopped")
+        if self._writer is not None:
+            await self._writer.drain()
         if self._history is not None:
             await self._history.close()
 

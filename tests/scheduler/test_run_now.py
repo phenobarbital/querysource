@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import datetime, timezone
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -166,3 +167,21 @@ async def test_claim_failure_starts_nothing(scheduler):
     with pytest.raises(HistoryUnavailable):
         await scheduler.run_now(JOB_ID, user=None)
     assert not scheduler._manual_tasks
+
+
+async def test_shutdown_records_a_running_scheduled_job(scheduler):
+    """The drain must happen after the scheduler cancels its running jobs."""
+    scheduler._repository = SimpleNamespace(schedule_state=AsyncMock(return_value=(True, False)))
+    job = scheduler._scheduler.get_job(JOB_ID)
+    job.modify(kwargs={**job.kwargs, "guard": partial(scheduler.admit, None), "writer": scheduler._writer})
+    with patch("querysource.queries.qs.QS", return_value=_query(_blocked)):
+        scheduler._scheduler.start()
+        scheduler._scheduler.get_job(JOB_ID).modify(next_run_time=datetime.now(timezone.utc))
+        for _ in range(100):
+            if scheduler._history.statuses:
+                break
+            await asyncio.sleep(0.01)
+        await asyncio.sleep(0.01)
+        await scheduler.shutdown({})
+
+    assert list(scheduler._history.statuses.values()) == ["failed"]

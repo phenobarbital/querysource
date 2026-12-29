@@ -329,8 +329,7 @@ pause.
 
 Failures send one alert per failed occurrence through the configured async
 provider. A job-level `attributes.scheduler.notify` override takes precedence
-over `QS_SCHEDULER_NOTIFY`, except when `QS_SCHEDULER_NOTIFY` is `none`, which
-turns alerting off for every job. Telegram uses `EVENT_CHAT_BOT` and `EVENT_CHAT_ID`;
+over `QS_SCHEDULER_NOTIFY`, including when the global value is `none`. Telegram uses `EVENT_CHAT_BOT` and `EVENT_CHAT_ID`;
 email uses the comma-separated `QS_SCHEDULER_ALERT_EMAILS`; Slack uses
 `QS_SCHEDULER_ALERT_SLACK_CHANNEL` and falls back to `SLACK_DEFAULT_CHANNEL`.
 Send failures are logged and never raised. Fail-open history-unavailable alerts

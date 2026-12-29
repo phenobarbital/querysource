@@ -42,6 +42,11 @@ def _owner_key(owner: TenantOwnerEnvelope | None, slug: str) -> tuple:
     return (owner.get("schema"), owner.get("table"), slug)
 
 
+def has_runs_in_flight() -> bool:
+    """True while any scheduled or manual run is executing in this worker."""
+    return bool(_IN_FLIGHT)
+
+
 def in_flight(store: Any, slug: str) -> bool:
     """True when a scheduled run of ``slug`` in ``store`` is executing in this worker.
 
@@ -67,6 +72,13 @@ def _running(owner: TenantOwnerEnvelope | None, slug: str):
             _IN_FLIGHT[key] = remaining
         else:
             _IN_FLIGHT.pop(key, None)
+
+
+def _raise_query_error(outcome: Any) -> None:
+    """Raise the error ``QS.query()`` returns, instead of raising, in ``[result, error]``."""
+    if isinstance(outcome, (list, tuple)) and len(outcome) == 2 and outcome[1]:
+        error = outcome[1]
+        raise error if isinstance(error, BaseException) else RuntimeError(str(error))
 
 
 async def _revalidate_owner(query_obj: Any, owner: TenantOwnerEnvelope, slug: str) -> None:
@@ -142,7 +154,7 @@ async def scheduled_query_job(
                 qs = QS(slug=slug, tenant=tenant)
                 if owner is not None:
                     await _revalidate_owner(qs, owner, slug)
-                await qs.query()
+                _raise_query_error(await qs.query())
     except Exception as exc:
         logger.warning(
             "Scheduled job failed for slug '%s' (%s): %s",
@@ -276,7 +288,7 @@ async def cache_refresh_job(
                 qs = QS(slug=slug, tenant=tenant)
                 if owner is not None:
                     await _revalidate_owner(qs, owner, slug)
-                await qs.query()
+                _raise_query_error(await qs.query())
     except Exception as exc:
         logger.warning(
             "Cache refresh job failed for slug '%s' (%s): %s",

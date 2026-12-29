@@ -102,3 +102,27 @@ def test_interval_anchor_uses_scheduler_timezone(scheduler):
     trigger = scheduler._parse_trigger("interval", {"hours": 1})
 
     assert str(trigger.timezone) == "Asia/Kolkata"
+
+
+@pytest.mark.parametrize("kind", ["cron", "interval"])
+def test_jitter_does_not_change_the_slot(scheduler, kind):
+    schedule = {"cron": {"minute": "*/5"}, "interval": {"minutes": 5}}[kind]
+    trigger = scheduler._parse_trigger(kind, {**schedule, "jitter": 60, "timezone": "UTC"})
+    now = datetime(2026, 6, 15, 6, 14, 30, tzinfo=timezone.utc)
+
+    slots = {scheduled_slot(trigger, now, lookback=timedelta(days=1)) for _ in range(5)}
+
+    assert slots == {datetime(2026, 6, 15, 6, 10, tzinfo=timezone.utc)}
+    assert trigger.jitter == 60
+
+
+@pytest.mark.parametrize("hour,expected", [("*", (6, 14, 30)), ("1-4", (4, 59, 59))])
+def test_dense_schedule_slot(scheduler, hour, expected):
+    trigger = scheduler._parse_trigger("cron", {"hour": hour, "minute": "*", "second": "*", "timezone": "UTC"})
+    now = datetime(2026, 6, 15, 6, 14, 30, tzinfo=timezone.utc) if hour == "*" else datetime(
+        2026, 6, 15, 9, 0, tzinfo=timezone.utc
+    )
+
+    assert scheduled_slot(trigger, now, lookback=timedelta(days=1)) == now.replace(
+        hour=expected[0], minute=expected[1], second=expected[2]
+    )
