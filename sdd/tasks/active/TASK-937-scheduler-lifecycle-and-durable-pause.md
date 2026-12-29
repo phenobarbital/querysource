@@ -53,7 +53,8 @@ It also adds `set_job_paused_durable`, used by PATCH (TASK-939).
   3. `self.set_job_paused(job_id, paused)`.
 
   It returns False when the job is unknown here.
-- `shutdown`: `await self._writer.drain()` before stopping the scheduler.
+- `shutdown`: `await self._writer.drain()` before stopping the scheduler, then `await history.close()`
+  on the `RunHistory` built at startup (TASK-930).
 
 **NOT in scope**: run now (TASK-938), HTTP (TASK-939).
 

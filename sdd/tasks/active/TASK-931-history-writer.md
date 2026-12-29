@@ -67,7 +67,7 @@ from contextlib import asynccontextmanager       # stdlib
 # querysource/scheduler/history.py (TASK-930)
 class RunHistory:
     host: str; pid: int
-    def _collection(self) -> Any
+    async def _collection(self) -> Any          # await it; connects through asyncdb on first use
 @dataclass(frozen=True, slots=True)
 class RunTicket: run_id, job_id, slug, kind, scheduled_for, trigger, started_at
 ```
