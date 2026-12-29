@@ -286,6 +286,12 @@ Fix: on the host run `parrot sdd worktree sync-base FEAT-191`, rebuild Cython an
 Held attempts, unresolved and preserved: `ac1bdb75065e43aaaa909c21ad3252d5`,
 `484b0ea3ab5d4e99b7be682ab294be1f` (the later one, with more tests).
 
+**STILL BLOCKED 2026-12-30** — the base was not synced (`HEAD` lacks FEAT-188). Both recovery reports were read
+(their excerpts are truncated); no decision is recorded and both holds remain. Resume them with execution
+`3b63277c-cce1-4ca3-9057-48467e46a3bc`; a new execution id gets `recovery_scope_mismatch`. TASK-1021 to TASK-1023
+could not be dispatched either: `coder_plan` keeps TASK-1020 in the first chunk and refuses other task ids
+(`task_not_in_plan`).
+
 **Completed by**:
 **Date**:
 **Notes**:
