@@ -17,6 +17,7 @@ Reserved JSON sub-key:
 import asyncio
 import hashlib
 import json
+import os
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from functools import partial
@@ -24,6 +25,7 @@ from typing import Any, Optional, Union
 from urllib.parse import quote
 
 from aiohttp import web
+from apscheduler.events import EVENT_JOB_MAX_INSTANCES, EVENT_JOB_MISSED, JobExecutionEvent
 from apscheduler.executors.asyncio import AsyncIOExecutor
 from apscheduler.jobstores.memory import MemoryJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -36,6 +38,7 @@ from querysource.conf import (
     QS_SCHEDULER_COALESCE,
     QS_SCHEDULER_INTERVAL_ANCHOR,
     QS_SCHEDULER_MAX_INSTANCES,
+    QS_SCHEDULER_NOTIFY,
     QS_SCHEDULER_SLOT_LOOKBACK,
     QS_SCHEDULER_TIMEZONE,
 )
@@ -170,6 +173,7 @@ class QSScheduler:
         # connection_factory from QuerySource's own connection (TASK-720),
         # not a scheduler-owned one.
         self._repository: DefinitionRepository | None = None
+        self._job_notify: dict[str, str] = {}
 
     def _create_scheduler(self) -> AsyncIOScheduler:
         """Create an AsyncIOScheduler with MemoryJobStore and AsyncIOExecutor."""
@@ -323,6 +327,11 @@ class QSScheduler:
             store = self._registry.resolve()
         slug = row["query_slug"]
         attributes = row.get("attributes") or {}
+        if isinstance(attributes, str):
+            try:
+                attributes = json.loads(attributes)
+            except json.JSONDecodeError:
+                attributes = {}
         scheduler_def = attributes.get("scheduler")
         if not scheduler_def:
             return None
@@ -387,6 +396,7 @@ class QSScheduler:
                     "identity_auth": getattr(self, "_auth", None),
                 },
             )
+            self._apply_scheduler_options(row, job_id, attributes=attributes)
             self.logger.info("Registered scheduled multi-query job: %s", job_id)
             return job_id
 
@@ -409,8 +419,29 @@ class QSScheduler:
                 "writer": self._writer,
             },
         )
+        self._apply_scheduler_options(row, job_id, attributes=attributes)
         self.logger.info(f"Registered scheduled query job: {job_id}")
         return job_id
+
+    def _apply_scheduler_options(
+        self, row: dict, job_id: str, *, attributes: dict | None = None
+    ) -> None:
+        """Apply notification and paused flags after registering a job."""
+        if attributes is None:
+            attributes = row.get("attributes") or {}
+            if isinstance(attributes, str):
+                try:
+                    attributes = json.loads(attributes)
+                except json.JSONDecodeError:
+                    attributes = {}
+        scheduler_def = attributes.get("scheduler") or {}
+        notify = scheduler_def.get("notify")
+        if notify:
+            if not hasattr(self, "_job_notify"):
+                self._job_notify = {}
+            self._job_notify[job_id] = notify
+        if scheduler_def.get("paused"):
+            self.set_job_paused(job_id, True)
 
     def _load_scheduled_queries(self, rows: list) -> int:
         """Register ScheduledQueryJob for rows with attributes.scheduler.
@@ -477,6 +508,7 @@ class QSScheduler:
                 "writer": self._writer,
             },
         )
+        self._apply_scheduler_options(row, job_id)
         self.logger.info(f"Registered cache refresh job: {job_id}")
         return job_id
 
@@ -634,6 +666,50 @@ class QSScheduler:
             self._scheduler.resume_job(job_id)
             self.logger.info("Resumed scheduler job: %s", job_id)
         return True
+
+    def _on_job_skipped(self, event: JobExecutionEvent) -> None:
+        """Enqueue a history event for a missed or max-instances job."""
+        if self._writer is None:
+            return
+        job = self._scheduler.get_job(event.job_id) if self._scheduler is not None else None
+        if job is None:
+            return
+        kwargs = job.kwargs or {}
+        status = "missed" if event.code == EVENT_JOB_MISSED else "skipped"
+        self._writer.skipped(
+            occurrence_id=occurrence_id(event.job_id, event.scheduled_run_time),
+            job_id=event.job_id,
+            slug=kwargs.get("slug", event.job_id),
+            kind=kwargs.get("kind") or _kind_of(event.job_id),
+            owner=kwargs.get("owner"),
+            scheduled_for=event.scheduled_run_time,
+            status=status,
+        )
+
+    async def set_job_paused_durable(
+        self,
+        job_id: str,
+        paused: bool,
+        *,
+        user: str | None,
+        reason: str | None = None,
+    ) -> bool:
+        """Persist a job's pause state and apply it to the local scheduler."""
+        job = self._scheduler.get_job(job_id) if self._scheduler is not None else None
+        if job is None or self._repository is None:
+            return False
+        kwargs = job.kwargs or {}
+        slug = kwargs.get("slug")
+        if not slug:
+            return False
+        owner = kwargs.get("owner") or {}
+        store = self._registry.resolve(owner["schema"]) if owner else self._registry.resolve()
+        ok = await self._repository.set_schedule_paused(
+            store, slug, paused=paused, user=user, reason=reason
+        )
+        if not ok:
+            return False
+        return self.set_job_paused(job_id, paused)
 
     def pause_slug_jobs(self, slug: str, store: QueryStore) -> list:
         """Pause this worker's running jobs for ``slug`` in ``store``; return the paused ids.
@@ -838,6 +914,35 @@ class QSScheduler:
         self.logger.info("QSScheduler: creating AsyncIOScheduler instance")
         self._scheduler = self._create_scheduler()
 
+        self._history = RunHistory.from_conf()
+        if self._history is not None and not await self._history.ensure_indexes():
+            self.logger.warning("QSScheduler: run history disabled (DocumentDB indexes unavailable)")
+            self._history = None
+        if self._history is not None:
+            self._writer = HistoryWriter(self._history)
+            self._writer.start()
+            try:
+                running, _ = await self._history.list_runs(status="running", limit=200)
+                dead_pids = set()
+                for run in running:
+                    if run.get("host") != self._history.host:
+                        continue
+                    pid = run.get("pid")
+                    if isinstance(pid, int):
+                        try:
+                            os.kill(pid, 0)
+                        except ProcessLookupError:
+                            dead_pids.add(pid)
+                        except PermissionError:
+                            continue
+                if dead_pids:
+                    self._writer.abandon_local(self._history.host, sorted(dead_pids))
+            except Exception as exc:
+                self.logger.warning("QSScheduler: could not abandon local runs: %s", exc)
+        if QS_SCHEDULER_NOTIFY.lower() != "none":
+            self._alerts = AlertCallback(per_job=self._job_notify)
+            self.add_notification_callback(self._alerts)
+
         # Discovery is already complete (see docstring); enumerate every
         # unique eligible physical store, falling back to just the
         # configured/legacy default when discovery found none.
@@ -897,7 +1002,12 @@ class QSScheduler:
             f"and {total_cache_count} cache refresh jobs "
             f"from {len(stores)} store(s)"
         )
+        if self._alerts is not None:
+            self._alerts.per_job = self._job_notify
         # Start the scheduler
+        self._scheduler.add_listener(
+            self._on_job_skipped, EVENT_JOB_MISSED | EVENT_JOB_MAX_INSTANCES
+        )
         self._scheduler.start()
         self.logger.info(
             "QSScheduler started with %d active job(s)",
@@ -916,9 +1026,13 @@ class QSScheduler:
         Args:
             app: The aiohttp web application.
         """
+        if self._writer is not None:
+            await self._writer.drain()
         if self._scheduler and self._scheduler.running:
             self._scheduler.shutdown(wait=True)
             self.logger.info("QSScheduler stopped")
+        if self._history is not None:
+            await self._history.close()
 
     def add_notification_callback(self, callback: Callable) -> None:
         """Register a callback invoked on job errors.
