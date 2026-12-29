@@ -1,0 +1,179 @@
+{
+  "feature": "apikeys-scoped-multiquery",
+  "feature_id": "FEAT-189",
+  "spec": "sdd/specs/apikeys-scoped-multiquery.spec.md",
+  "type": "feature",
+  "base_branch": "dev",
+  "created_at": "2026-12-29T00:23:12Z",
+  "completed_at": null,
+  "parallel_semantics": "exclusive",
+  "validation_contract": "required",
+  "test_contract": {
+    "schema": 2,
+    "runners": [
+      {
+        "kind": "pytest",
+        "targets": [
+          "tests/multi/test_pipeline_capabilities.py",
+          "tests/auth/test_apikey_multiquery.py",
+          "tests/auth/test_service_apikey.py",
+          "tests/handlers/test_multiquery_stored_preflight.py",
+          "tests/handlers/test_multiquery_pbac_smoke.py",
+          "tests/multi/test_multiqs_principal.py",
+          "tests/tenants/test_tenant_policy_preflight.py",
+          "tests/test_multiquery_write_gate_http.py",
+          "tests/test_multiquery_hooks_gate_http.py"
+        ],
+        "settings": {
+          "markers": ""
+        },
+        "tiers": [
+          "task",
+          "merge",
+          "feature"
+        ]
+      }
+    ],
+    "digest": "sha256:3859312f7a8db6e3615cd421339b34b5de32da3c52a28374823a565b775ccb83"
+  },
+  "tasks": [
+    {
+      "id": "TASK-1000",
+      "slug": "pipeline-capability-classifier",
+      "title": "Pipeline capability classifier",
+      "feature_id": "FEAT-189",
+      "feature": "apikeys-scoped-multiquery",
+      "spec": "sdd/specs/apikeys-scoped-multiquery.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [],
+      "parallel": true,
+      "parallelism_notes": "No dependencies: adds pipeline_capabilities and three constants to querysource/queries/multi/__init__.py; first of the two tasks on that file.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-1000-pipeline-capability-classifier.md"
+    },
+    {
+      "id": "TASK-1001",
+      "slug": "apikeys-default-deny-version-floor",
+      "title": "Shipped API-key default deny and navigator-auth floor",
+      "feature_id": "FEAT-189",
+      "feature": "apikeys-scoped-multiquery",
+      "spec": "sdd/specs/apikeys-scoped-multiquery.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [],
+      "parallel": false,
+      "parallelism_notes": "Exclusive: edits pyproject.toml and regenerates uv.lock (shared dependency manifest and lockfile). No dependencies.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-1001-apikeys-default-deny-version-floor.md"
+    },
+    {
+      "id": "TASK-1002",
+      "slug": "multiqs-keyed-preflight",
+      "title": "MultiQS keyed body preflight, sources for the authorizer, child denials",
+      "feature_id": "FEAT-189",
+      "feature": "apikeys-scoped-multiquery",
+      "spec": "sdd/specs/apikeys-scoped-multiquery.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [
+        "TASK-1000"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Modifies the same file as TASK-1000 (querysource/queries/multi/__init__.py), so it runs after it.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-1002-multiqs-keyed-preflight.md"
+    },
+    {
+      "id": "TASK-1003",
+      "slug": "authorize-key-policy-evidence",
+      "title": "Key decision with per-action policy evidence (_authorize_key)",
+      "feature_id": "FEAT-189",
+      "feature": "apikeys-scoped-multiquery",
+      "spec": "sdd/specs/apikeys-scoped-multiquery.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "L",
+      "depends_on": [
+        "TASK-1000",
+        "TASK-1001",
+        "TASK-1002"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Calls pipeline_capabilities from TASK-1000 (querysource/queries/multi/__init__.py); extends tests/auth/test_apikey_multiquery.py and loads policies/apikeys.yaml, both created by TASK-1001; modifies querysource/handlers/multi.py after TASK-1002 and uses its 5-argument _authorize_pipeline signature.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-1003-authorize-key-policy-evidence.md"
+    },
+    {
+      "id": "TASK-1004",
+      "slug": "keyed-multiquery-http-path",
+      "title": "Open the service route to keyed stored MultiQuery",
+      "feature_id": "FEAT-189",
+      "feature": "apikeys-scoped-multiquery",
+      "spec": "sdd/specs/apikeys-scoped-multiquery.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "L",
+      "depends_on": [
+        "TASK-1003"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Calls QueryHandler._authorize_key from TASK-1003 and modifies the same files (querysource/handlers/multi.py, tests/auth/test_apikey_multiquery.py).",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-1004-keyed-multiquery-http-path.md"
+    },
+    {
+      "id": "TASK-1005",
+      "slug": "keyed-run-audit-fields",
+      "title": "Audit fields for keyed MultiQuery runs",
+      "feature_id": "FEAT-189",
+      "feature": "apikeys-scoped-multiquery",
+      "spec": "sdd/specs/apikeys-scoped-multiquery.spec.md",
+      "status": "pending",
+      "priority": "medium",
+      "effort": "S",
+      "depends_on": [
+        "TASK-1004"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Its test uses the keyed route fixture TASK-1004 adds to tests/auth/test_apikey_multiquery.py (same file), and reads request['qs_capabilities'] on a run that only TASK-1004 makes reachable.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-1005-keyed-run-audit-fields.md"
+    },
+    {
+      "id": "TASK-1006",
+      "slug": "hardening-guide-apikey-multiquery",
+      "title": "Hardening guide for keyed MultiQuery",
+      "feature_id": "FEAT-189",
+      "feature": "apikeys-scoped-multiquery",
+      "spec": "sdd/specs/apikeys-scoped-multiquery.spec.md",
+      "status": "pending",
+      "priority": "medium",
+      "effort": "S",
+      "depends_on": [
+        "TASK-1001"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Copies the grant example and the default-deny policy name from policies/apikeys.yaml, which TASK-1001 creates.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-1006-hardening-guide-apikey-multiquery.md"
+    }
+  ]
+}
