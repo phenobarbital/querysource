@@ -397,8 +397,8 @@ class AbstractHandler(BaseHandler):
         Args:
             request: The current aiohttp web request.
             datasources: Datasource or provider names to check.
-            drivers: Explicit driver names to check. When omitted, each
-                datasource name is resolved to its driver.
+            drivers: Extra driver names to check, in addition to the driver
+                of every name in ``datasources``.
 
         Raises:
             web.HTTPNotFound: When a check is denied or source resolution
@@ -409,16 +409,15 @@ class AbstractHandler(BaseHandler):
 
         names = sorted({str(name) for name in datasources if name})
         resolved_drivers = {str(driver) for driver in drivers if driver}
-        if not resolved_drivers:
-            for name in names:
-                try:
-                    resolved_drivers.add(await self._source_driver(name))
-                except Exception as err:  # pylint: disable=W0703
-                    self.logger.warning(
-                        "Unable to resolve source driver; error_type=%s",
-                        type(err).__name__,
-                    )
-                    raise web.HTTPNotFound() from err
+        for name in names:
+            try:
+                resolved_drivers.add(await self._source_driver(name))
+            except Exception as err:  # pylint: disable=W0703
+                self.logger.warning(
+                    "Unable to resolve source driver; error_type=%s",
+                    type(err).__name__,
+                )
+                raise web.HTTPNotFound() from err
 
         for name in names:
             await self._enforce_pbac(
@@ -470,19 +469,7 @@ class AbstractHandler(BaseHandler):
                     action="driver:use",
                 )
         else:
-            reported_driver = None
-            if provider_name is None:
-                provider = getattr(query, '_provider', None)
-                reported_driver = getattr(provider, '_driver', None)
-                if reported_driver is None:
-                    # Compatibility for lightweight callers that provide only
-                    # the legacy public driver marker and no query definition.
-                    reported_driver = getattr(provider, 'driver', None)
-            await self._enforce_sources(
-                request,
-                (name or 'db',),
-                (reported_driver,) if reported_driver else (),
-            )
+            await self._enforce_sources(request, (name or 'db',))
         return name, driver
 
     async def _enforce_owned_slug(

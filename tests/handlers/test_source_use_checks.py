@@ -81,6 +81,22 @@ async def test_registered_source_checks_datasource_and_driver() -> None:
     assert calls[1].kwargs["resource_type"] == ResourceType.DRIVER
 
 
+async def test_explicit_drivers_do_not_replace_resolved_drivers() -> None:
+    """Extra drivers are checked together with the drivers of the named sources."""
+    handler = _handler()
+    handler._source_driver = AsyncMock(return_value="bigquery")
+    handler._enforce_pbac = AsyncMock()
+
+    await handler._enforce_sources(_request(), ["sales"], ["mysql"])
+
+    drivers = [
+        call.kwargs["resource_name"]
+        for call in handler._enforce_pbac.await_args_list
+        if call.kwargs["resource_type"] == ResourceType.DRIVER
+    ]
+    assert drivers == ["bigquery", "mysql"]
+
+
 async def test_semantic_provider_uses_reported_names() -> None:
     """Semantic provider checks its resolved datasource and driver names."""
     handler = _handler()
