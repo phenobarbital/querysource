@@ -73,8 +73,20 @@ def _leaf_pushdown(leaf: dict, capabilities: frozenset[str]) -> tuple[str, objec
     return None
 
 
+def _mergeable_range(current: object, new: object, leaf: dict, capabilities: frozenset[str]) -> bool:
+    """True when ``new`` adds the opposite bound of a comparison already pushed for the same column."""
+    if caps.RANGE not in capabilities or leaf.get("expression") not in _CMP:
+        return False
+    if not isinstance(current, dict) or not isinstance(new, dict) or len(current) != 1 or len(new) != 1:
+        return False
+
+    current_op = next(iter(current))
+    new_op = next(iter(new))
+    return current_op in _CMP and new_op in _CMP and current_op[0] != new_op[0]
+
+
 def _split_filter(node: dict | None, capabilities: frozenset[str]) -> tuple[dict, dict | None]:
-    """Return ``(pushed_filter, residual_filter)`` per rule 3 (duplicate keys stay residual)."""
+    """Return ``(pushed_filter, residual_filter)`` with supported range bounds merged."""
     if node is None:
         return {}, None
     if "or" in node:
@@ -92,6 +104,9 @@ def _split_filter(node: dict | None, capabilities: frozenset[str]) -> tuple[dict
                 key, value = result
                 if key not in pushed:
                     pushed[key] = value
+                    continue
+                if _mergeable_range(pushed[key], value, child, capabilities):
+                    pushed[key] = {**pushed[key], **value}
                     continue
             # unpushable leaf, or duplicate pushdown key: stays residual.
             residual.append(child)
