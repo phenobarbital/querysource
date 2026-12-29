@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -40,6 +41,26 @@ _NOT_FOUND = "Entity set not found."
 _FILTER_CAPABILITIES: frozenset[str] = frozenset(
     {caps.FILTER, caps.IN_LIST, caps.NULL_CHECK, caps.TEXT_MATCH, caps.RANGE}
 )
+_SQL_TOKENS = re.compile(
+    r"'(?:[^']|'')*'|\"[^\"]*\"|`[^`]*`|--[^\n]*|/\*.*?\*/|(?P<open>\()|(?P<close>\))|(?P<order>\border\s+by\b)",
+    re.IGNORECASE | re.DOTALL,
+)
+_ORDER_CAPABILITIES: frozenset[str] = frozenset({caps.SORT, caps.LIMIT, caps.OFFSET})
+
+
+def _has_own_order(runtime: Any) -> bool:
+    """Return whether the definition orders its own result, which the parser would put first."""
+    if (getattr(runtime, "conditions", None) or {}).get("order_by"):
+        return True
+    depth = 0
+    for token in _SQL_TOKENS.finditer(str(getattr(runtime, "query_raw", "") or "")):
+        if token["open"]:
+            depth += 1
+        elif token["close"]:
+            depth -= 1
+        elif token["order"] and depth == 0:
+            return True
+    return False
 
 
 class ODataService(QSUrlService):
@@ -137,6 +158,8 @@ class ODataService(QSUrlService):
         runtime = getattr(definition, "runtime", None)
         if getattr(runtime, "filtering", None) or getattr(runtime, "user_filtering", False):
             capabilities = capabilities - _FILTER_CAPABILITIES
+        if _has_own_order(runtime):
+            capabilities = capabilities - _ORDER_CAPABILITIES
         names, _ = extract_placeholders(str(getattr(runtime, "query_raw", "") or ""))
         columns = set(names or [])
         for attribute in ("conditions", "filter_options"):

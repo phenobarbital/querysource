@@ -295,6 +295,9 @@ or a fixed condition of the slug are filtered in memory. A slug with its own
 `filtering` or with `user_filtering` sends no client filter to the database. Whenever something
 runs in memory, a result larger than `QSURL_MAX_RESIDUAL_ROWS` fails with `400`
 `cost`. See [QSURL.md](QSURL.md#pushdown-and-residual-evaluation).
+For a slug with its own outer `ORDER BY`, the requested `$orderby` and page window
+run in memory so the request order wins; this path is also bounded by
+`QSURL_MAX_RESIDUAL_ROWS`.
 
 ## Incremental refresh
 

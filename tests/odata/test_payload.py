@@ -58,6 +58,14 @@ def test_page_window():
     assert payload.page_window(None, 0, 0, 5) == (0, 5, 6)
     assert payload.page_window(7, 3, 5, 5) == (8, 2, 3)
     assert payload.page_window(0, 0, 0, 5) == (0, 0, 1)
+    assert payload.page_window(None, 2**63 - 1, 0, 5) == (2**63 - 1, 5, 6)
+    with pytest.raises(ODataError, match="requested window") as error:
+        payload.page_window(None, 2**63, 0, 5)
+    assert error.value.target == "$skip"
+
+    with pytest.raises(ODataError, match="requested window") as error:
+        payload.page_window(None, 2**63 - 1, 1, 5)
+    assert error.value.target == "$skip"
 
 
 def test_effective_order(schema):

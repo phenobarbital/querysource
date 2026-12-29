@@ -29,8 +29,9 @@ from querysource import conf
 from querysource.exceptions import DataNotFound, QueryAccessDenied, UserFilterDenied
 from querysource.handlers import odata as odata_module
 from querysource.handlers.odata import ODataService
-from querysource.models import QueryModel
+from querysource.models import QueryModel, QueryObject
 from querysource.odata import schema as schema_module
+from querysource.parsers.sql import SQLParser
 from querysource.queries.qs import QS
 from querysource.tenant_errors import TenantError
 from querysource.tenants import LoadedDefinition, QueryIdentity, QueryStore
@@ -343,6 +344,61 @@ async def test_odata_entity_set_pushdown(monkeypatch):
     env.queries[0].close.assert_awaited_once()
 
 
+async def test_odata_own_order_is_residual_across_pages(monkeypatch):
+    stored = definition(query_raw="SELECT * FROM sales ORDER BY sale_id DESC")
+    env = Env(monkeypatch, stored)
+    env.rows = list(reversed(ROWS))
+
+    pages = await env.pages({"$orderby": "amount desc"})
+
+    assert [row["sale_id"] for page in pages for row in page] == [1, 3, 5, 7, 2, 4, 6]
+    assert all(
+        not {"ordering", "_limit", "_offset"}.intersection(query.conditions) for query in env.queries
+    )
+
+
+async def test_odata_own_order_detection_matches_real_sql_parser():
+    query = "SELECT * FROM sales ORDER BY sale_id DESC"
+    runtime = definition(query_raw=query).runtime
+    parser = SQLParser(definition=None, conditions=QueryObject(query_raw=query), query=query)
+    parser.ordering = ["amount DESC"]
+
+    rendered = await parser.order_by(query)
+
+    assert odata_module._has_own_order(runtime)
+    assert odata_module._has_own_order(definition(conditions={"order_by": ["sale_id DESC"]}).runtime)
+    assert rendered == "SELECT * FROM sales ORDER BY sale_id DESC, amount DESC"
+
+
+async def test_odata_stored_ordering_is_replaced_by_request(monkeypatch):
+    stored = definition(conditions={"ordering": ["amount DESC"]})
+    env = Env(monkeypatch, stored)
+
+    status, _ = await env.read({"$orderby": "sale_id desc"})
+
+    assert status == 200
+    assert env.queries[0].conditions["ordering"] == ["sale_id DESC"]
+
+
+@pytest.mark.parametrize(
+    "query_raw",
+    [
+        "SELECT * FROM (SELECT * FROM sales ORDER BY amount) AS nested",
+        "SELECT row_number() OVER (ORDER BY amount) AS rn FROM sales",
+        "SELECT 'ORDER BY amount' AS note FROM sales",
+        "SELECT * FROM sales -- ORDER BY amount\n",
+        "SELECT * FROM sales /* ORDER BY amount */",
+    ],
+)
+def test_odata_nested_quoted_and_commented_order_stays_pushable(monkeypatch, query_raw):
+    env = Env(monkeypatch)
+    stored = definition(query_raw=query_raw)
+
+    capabilities, _ = env.service._pushdown_limits(stored, CAPS)
+
+    assert capabilities == CAPS
+
+
 async def test_odata_paging_nextlink(monkeypatch):
     env = Env(monkeypatch)
     pages = await env.pages({})
@@ -353,6 +409,30 @@ async def test_odata_paging_nextlink(monkeypatch):
     exact = await env.pages({"$top": "6"})
     assert [len(page) for page in exact] == [3, 3]
     assert [len(page) for page in await env.pages({"$skip": "4"})] == [3]
+
+
+@pytest.mark.parametrize("skip", [str(2**63), "9" * 30])
+async def test_odata_skip_beyond_int64_is_parse_error_without_query(monkeypatch, skip):
+    env = Env(monkeypatch)
+
+    status, body = await env.read({"$skip": skip})
+
+    assert status == 400
+    assert body["error"] == {
+        "code": "parse",
+        "message": "The requested window is out of range.",
+        "target": "$skip",
+    }
+    assert not env.queries
+
+
+async def test_odata_skip_at_int64_max_is_accepted(monkeypatch):
+    env = Env(monkeypatch)
+
+    status, body = await env.read({"$skip": str(2**63 - 1)})
+
+    assert status == 200 and body["value"] == []
+    assert len(env.queries) == 1
 
 
 @pytest.mark.parametrize("caps", [CAPS, NO_SORT])
