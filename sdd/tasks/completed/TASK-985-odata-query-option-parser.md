@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-188 — QuerySource OData v4 endpoint for Power BI
 **Spec**: `sdd/specs/querysource-powerbi.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: L (4-8h)
 **Depends-on**: TASK-980, TASK-981, TASK-984
@@ -309,10 +309,16 @@ def test_filter_corpus(schema, case):
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-985
+- Feature: querysource-powerbi
+- Implementation SHA: 7dfb281642d6f03c08da5824da419a3d18c24b9f
+- Closed at (UTC): 2026-12-29T17:37:42+00:00
+- Fix commits: none
 
-**Deviations from spec**: none
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| merge_tier | 340 passed, only the 2 failures and 8 errors of issue:3b86ce370b7e |
+| seat_summary | Seat: gpt-6.2-sol · Backend: codex · Model: gpt-6.2-sol · Attempts: 2 · Duration: 759s · Tokens: n/a |

@@ -183,7 +183,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "L",
       "depends_on": [
@@ -195,8 +195,9 @@
       "parallelism_notes": "Raises ODataError from TASK-981 (querysource/odata/errors.py); takes EntitySchema / EdmProperty from TASK-984 (querysource/odata/schema.py); the <partition>_date rewrite follows the spike-3 decision recorded by TASK-980 in sdd/state/FEAT-188/spike-results.md.",
       "assigned_to": null,
       "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-985-odata-query-option-parser.md"
+      "completed_at": "2026-12-29T17:37:42+00:00",
+      "file": "sdd/tasks/completed/TASK-985-odata-query-option-parser.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-986",
