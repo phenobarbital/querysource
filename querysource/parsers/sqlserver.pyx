@@ -43,6 +43,19 @@ cdef str mssql_partial_match_condition(str col, object entry, str operand):
     return f"{col} {like} {lit}{esc}"
 
 
+cdef str mssql_comparison_operand(object value):
+    """Render a comparison operand: numbers bare, booleans as 1/0, the rest quoted."""
+    if isinstance(value, bool):
+        return '1' if value else '0'
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        if value == value and value not in (float('inf'), float('-inf')):
+            return str(value)
+        return Entity.quoteString(str(value))
+    return Entity.quoteString(str(value))
+
+
 cdef class msSQLParser(SQLParser):
     """MS SQL Server Parser."""
 
@@ -67,13 +80,11 @@ cdef class msSQLParser(SQLParser):
         if isinstance(self.fields, list) and len(self.fields) > 0:
             fields = ', '.join(self.fields)
             _sql = _sql.format_map(SafeDict(fields=fields))
-        elif isinstance(self.fields, str):
+        elif isinstance(self.fields, str) and self.fields:
             fields = ', '.join(self.fields.split(','))
             _sql = _sql.format_map(SafeDict(fields=fields))
-        elif self.fields is None:
+        else:
             _sql = _sql.format_map(SafeDict(fields='*'))
-        elif '{fields}' in self.query_raw:
-            self.conditions.update({'fields': '*'})
         return _sql
 
     async def limiting(self, sql, limit=None, offset=None):
@@ -83,8 +94,7 @@ cdef class msSQLParser(SQLParser):
         if self._procedure is True:
             return _sql
         if limit:
-            limit = f"TOP {limit} {{fields}}"
-            _sql = _sql.format_map(SafeDict(fields=limit))
+            _sql = _sql.format_map(SafeDict(limit=f"TOP {limit}"))
         else:
             _sql = _sql.format_map(SafeDict(limit=''))
         return _sql
@@ -144,6 +154,13 @@ cdef class msSQLParser(SQLParser):
                         where_cond.append(
                             mssql_partial_match_condition(base_key(key), entry, next(iter(value.values())))
                         )
+                        continue
+                    if is_comparison_dict(value):
+                        parts = [
+                            f"{base_key(key)} {op} {mssql_comparison_operand(v)}"
+                            for op, v in value.items()
+                        ]
+                        where_cond.append(parts[0] if len(parts) == 1 else '(' + ' AND '.join(parts) + ')')
                         continue
                     # other dicts keep today's fallthrough (final else branch)
                 if isinstance(value, list):
@@ -209,26 +226,27 @@ cdef class msSQLParser(SQLParser):
                         f"{key} = {Entity.escapeString(value)}"
                     )
             # build WHERE
-            if _sql.count('and_cond') > 0:
-                _and = ' AND '.join(where_cond)
-                _filter = f' AND {_and}'
-                _sql = _sql.format_map(SafeDict(and_cond=_filter))
-            elif _sql.count('where_cond') > 0:
-                _and = ' AND '.join(where_cond)
-                _filter = f' WHERE {_and}'
-                _sql = _sql.format_map(SafeDict(where_cond=_filter))
-            elif _sql.count('filter') > 0:
-                _and = ' AND '.join(where_cond)
-                _filter = f' WHERE {_and}'
-                _sql = _sql.format_map(SafeDict(filter=_filter))
-            else:
-                # need to attach the condition
-                _and = ' AND '.join(where_cond)
-                if 'WHERE' in _sql:
+            if where_cond:
+                if _sql.count('and_cond') > 0:
+                    _and = ' AND '.join(where_cond)
                     _filter = f' AND {_and}'
-                else:
+                    _sql = _sql.format_map(SafeDict(and_cond=_filter))
+                elif _sql.count('where_cond') > 0:
+                    _and = ' AND '.join(where_cond)
                     _filter = f' WHERE {_and}'
-                _sql = f'{_sql}{_filter}'
+                    _sql = _sql.format_map(SafeDict(where_cond=_filter))
+                elif _sql.count('filter') > 0:
+                    _and = ' AND '.join(where_cond)
+                    _filter = f' WHERE {_and}'
+                    _sql = _sql.format_map(SafeDict(filter=_filter))
+                else:
+                    # need to attach the condition
+                    _and = ' AND '.join(where_cond)
+                    if 'WHERE' in _sql:
+                        _filter = f' AND {_and}'
+                    else:
+                        _filter = f' WHERE {_and}'
+                    _sql = f'{_sql}{_filter}'
         if '{where_cond}' in _sql:
             _sql = _sql.format_map(SafeDict(where_cond=''))
         if '{and_cond}' in _sql:
