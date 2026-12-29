@@ -105,6 +105,8 @@ class QueryService(AbstractHandler):
             resource_name=driver,
             action="driver:use",
         )
+        # A driver option may also name a registered datasource, whose credentials the SQL then uses.
+        await self._enforce_named_datasource(request, driver)
         if driver == "pg_admin":
             # pg_admin connects with the full-access DB* credentials.
             await self._enforce_pbac(
@@ -492,6 +494,7 @@ class QueryService(AbstractHandler):
                         message="Connection Error",
                         exception=err
                     )
+                await self._enforce_source_use(request, query)
                 # query columns
                 try:
                     columns = await query.columns()
@@ -643,6 +646,7 @@ class QueryService(AbstractHandler):
                         message="Connection Error",
                         exception=err
                     )
+                await self._enforce_source_use(request, query)
                 # query columns
                 try:
                     columns = await query.columns()
@@ -744,6 +748,8 @@ class QueryService(AbstractHandler):
                 request, slug, conditions, driver=args, tenant=tenant,
                 definition=request.get('qs_definition'),
             )
+            await query.build_provider()
+            await self._enforce_source_use(request, query)
             result, error = await query.dry_run()
             if error:
                 works = False
@@ -780,6 +786,8 @@ class QueryService(AbstractHandler):
                     content_type='text/plain'
                 )
 
+        except web.HTTPException:
+            raise
         except ProtectedTableError as err:
             raise self.Error(message=str(err), exception=err, code=403) from err
         except (UserFilterDenied, SemanticFieldDenied) as err:

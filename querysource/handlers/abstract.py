@@ -386,6 +386,24 @@ class AbstractHandler(BaseHandler):
             return source.driver
         return datasource
 
+    async def _enforce_named_datasource(self, request: web.Request, name: str) -> None:
+        """Require the source grants when ``name`` is a registered datasource.
+
+        A plain driver name is left alone: it needs no ``datasource:use``.
+
+        Raises:
+            web.HTTPNotFound: When a check is denied or the lookup fails.
+        """
+        if request.app.get("security") is None or name in ('db', 'semantic', 'pg_admin', *EXTERNAL_PROVIDERS):
+            return
+        try:
+            source = await QueryConnection().get_datasource(name)
+        except Exception as err:  # pylint: disable=W0703
+            self.logger.warning("Unable to look up a datasource; error_type=%s", type(err).__name__)
+            raise web.HTTPNotFound() from err
+        if source:
+            await self._enforce_sources(request, (name,))
+
     async def _enforce_sources(
         self,
         request: web.Request,

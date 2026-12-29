@@ -178,3 +178,20 @@ async def test_executor_pg_admin_driver_needs_the_admin_datasource() -> None:
 
     names = {(c.kwargs["resource_type"], c.kwargs["resource_name"]) for c in handler._enforce_pbac.await_args_list}
     assert (ResourceType.DATASOURCE, "pg_admin") in names
+
+
+@pytest.mark.parametrize("registered", [True, False])
+async def test_raw_driver_naming_a_datasource_needs_its_grants(registered: bool, monkeypatch) -> None:
+    """A datasource passed as ``driver`` is checked; a plain driver name is not."""
+    handler = _handler()
+    handler._enforce_pbac = AsyncMock()
+    manager = MagicMock()
+    manager.return_value.get_datasource = AsyncMock(
+        return_value=SimpleNamespace(driver="pg") if registered else False
+    )
+    monkeypatch.setattr("querysource.handlers.abstract.QueryConnection", manager)
+
+    await handler._enforce_named_datasource(_request(), "sales")
+
+    names = {(c.kwargs["resource_type"], c.kwargs["resource_name"]) for c in handler._enforce_pbac.await_args_list}
+    assert names == ({(ResourceType.DATASOURCE, "sales"), (ResourceType.DRIVER, "pg")} if registered else set())

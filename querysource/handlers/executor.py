@@ -65,16 +65,17 @@ class QueryExecutor(AbstractHandler):
         inner = getattr(query, '_query', None)
         ds = getattr(inner, 'datasource', None)
         drv = getattr(inner, 'driver', None)
-        if not ds and drv == 'pg_admin':
+        if drv == 'pg_admin':
             # pg_admin connects with the full-access DB* credentials.
-            ds = drv
-        if ds:
             await self._enforce_pbac(
                 request,
                 resource_type=ResourceType.DATASOURCE,
-                resource_name=ds,
+                resource_name=drv,
                 action="datasource:use",
             )
+        if ds:
+            # Checks the datasource and its real driver; the payload driver is checked below.
+            await self._enforce_sources(request, (ds,))
         if drv:
             await self._enforce_pbac(
                 request,

@@ -3,8 +3,9 @@
 Verifies _enforce_payload is called before executor.query()/dry_run(),
 and that the slug vs raw_query branching logic is correct.
 """
-import pytest
 from unittest.mock import AsyncMock, MagicMock
+
+import pytest
 from aiohttp import web
 
 from querysource.handlers.executor import QueryExecutor
@@ -95,6 +96,7 @@ class TestQueryExecutorPbacSmoke:
         """_enforce_payload also calls datasource:use when datasource is set."""
         h = self._make_handler()
         h._enforce_pbac = AsyncMock()
+        h._source_driver = AsyncMock(return_value="pg")
         inner = MagicMock()
         inner.datasource = "my_db"
         inner.driver = None

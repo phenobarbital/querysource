@@ -403,7 +403,11 @@ API»). Las sesiones y bearer conservan sus controles habituales.
    `datasource:default` si no nombra ninguno) y el driver de ese datasource, no
    con `semantic`. Ejecutar SQL libre con el driver `pg_admin`, como hija raw o
    en las rutas de consulta individual, exige además `datasource:use` sobre
-   `pg_admin`.
+   `pg_admin` (hoy `asyncdb` no incluye un backend `pg_admin`, así que esa
+   conexión falla antes de ejecutar SQL). En la ruta raw, un `driver` que nombra
+   un datasource registrado exige `datasource:use` sobre él. Las rutas qsurl,
+   OData, `test_slug`, de columnas y del executor comprueban el datasource y el
+   driver igual que la consulta individual.
 
    Las variables `PG_<USER>_*` y `PG_<PROFILE>_*` ahora son efectivas. Un
    datasource con nombre conserva su host, puerto y base de datos de destino;
@@ -414,9 +418,7 @@ API»). Las sesiones y bearer conservan sus controles habituales.
    `a-b` y `a_b` se normalizan al mismo nombre, se seleccionan las mismas
    credenciales.
 
-   Antes de actualizar, revise lo siguiente. El datasource `pg_admin` usa el
-   prefijo `DB`, así que `DB_<USER>_*` y `DB_<PROFILE>_*` también pasan a ser
-   efectivas. Las definiciones con `provider: db` no reciben overrides. Los
+   Antes de actualizar, revise lo siguiente. Las definiciones con `provider: db` no reciben overrides. Los
    hijos ejecutados en un worker remoto conectan con las credenciales del
    worker. Una política que concede `driver:use` solo sobre `driver:db` deja de
    cubrir las consultas que usan otros drivers.
