@@ -22,6 +22,7 @@ from navigator.types import WebApp
 from .datasources.handlers import DatasourceDrivers, DatasourceView
 from .handlers import (
     LoggingService,
+    ODataService,
     QSUrlService,
     QueryDescribe,
     QueryExecutor,
@@ -43,16 +44,19 @@ from .auth import setup_pbac
 from .conf import (
     ENABLE_QS_SCHEDULER,
     GENSIM_DATA_DIR,
+    ODATA_ENABLED,
     QS_AIRTABLE_OAUTH_ENABLED,  # added (FEAT-096)
     QS_PBAC_CACHE_TTL,
     QS_PBAC_ENABLED,
     QS_PBAC_STRICT_BOOT,
     QS_POLICY_PATH,
     USE_VECTORS,
+    validate_odata_settings,
     vector_models,
 )
 from .connections import QueryConnection
 from .interfaces.connections import PROVIDERS
+from .odata.credentials import odata_challenge_middleware
 from .parsers import QS_FILTERS, QS_VARIABLES
 from .queries.query_log import query_middleware
 
@@ -204,6 +208,21 @@ class QuerySource(metaclass=Singleton):
         qsurl = QSUrlService()
         r = self.app.router.add_get('/api/v1/services/qsurl/{path:.*}', qsurl.query, allow_head=False)
         routes.append(r)
+
+        ## OData v4 for Power BI (FEAT-188); register literal $metadata before the dynamic route.
+        odata = None
+        if ODATA_ENABLED:
+            validate_odata_settings()
+            odata = ODataService()
+            entity_set = odata.entity_set
+            for path, handler in (
+                ("/odata", odata.service_document),
+                ("/odata/", odata.service_document),
+                ("/odata/$metadata", odata.metadata),
+                ("/odata/{entity_set}/$count", odata.count),
+                ("/odata/{entity_set}", entity_set),
+            ):
+                routes.append(self.app.router.add_get(path, handler, allow_head=False))
 
         ### Query Executor:
         executor = QueryExecutor()
@@ -467,6 +486,11 @@ class QuerySource(metaclass=Singleton):
             executor.dry_run: "dry_run",
             mq.query: "multi",
         }))
+
+        if odata is not None:
+            # Audit wraps the challenge, which runs before navigator-auth.
+            self.app.middlewares.insert(0, odata_challenge_middleware)
+            self.app.middlewares.insert(0, query_middleware({entity_set: "odata"}))
 
         ### Startup Event for QuerySource:
         self.app.on_startup.append(

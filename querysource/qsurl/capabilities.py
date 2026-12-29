@@ -20,6 +20,8 @@ SORT = "sort"
 LIMIT = "limit"
 OFFSET = "offset"
 DISTINCT = "distinct"
+#: Provider-only: two comparison bounds on one column push down as one condition. Never in the IR.
+RANGE = "range"
 
 ALL: tuple[str, ...] = (
     SELECT, ALIAS, FILTER, OR, NOT, IN_LIST, NULL_CHECK, TEXT_MATCH, REGEX,
@@ -27,10 +29,11 @@ ALL: tuple[str, ...] = (
 )
 BASE: frozenset[str] = frozenset({SELECT, FILTER, IN_LIST, NULL_CHECK})
 UNSUPPORTED_PHASE1: frozenset[str] = frozenset({FUNCTIONS, NAVIGATION})
+PROVIDER_ONLY: frozenset[str] = frozenset({RANGE})
 
 
 def validate(caps: frozenset[str]) -> frozenset[str]:
-    """Return ``caps`` unchanged after checking every token is in ``ALL``.
+    """Return ``caps`` unchanged after checking every token is in ``ALL`` or ``PROVIDER_ONLY``.
 
     Args:
         caps: capability tokens to validate.
@@ -41,7 +44,7 @@ def validate(caps: frozenset[str]) -> frozenset[str]:
     Raises:
         ValueError: naming the unknown token(s).
     """
-    unknown = caps - set(ALL)
+    unknown = caps - set(ALL) - PROVIDER_ONLY
     if unknown:
         raise ValueError(f"unknown qsurl capabilities: {sorted(unknown)}")
     return caps

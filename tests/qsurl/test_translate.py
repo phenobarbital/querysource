@@ -4,11 +4,12 @@ from __future__ import annotations
 import pytest
 
 from querysource.qsurl import QSUrlError
+from querysource.qsurl import capabilities as caps
 from querysource.qsurl.translate import like_escape, split
 
 BASE = frozenset({"select", "filter", "in_list", "null_check"})
 SQL = BASE | {"alias", "sort", "limit", "offset"}
-PG = SQL | {"text_match"}
+PG = SQL | {caps.TEXT_MATCH, caps.RANGE}
 
 
 def _ir(**over) -> dict:
@@ -86,9 +87,58 @@ def test_root_or_is_full_residual():
 def test_duplicate_key_goes_residual():
     first = _leaf("price", ">", 10)
     second = _leaf("price", "<", 20)
-    conditions, plan = split(_ir(filter={"and": [first, second]}), PG)
+    conditions, plan = split(_ir(filter={"and": [first, second]}), PG - {caps.RANGE})
     assert conditions["filter"] == {"price": {">": 10}}
     assert plan.filter == {"and": [second]}
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_range_merge(reverse: bool) -> None:
+    """Push both opposing bounds in either order and preserve the original IR leaves."""
+    lower = _leaf("c", ">=", 1)
+    upper = _leaf("c", "<", 9)
+    leaves = [upper, lower] if reverse else [lower, upper]
+    conditions, plan = split(_ir(filter={"and": leaves}), PG)
+
+    assert conditions["filter"] == {"c": {">=": 1, "<": 9}}
+    assert plan.is_empty()
+    assert lower == _leaf("c", ">=", 1)
+    assert upper == _leaf("c", "<", 9)
+
+
+@pytest.mark.parametrize("expr", [">", ">="])
+def test_range_same_direction_stays_residual(expr: str) -> None:
+    """Keep a duplicate or same-direction bound in the residual plan."""
+    second = _leaf("c", expr, 2)
+    conditions, plan = split(_ir(filter={"and": [_leaf("c", ">=", 1), second]}), PG)
+
+    assert conditions["filter"] == {"c": {">=": 1}}
+    assert plan.filter == {"and": [second]}
+
+
+def test_range_not_merged_without_capability() -> None:
+    """Keep the second bound and the window residual for providers without range support."""
+    lower = _leaf("c", ">=", 1)
+    upper = _leaf("c", "<", 9)
+    ir = _ir(filter={"and": [lower, upper]}, limit=6, offset=2)
+    conditions, plan = split(ir, PG - {caps.RANGE})
+
+    assert conditions["filter"] == {"c": {">=": 1}}
+    assert "_limit" not in conditions and "_offset" not in conditions
+    assert plan.filter == {"and": [upper]}
+    assert plan.limit == 6 and plan.offset == 2
+
+
+def test_range_enables_window_pushdown() -> None:
+    """Push the window when both range bounds and the sort are pushed."""
+    leaves = [_leaf("c", ">=", 1), _leaf("c", "<", 9)]
+    ir = _ir(filter={"and": leaves}, sort=[{"column": "c", "order": "asc"}], limit=6, offset=2)
+    conditions, plan = split(ir, PG)
+
+    assert conditions["ordering"] == ["c"]
+    assert conditions["filter"] == {"c": {">=": 1, "<": 9}}
+    assert conditions["_limit"] == 6 and conditions["_offset"] == 2
+    assert plan.is_empty()
 
 
 def test_dtype_dropped_on_pushdown_kept_on_residual():

@@ -14,6 +14,16 @@ def test_all_is_rust_declaration_order():
     assert caps.ALL[:3] == ("select", "alias", "filter") and caps.ALL[-1] == "distinct"
 
 
+def test_range_is_provider_only() -> None:
+    """Accept range in a provider declaration and keep it outside the IR vocabulary and defaults."""
+    declared = caps.BASE | {"range"}
+    assert caps.validate(declared) is declared
+    assert caps.RANGE == "range"
+    assert caps.PROVIDER_ONLY == {caps.RANGE}
+    assert caps.RANGE not in caps.ALL
+    assert caps.RANGE not in caps.BASE
+
+
 def test_validate_rejects_unknown():
     with pytest.raises(ValueError):
         caps.validate(frozenset({"select", "foo"}))

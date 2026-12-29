@@ -5,6 +5,8 @@ import re
 
 from ..exceptions import ParserError
 from ..parsers.partial_matching import like_escape, validate_partial_match  # noqa: F401 (like_escape re-exported)
+from ..utils.udf_list import is_udf_keyword
+from ..utils.validators import PG_CONSTANTS
 from . import capabilities as caps
 from .errors import QSUrlError
 from .plan import ResidualPlan
@@ -15,6 +17,57 @@ _TEXT_OPS: frozenset[str] = frozenset({
     "contains", "not_contains", "icontains", "not_icontains",
     "startswith", "istartswith", "endswith", "iendswith",
 })
+
+
+# Letters, digits and punctuation that no parser reads as an operator, a function or a quote.
+_LITERAL_RE: re.Pattern[str] = re.compile(r"\w[\w .:/+@-]*")
+# Words the parsers replace, emit unquoted or read as operators, compared upper-cased.
+_RESERVED_WORDS: frozenset[str] = frozenset(
+    {"NULL", "NONE", "TRUE", "FALSE", "YES", "NO", "ON", "OFF", "T", "F", "Y", "N", "IS", "IS NOT"}
+)
+# The BigQuery and template builders do not treat every quoted string as opaque.
+_CLAUSE_RE: re.Pattern[str] = re.compile(r"\b(BETWEEN|ORDER BY|GROUP BY|LIMIT|OFFSET|WHERE|HAVING|UNION|SELECT)\b")
+_DATE_RE: re.Pattern[str] = re.compile(r"\d{4}-\d{2}-\d{2}")
+_INT64 = 2**63
+
+
+def _is_inert(value: object) -> bool:
+    """True when every parser dialect is known to treat ``value`` as plain data."""
+    if isinstance(value, bool):
+        return True
+    if isinstance(value, int):
+        return -_INT64 <= value < _INT64
+    if isinstance(value, float):
+        return True
+    if not isinstance(value, str) or not _LITERAL_RE.fullmatch(value):
+        return False
+    word = " ".join(value.upper().split())
+    if word in _RESERVED_WORDS or word in PG_CONSTANTS or _CLAUSE_RE.search(word) or is_udf_keyword(value):
+        return False
+    try:
+        float(word.replace("_", ""))
+    except ValueError:
+        return True
+    return False  # number-like text is emitted unquoted
+
+
+def _strict_pushable(leaf: dict) -> bool:
+    """True when the literals of ``leaf`` can reach the SQL builders without changing its meaning."""
+    expr = leaf["expression"]
+    value = leaf.get("value")
+    typed_date = leaf.get("dtype") in ("date", "datetime")
+    if expr in ("is_null", "not_null"):
+        return True
+    if expr == "!=":
+        return False  # some builders emit the negated operand unquoted or as `column! = value`
+    if isinstance(value, list):
+        # A list of two dates is read as BETWEEN by some builders.
+        return not typed_date and all(
+            _is_inert(item) and not (isinstance(item, str) and _DATE_RE.match(item)) for item in value
+        )
+    if typed_date and expr not in _TEXT_OPS:
+        return True  # the protocol parser validated the ISO text
+    return _is_inert(value)
 
 
 def _leaf_pushdown(leaf: dict, capabilities: frozenset[str]) -> tuple[str, object] | None:
@@ -73,8 +126,26 @@ def _leaf_pushdown(leaf: dict, capabilities: frozenset[str]) -> tuple[str, objec
     return None
 
 
-def _split_filter(node: dict | None, capabilities: frozenset[str]) -> tuple[dict, dict | None]:
-    """Return ``(pushed_filter, residual_filter)`` per rule 3 (duplicate keys stay residual)."""
+def _mergeable_range(current: object, new: object, leaf: dict, capabilities: frozenset[str]) -> bool:
+    """True when ``new`` adds the opposite bound of a comparison already pushed for the same column."""
+    if caps.RANGE not in capabilities or leaf.get("expression") not in _CMP:
+        return False
+    if not isinstance(current, dict) or not isinstance(new, dict) or len(current) != 1 or len(new) != 1:
+        return False
+
+    current_op = next(iter(current))
+    new_op = next(iter(new))
+    return current_op in _CMP and new_op in _CMP and current_op[0] != new_op[0]
+
+
+def _split_filter(
+    node: dict | None,
+    capabilities: frozenset[str],
+    *,
+    strict_literals: bool = False,
+    residual_columns: frozenset[str] = frozenset(),
+) -> tuple[dict, dict | None]:
+    """Return ``(pushed_filter, residual_filter)`` with supported range bounds merged."""
     if node is None:
         return {}, None
     if "or" in node:
@@ -87,11 +158,15 @@ def _split_filter(node: dict | None, capabilities: frozenset[str]) -> tuple[dict
     residual: list = []
     for child in children:
         if "expression" in child:
-            result = _leaf_pushdown(child, capabilities)
+            safe = child.get("column") not in residual_columns and (not strict_literals or _strict_pushable(child))
+            result = _leaf_pushdown(child, capabilities) if safe else None
             if result is not None:
                 key, value = result
                 if key not in pushed:
                     pushed[key] = value
+                    continue
+                if _mergeable_range(pushed[key], value, child, capabilities):
+                    pushed[key] = {**pushed[key], **value}
                     continue
             # unpushable leaf, or duplicate pushdown key: stays residual.
             residual.append(child)
@@ -133,13 +208,20 @@ def _check_identifier(value: str) -> None:
         raise QSUrlError("lower", f"invalid identifier: `{value}`")
 
 
-def split(ir: dict, capabilities: frozenset[str], *, residual_scan: bool = True) -> tuple[dict, ResidualPlan]:
+def split(
+    ir: dict, capabilities: frozenset[str], *, residual_scan: bool = True,
+    strict_literals: bool = False,
+    residual_columns: frozenset[str] = frozenset(),
+) -> tuple[dict, ResidualPlan]:
     """Split the IR into the parser ``conditions`` dict and the in-memory ResidualPlan.
 
     Args:
         ir: qsurl IR dict (``querysource.qsurl.parse`` output).
         capabilities: the executing provider's ``capabilities``.
         residual_scan: the executing provider's ``residual_scan`` flag.
+        strict_literals: push down only literals no dialect parser can interpret; the
+            rest are evaluated in memory. Set it for untrusted protocol input.
+        residual_columns: columns whose filters must never be pushed down.
 
     Returns:
         ``(conditions, plan)``; ``conditions`` only uses ``fields``, ``filter``,
@@ -181,7 +263,9 @@ def split(ir: dict, capabilities: frozenset[str], *, residual_scan: bool = True)
         _check_identifier(col)
 
     # Rule 3: filter.
-    pushed_filter, residual_filter = _split_filter(ir.get("filter"), capabilities)
+    pushed_filter, residual_filter = _split_filter(
+        ir.get("filter"), capabilities, strict_literals=strict_literals, residual_columns=residual_columns
+    )
     conditions: dict = {}
     if pushed_filter:
         conditions["filter"] = pushed_filter

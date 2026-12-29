@@ -122,11 +122,12 @@ def query_middleware(operations: Mapping[Handler, str]) -> Callable[[web.Request
         try:
             # navigator-auth also supports URL credentials. QS accepts the
             # header only, even when the host omitted the API key backend.
-            keys = request.headers.getall("X-API-KEY", [])
-            if "apikey" in request.query or (keys and not getattr(endpoint, "__allow_apikeys__", False)):
-                raise web.HTTPForbidden()
-            if keys and (len(keys) != 1 or not keys[0].strip()):
-                raise web.HTTPUnauthorized()
+            if operation != "odata":
+                keys = request.headers.getall("X-API-KEY", [])
+                if "apikey" in request.query or (keys and not getattr(endpoint, "__allow_apikeys__", False)):
+                    raise web.HTTPForbidden()
+                if keys and (len(keys) != 1 or not keys[0].strip()):
+                    raise web.HTTPUnauthorized()
             response = await handler(request)
             status = response.status
             return response
@@ -138,6 +139,8 @@ def query_middleware(operations: Mapping[Handler, str]) -> Callable[[web.Request
             raise
         finally:
             try:
+                if operation == "odata":
+                    slug = _identifier(request.get("qs_odata_slug"))
                 await _finish(request, operation, slug, status, monotonic() - started)
             except Exception as exc:
                 _logger.warning("QS usage audit failed (%s)", type(exc).__name__)
