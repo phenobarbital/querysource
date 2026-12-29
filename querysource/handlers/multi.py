@@ -384,6 +384,32 @@ class QueryHandler(AbstractHandler):
             raise refuse("policy evidence unavailable") from err
         request["qs_capabilities"] = needed
 
+    async def _authorize_children(
+        self, request: web.Request, definitions: Mapping[str, Any]
+    ) -> None:
+        """Apply the single-query route's datasource and driver checks to keyed children.
+
+        Args:
+            request: The verified API-key request, so that key-specific policies apply.
+            definitions: The loaded child definitions, by alias.
+
+        Raises:
+            web.HTTPNotFound: When the datasource or the driver is denied.
+        """
+        if not definitions:
+            return
+        datasources = {
+            getattr(definition.runtime, "provider", None) or "db"
+            for definition in definitions.values()
+        }
+        for datasource in sorted(datasources):
+            await self._enforce_pbac(
+                request, ResourceType.DATASOURCE, datasource, "datasource:use"
+            )
+        # The single-query route names the driver from a provider attribute that
+        # no provider declares, so its resource is always "db".
+        await self._enforce_pbac(request, ResourceType.DRIVER, "db", "driver:use")
+
     async def _authorize_pipeline(
         self, request: web.Request, queries: dict, files: dict, sources: list, options: dict
     ) -> None:
@@ -775,6 +801,9 @@ class QueryHandler(AbstractHandler):
             conditions=keyed_conditions if keyed else data,
             principal=principal,
             keyed_body_validator=_validate_keyed_body if keyed else None,
+            authorize_children=(
+                functools.partial(self._authorize_children, request) if keyed else None
+            ),
             user_session=_user_session,
             identity_context=SourceIdentityContext.from_request(request, _user_session),
             tenant=_tenant,

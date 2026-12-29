@@ -16,8 +16,13 @@ import pytest_asyncio
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer, make_mocked_request
 from navigator_auth import conf
+from navigator_auth.abac.guardian import Guardian
 from navigator_auth.abac.policies.resource_policy import ResourcePolicy
 from navigator_auth.backends import APIKeyAuth
+from navigator_session import get_session as real_get_session
+from navigator_session.conf import SESSION_KEY, SESSION_STORAGE
+from navigator_session.middleware import session_middleware
+from navigator_session.storages.redis import RedisStorage
 
 from querysource.auth import ResourceType
 from querysource.auth.enforcement import build_eval_context, evaluate
@@ -391,6 +396,13 @@ _OWNER = """
     subjects:
       groups: ["readers"]
     priority: 10
+  - name: owner_datasources
+    effect: allow
+    resources: ["datasource:db", "driver:db"]
+    actions: ["datasource:use", "driver:use"]
+    subjects:
+      groups: ["readers"]
+    priority: 10
 """
 _CHILDREN = ("child_a", "child_b")
 _PIPELINE = {"queries": {"a": {"slug": "child_a"}, "b": {"slug": "child_b"}}}
@@ -417,6 +429,7 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         owner: tuple[str, ...] = ("report", *_CHILDREN),
         groups: tuple[str, ...] = ("readers",),
         denied: tuple[str, ...] = (),
+        outer: tuple = (),
     ) -> SimpleNamespace:
         for name in ("defaults.yaml", "apikeys.yaml"):
             shutil.copy(_POLICIES / name, tmp_path / name)
@@ -468,7 +481,7 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
                 request["authenticated"] = True
             return await handler(request)
 
-        app.middlewares.extend([backend.auth_middleware, session_caller])
+        app.middlewares.extend([*outer, backend.auth_middleware, session_caller])
         session = {conf.AUTH_SESSION_OBJECT: claims}
 
         async def get_session(request: web.Request, *args: Any, **kwargs: Any) -> dict | None:
@@ -715,3 +728,67 @@ async def test_usage_event_has_capabilities_and_device(keyed: Callable) -> None:
     session_record = session.audit.await_args.args[0].response
     assert "querysource.capabilities=" not in session_record
     assert "querysource.api_key.device=" not in session_record
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("resource, action", [("datasource", "datasource:use"), ("driver", "driver:use")])
+async def test_key_specific_deny_on_child_datasource_or_driver(
+    keyed: Callable, resource: str, action: str
+) -> None:
+    """A key deny on the children's datasource or driver starts nothing; sessions are unaffected."""
+    deny = _grant(
+        action,
+        name=f"no_keys_on_{resource}",
+        effect="deny",
+        resources=[f"{resource}:*"],
+        subjects={"auth_methods": ["apikey"]},
+        priority=700,
+    )
+    run = await keyed(_grant("slug:multi_execute"), deny)
+    assert await _call(run) == 404
+    assert run.started == []
+    assert (await run.client.get(_PATH)).status == 200
+
+
+@pytest.mark.asyncio
+async def test_cookie_of_another_user_does_not_replace_the_key_owner(
+    keyed: Callable, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With the real session stack, a keyed request ignores a cookie session sent with it."""
+    store: dict[str, str] = {}
+
+    class MemoryRedis:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        async def get(self, key: str) -> str | None:
+            return store.get(key)
+
+    monkeypatch.setattr("navigator_session.storages.redis.aioredis.Redis", MemoryRedis)
+    storage = RedisStorage()
+    storage._use_cookies = True
+    other = {"user_id": 99, "username": "other", "groups": ["superuser"], "roles": []}
+    store["session:s99"] = storage._encoder({SESSION_KEY: "99", conf.AUTH_SESSION_OBJECT: other})
+    store["user:99"] = "s99"
+    cookie = f"{storage.__name__}={storage._encoder({'session_id': 's99'})}"
+
+    probe = make_mocked_request("GET", _PATH, headers={"Cookie": cookie})
+    probe[SESSION_STORAGE] = storage
+    loaded = await real_get_session(probe, new=False, ignore_cookie=False)
+    assert loaded[conf.AUTH_SESSION_OBJECT]["user_id"] == 99, "the cookie session must be real"
+
+    run = await keyed(_grant("slug:multi_execute"), outer=(session_middleware(None, storage),))
+    monkeypatch.setattr("navigator_auth.abac.guardian.get_session", real_get_session)
+    seen: list = []
+    get_user = Guardian.get_user
+
+    async def spy(self: Guardian, request: web.Request) -> tuple:
+        session, user = await get_user(self, request)
+        seen.append(session[conf.AUTH_SESSION_OBJECT]["user_id"])
+        return session, user
+
+    monkeypatch.setattr(Guardian, "get_user", spy)
+    run.headers["Cookie"] = cookie
+    assert await _call(run) == 200
+    assert seen and set(seen) == {7}
+    assert {child.principal.user_id for child in run.started} == {"7"}

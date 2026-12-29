@@ -386,6 +386,7 @@ class MultiQS(BaseQuery):
             identity_context: "SourceIdentityContext | None" = None,
             keyed_body_validator: "Callable[[Mapping[str, Any]], None] | None" = None,
             authorize: "Callable[[dict, dict, list, dict], Awaitable[None]] | None" = None,
+            authorize_children: "Callable[[Mapping[str, LoadedDefinition]], Awaitable[None]] | None" = None,
             **kwargs
     ):
         super().__init__(
@@ -435,6 +436,8 @@ class MultiQS(BaseQuery):
         self._authorize = authorize
         # Keyed HTTP runs only: called with the loaded child mapping before any owner check.
         self._keyed_body_validator = keyed_body_validator
+        # Keyed HTTP runs only: awaited with the loaded child definitions before any source starts.
+        self._authorize_children = authorize_children
         # FEAT-101: track names of queries dispatched to remote qworker.
         self._remote_queries: list = []
 
@@ -842,6 +845,10 @@ class MultiQS(BaseQuery):
                         message=f"Preflight policy check failed for query {name!r} (slug={child_slug!r}): {ex}",
                         exception=ex
                     ) from ex
+
+        if self._authorize_children is not None:
+            # The definitions the children will execute: nothing is re-read after this check.
+            await self._authorize_children(child_definitions)
 
         if self._queries:
             for name, query in self._queries.items():

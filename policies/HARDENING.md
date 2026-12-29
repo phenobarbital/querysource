@@ -389,6 +389,13 @@ API»). Las sesiones y bearer conservan sus controles habituales.
    #   enforcing: true
    ```
 
+   Además, igual que en una consulta guardada individual, la cuenta propietaria
+   necesita `datasource:use` sobre el datasource de cada consulta hija (`db` si
+   la definición no nombra otro) y `driver:use` sobre `driver:db`. Una
+   denegación para claves sobre cualquiera de esos recursos responde 404 antes
+   de iniciar los hijos. El nombre del driver es siempre `db`, también en la
+   ruta individual, así que una política sobre otro nombre de driver no aplica.
+
 6. **Rotación.** Una clave rotada recibe un `device_id` nuevo y pierde las
    concesiones anteriores. Actualiza la política con el nuevo par
    `user_id`/`device_id` durante el periodo de gracia; después retira la
