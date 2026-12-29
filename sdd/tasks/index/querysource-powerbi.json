@@ -38,7 +38,16 @@
           "tests/handlers/test_qsurl_service.py",
           "tests/auth/test_service_apikey.py",
           "tests/test_route_registration.py",
-          "tests/test_query_log.py"
+          "tests/test_query_log.py",
+          "tests/odata/test_sql_rendering.py",
+          "tests/tenants/test_odata_enabled_definitions.py",
+          "tests/test_mssql_comparison_filters.py",
+          "tests/test_mssql_partial_matching.py",
+          "tests/test_dialect_filter_parity.py",
+          "tests/test_partial_matching_conformance.py",
+          "tests/test_cython_builder_filter_fixes.py",
+          "tests/unit/test_builder_between_strict.py",
+          "tests/auth/test_service_troctoken.py"
         ],
         "settings": {
           "markers": ""
@@ -50,7 +59,7 @@
         ]
       }
     ],
-    "digest": "sha256:50937350d0ce4a46faa43bdf13dd56e09d1019d9641d3101e929d5304ecee9f4"
+    "digest": "sha256:772685020ee2622ed7d589b6592ba9e9ea459f96faf3b46803e4ddf4118163ba"
   },
   "tasks": [
     {
@@ -376,6 +385,104 @@
       "completed_at": "2026-12-29T18:30:28+00:00",
       "file": "sdd/tasks/completed/TASK-993-odata-documentation.md",
       "verification": "verified"
+    },
+    {
+      "id": "TASK-1015",
+      "slug": "mssql-comparison-filters",
+      "title": "SQL Server comparison filters and default field list",
+      "feature": "querysource-powerbi",
+      "feature_id": "FEAT-188",
+      "spec": "sdd/specs/querysource-powerbi.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [],
+      "parallel": false,
+      "parallelism_notes": "Exclusive: rebuilds the compiled Cython and Rust extensions (querysource/parsers/sqlserver.pyx, rust/src/mssql_parser.rs). No dependency.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-1015-mssql-comparison-filters.md"
+    },
+    {
+      "id": "TASK-1016",
+      "slug": "odata-middleware-envelopes",
+      "title": "OData envelopes for middleware failures and one session seeder",
+      "feature": "querysource-powerbi",
+      "feature_id": "FEAT-188",
+      "spec": "sdd/specs/querysource-powerbi.spec.md",
+      "status": "pending",
+      "priority": "medium",
+      "effort": "M",
+      "depends_on": [
+        "TASK-993"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Edits docs/ODATA.md after TASK-993, and through it files of TASK-981 (errors.py), TASK-988 (credentials.py) and TASK-992 (tests/handlers/test_odata_wiring.py), all done. Only open task that edits request_gate.py and tenant.py.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-1016-odata-middleware-envelopes.md"
+    },
+    {
+      "id": "TASK-1017",
+      "slug": "odata-access-denials",
+      "title": "Map access denials to OData 404 and 403",
+      "feature": "querysource-powerbi",
+      "feature_id": "FEAT-188",
+      "spec": "sdd/specs/querysource-powerbi.spec.md",
+      "status": "pending",
+      "priority": "medium",
+      "effort": "S",
+      "depends_on": [
+        "TASK-1016"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Uses the `unavailable` kind that TASK-1016 adds to ERROR_STATUS (querysource/odata/errors.py); both edit docs/ODATA.md.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-1017-odata-access-denials.md"
+    },
+    {
+      "id": "TASK-1018",
+      "slug": "odata-definition-loading",
+      "title": "One definition query and one probe fewer per OData request",
+      "feature": "querysource-powerbi",
+      "feature_id": "FEAT-188",
+      "spec": "sdd/specs/querysource-powerbi.spec.md",
+      "status": "pending",
+      "priority": "medium",
+      "effort": "M",
+      "depends_on": [
+        "TASK-1017"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Edits querysource/odata/schema.py, querysource/handlers/odata.py and their two test files after TASK-1017.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-1018-odata-definition-loading.md"
+    },
+    {
+      "id": "TASK-1019",
+      "slug": "odata-own-order-and-skip",
+      "title": "Honour $orderby over a slug's own ORDER BY and bound $skip",
+      "feature": "querysource-powerbi",
+      "feature_id": "FEAT-188",
+      "spec": "sdd/specs/querysource-powerbi.spec.md",
+      "status": "pending",
+      "priority": "medium",
+      "effort": "M",
+      "depends_on": [
+        "TASK-1018"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Edits querysource/handlers/odata.py and tests/handlers/test_odata_service.py after TASK-1018.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-1019-odata-own-order-and-skip.md"
     }
   ]
 }
