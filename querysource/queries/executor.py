@@ -1,6 +1,5 @@
 from typing import Optional
 
-
 from ..datasources.introspection import get_introspector
 from ..db_roles import DBRole
 from ..exceptions import QueryError, QueryException
