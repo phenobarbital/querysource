@@ -14,6 +14,7 @@ from urllib.parse import urlencode
 
 from aiohttp import BasicAuth, web
 from lxml import etree
+from multidict import CIMultiDict
 
 logger = logging.getLogger("odata_spike")
 PAGE_SIZE = 6
@@ -96,6 +97,8 @@ async def credentials(request: web.Request, handler: Callable[[web.Request], Awa
         if name.startswith("$")
     ]
     logger.info("path=%r options=%r", _redact(request.path, secrets), options)
+    kind = mechanism if mechanism in ("basic", "bearer") else "other" if mechanism else "none"
+    logger.info("authorization_scheme=%s", kind)
 
     if mechanism == "bearer" and credential:
         claims = {
@@ -114,7 +117,11 @@ async def credentials(request: web.Request, handler: Callable[[web.Request], Awa
                 logger.info("authentication=basic")
                 return await handler(request)
     challenge = f'Bearer authorization_uri="{config["ODATA_SPIKE_AUTHORIZATION_URI"]}"'
-    raise web.HTTPUnauthorized(headers={**VERSION_HEADER, "WWW-Authenticate": challenge})
+    headers = CIMultiDict({**VERSION_HEADER, "WWW-Authenticate": challenge})
+    if os.environ.get("ODATA_SPIKE_BASIC_CHALLENGE") == "1":
+        headers.add("WWW-Authenticate", 'Basic realm="odata"')
+    logger.info("status=401")
+    raise web.HTTPUnauthorized(headers=headers)
 
 
 def _json_response(payload: dict) -> web.Response:
