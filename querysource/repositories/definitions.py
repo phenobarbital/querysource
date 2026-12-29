@@ -251,6 +251,16 @@ class DefinitionRepository:
             return False, False
         return True, bool(row["paused"])
 
+    async def paused_slugs(self, store: QueryStore) -> set[str]:
+        """Return the slugs of ``store`` whose definition is durably paused."""
+        sql = (
+            f"SELECT query_slug FROM {self._qualified_table(store)} "
+            "WHERE COALESCE((attributes->'scheduler'->>'paused')::boolean, false)"
+        )
+        async with await self.connection_factory() as conn:
+            rows = await conn.fetch_all(sql)
+        return {row["query_slug"] for row in (rows or [])}
+
     async def set_schedule_paused(
         self,
         store: QueryStore,

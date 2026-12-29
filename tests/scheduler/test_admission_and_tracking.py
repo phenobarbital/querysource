@@ -37,14 +37,16 @@ async def test_claim_once(setup_scheduler):
     assert scheduler._history.claim.await_args_list[0] == scheduler._history.claim.await_args_list[1]
 
 
-@pytest.mark.parametrize("state,method", [((False, False), "remove_job"), ((True, True), "set_job_paused")])
-async def test_inactive_skips_claim(setup_scheduler, state, method):
+@pytest.mark.parametrize("state,removed", [((False, False), True), ((True, True), False)])
+async def test_inactive_skips_claim(setup_scheduler, state, removed):
     scheduler = setup_scheduler
     scheduler._repository.schedule_state.return_value = state
-    setattr(scheduler, method, Mock())
+    scheduler.remove_job = Mock()
+    scheduler.set_job_paused = Mock()
     store = SimpleNamespace(schema="public", table="queries")
     assert await scheduler.admit(store, "foo", "query_foo") is False
-    getattr(scheduler, method).assert_called_once_with(*(("query_foo", True) if state[1] else ("query_foo",)))
+    assert scheduler.remove_job.called is removed
+    scheduler.set_job_paused.assert_not_called()
     scheduler._history.claim.assert_not_awaited()
 
 

@@ -26,8 +26,8 @@ def _scheduler_with_jobs() -> QSScheduler:
     return scheduler
 
 
-def test_paused_definition_is_registered_paused() -> None:
-    """A paused scheduler definition has no next run time."""
+def test_paused_definition_keeps_firing() -> None:
+    """A paused definition stays scheduled so the worker notices a resume."""
     scheduler = _scheduler_with_jobs()
     row = {
         "query_slug": "paused_query",
@@ -43,13 +43,14 @@ def test_paused_definition_is_registered_paused() -> None:
 
     job_id = scheduler._register_query_row(row)
 
-    assert scheduler._scheduler.get_job(job_id).next_run_time is None
+    # Pending jobs have no next_run_time attribute; a paused one has it set to None.
+    assert getattr(scheduler._scheduler.get_job(job_id), "next_run_time", "pending") is not None
     assert scheduler._job_notify[job_id] == "slack"
 
 
 @pytest.mark.asyncio
-async def test_set_job_paused_durable_persists_then_pauses() -> None:
-    """Durable pause updates the repository before the local job."""
+async def test_set_job_paused_durable_persists_only() -> None:
+    """Durable pause lives on the definition; the local job keeps firing."""
     scheduler = _scheduler_with_jobs()
     job_id = scheduler._register_query_row(
         {
@@ -74,7 +75,7 @@ async def test_set_job_paused_durable_persists_then_pauses() -> None:
         user="operator",
         reason="maintenance",
     )
-    assert scheduler._scheduler.get_job(job_id).next_run_time is None
+    assert getattr(scheduler._scheduler.get_job(job_id), "next_run_time", "pending") is not None
     assert await scheduler.set_job_paused_durable("missing", True, user="operator") is False
 
 
@@ -162,3 +163,55 @@ def test_max_instances_event_records_skipped_runs() -> None:
     scheduler._writer.skipped.assert_called_once()
     assert scheduler._writer.skipped.call_args.kwargs["status"] == "skipped"
     assert scheduler._writer.skipped.call_args.kwargs["scheduled_for"] == run_time
+
+
+class _SharedDefinitions:
+    """The pause flag as every worker sees it in the database."""
+
+    def __init__(self) -> None:
+        self.paused: set[str] = set()
+
+    async def schedule_state(self, store, slug):
+        return True, slug in self.paused
+
+    async def paused_slugs(self, store):
+        return set(self.paused)
+
+    async def set_schedule_paused(self, store, slug, *, paused, user, reason=None):
+        (self.paused.add if paused else self.paused.discard)(slug)
+        return True
+
+
+@pytest.mark.asyncio
+async def test_pause_and_resume_reach_every_worker() -> None:
+    """Pause and resume served by one worker apply to the other, for all jobs of the slug."""
+    definitions = _SharedDefinitions()
+    row = {
+        "query_slug": "daily",
+        "attributes": {"scheduler": {"schedule_type": "interval", "schedule": {"minutes": 5}}},
+    }
+    first, second = _scheduler_with_jobs(), _scheduler_with_jobs()
+    for worker in (first, second):
+        worker._repository = definitions
+        job_id = worker._register_query_row(row)
+    job = second._scheduler.get_job(job_id)
+
+    await first.set_job_paused_durable(job_id, True, user="operator")
+    assert await second.admit(None, "daily", job_id) is False
+    assert await second.paused_job_ids([job]) == {job_id}
+
+    await first.set_job_paused_durable(job_id, False, user="operator")
+    assert await second.admit(None, "daily", job_id) is True
+    assert await second.paused_job_ids([job]) == set()
+
+
+@pytest.mark.asyncio
+async def test_paused_job_ids_survives_a_failed_read() -> None:
+    scheduler = _scheduler_with_jobs()
+    job_id = scheduler._register_query_row(
+        {"query_slug": "daily", "attributes": {"scheduler": {"schedule_type": "interval", "schedule": {"minutes": 5}}}}
+    )
+    scheduler._repository = MagicMock()
+    scheduler._repository.paused_slugs = AsyncMock(side_effect=RuntimeError("db down"))
+
+    assert await scheduler.paused_job_ids([scheduler._scheduler.get_job(job_id)]) == set()

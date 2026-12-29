@@ -159,3 +159,18 @@ def test_with_stored_pause_leaves_unpaused_rows_alone() -> None:
     assert _with_stored_pause(None, incoming) is incoming
     assert _with_stored_pause({"scheduler": {"schedule": {}}}, incoming) is incoming
     assert _with_stored_pause('{"scheduler": {"paused": true}}', incoming) == {"other": 1, "scheduler": {"paused": True}}
+
+
+@pytest.mark.asyncio
+async def test_paused_slugs_reads_one_store() -> None:
+    class _Rows(_FakeConnection):
+        async def fetch_all(self, sql: str, *args: object) -> list[dict]:
+            self.calls.append(("fetch_all", sql, args))
+            return self.rows
+
+    connection = _Rows([{"query_slug": "a"}, {"query_slug": "b"}])
+    repo = DefinitionRepository(registry=None, connection_factory=_factory(connection))
+
+    assert await repo.paused_slugs(_store()) == {"a", "b"}
+    sql = connection.calls[0][1]
+    assert '"tenant1"."queries"' in sql and "->>'paused'" in sql

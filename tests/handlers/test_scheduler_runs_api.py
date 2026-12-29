@@ -1,5 +1,6 @@
 """Scheduler history HTTP behavior with an in-memory scheduler stub."""
 
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -97,3 +98,15 @@ async def test_manual_multi_grant(api, monkeypatch):
     monkeypatch.setattr(SchedulerJobsView, "_enforce_scheduler_grant", deny)
     assert (await client.post("/jobs/multi_test/run")).status == 403
     scheduler.run_now.assert_not_awaited()
+
+
+async def test_paused_comes_from_the_definition(api):
+    """A job that still fires locally is reported paused when its definition is."""
+    client, scheduler = api
+    job = scheduler._scheduler.get_job("query_test")
+    job.next_run_time = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    scheduler.paused_job_ids = AsyncMock(return_value={"query_test"})
+    for path in ("/jobs", "/jobs/query_test"):
+        body = await (await client.get(path)).json()
+        item = body["jobs"][0] if "jobs" in body else body
+        assert item["paused"] is True and item["next_run_time"] is None

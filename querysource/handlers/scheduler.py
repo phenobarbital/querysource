@@ -53,6 +53,18 @@ async def _session_user(request: web.Request) -> str | None:
         return None
 
 
+async def _apply_stored_pause(scheduler: QSScheduler, jobs: list, items: list[dict]) -> None:
+    """Report ``paused`` from the stored definitions, which every worker shares."""
+    reader = getattr(scheduler, "paused_job_ids", None)
+    if reader is None:
+        return
+    paused = await reader(jobs)
+    for item in items:
+        if item["id"] in paused:
+            item["paused"] = True
+            item["next_run_time"] = None
+
+
 def _kind_from_id(job_id: str) -> str:
     """Map job ID prefix to its kind.
 
@@ -245,10 +257,9 @@ class SchedulerJobsView(BaseView):
                     response={"error": f"Job '{job_id}' not found."},
                     status=404,
                 )
-            return self.json_response(
-                response=self._serialize_job(job),
-                status=200,
-            )
+            item = self._serialize_job(job)
+            await _apply_stored_pause(scheduler, [job], [item])
+            return self.json_response(response=item, status=200)
 
         # List all jobs
         jobs = aps.get_jobs() if aps is not None else []
@@ -262,6 +273,7 @@ class SchedulerJobsView(BaseView):
             except HistoryUnavailable:
                 history_available = False
         serialized = [self._serialize_job(job) for job in jobs]
+        await _apply_stored_pause(scheduler, jobs, serialized)
         for item in serialized:
             run = last_runs.get(item["id"])
             item["last_run"] = (

@@ -321,8 +321,12 @@ it cannot claim a run.
 `PATCH /api/v1/qs/scheduler/jobs/{job_id}` persists the scheduler pause on the
 slug definition at `attributes.scheduler.paused`, together with
 `paused_by`, `paused_at`, and the optional `pause_reason`. Every worker reads
-that definition at fire time, registers paused jobs paused after restart, and
-skips a paused job until it is resumed. Unrelated definition patches preserve
+that definition at fire time and skips a paused occurrence; the job itself stays
+scheduled, so a resume takes effect on every worker at its next fire, without a
+restart. The pause applies to every job of the slug, including its cache refresh.
+`GET /jobs` reads `paused` from the definition (and then reports
+`next_run_time: null`); if that read fails it reports only this worker's local
+state. Unrelated definition patches preserve
 the stored pause fields, so a request that omits them cannot silently resume a
 job. This durable pause is distinct from FEAT-176's transient in-memory move
 pause.

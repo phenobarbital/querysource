@@ -38,6 +38,7 @@ from navconfig.logging import logging
 from querysource.conf import (
     QS_SCHEDULER_COALESCE,
     QS_SCHEDULER_HISTORY_DRAIN_TIMEOUT,
+    QS_SCHEDULER_HISTORY_READ_TIMEOUT,
     QS_SCHEDULER_INTERVAL_ANCHOR,
     QS_SCHEDULER_MAX_INSTANCES,
     QS_SCHEDULER_SLOT_LOOKBACK,
@@ -446,7 +447,7 @@ class QSScheduler:
         return job_id
 
     def _apply_scheduler_options(self, row: dict, job_id: str, *, attributes: dict | None = None) -> None:
-        """Apply notification and paused flags after registering a job."""
+        """Record per-job options after registering a job."""
         # APScheduler drops a job before running its last occurrence; admit() still needs its trigger.
         if self._registered_jobs is None:
             self._registered_jobs = {}
@@ -467,8 +468,6 @@ class QSScheduler:
         else:
             # A re-registration without an override must drop the previous one.
             getattr(self, "_job_notify", {}).pop(job_id, None)
-        if scheduler_def.get("paused"):
-            self.set_job_paused(job_id, True)
 
     def _load_scheduled_queries(self, rows: list) -> int:
         """Register ScheduledQueryJob for rows with attributes.scheduler.
@@ -726,7 +725,17 @@ class QSScheduler:
         user: str | None,
         reason: str | None = None,
     ) -> bool:
-        """Persist a job's pause state and apply it to the local scheduler."""
+        """Persist a slug's pause state; every worker honors it at its next fire.
+
+        Args:
+            job_id: Scheduler job id; the pause applies to every job of its slug.
+            paused: True to pause, False to resume.
+            user: User who asked.
+            reason: Optional free-text reason.
+
+        Returns:
+            False when the job is unknown here or the slug no longer exists.
+        """
         job = self._scheduler.get_job(job_id) if self._scheduler is not None else None
         if job is None or self._repository is None:
             return False
@@ -734,12 +743,51 @@ class QSScheduler:
         slug = kwargs.get("slug")
         if not slug:
             return False
-        owner = kwargs.get("owner") or {}
-        store = self._registry.resolve(owner["schema"]) if owner else self._registry.resolve()
+        store = self._job_store(job)
         ok = await self._repository.set_schedule_paused(store, slug, paused=paused, user=user, reason=reason)
         if not ok:
             return False
-        return self.set_job_paused(job_id, paused)
+        if not paused:
+            # Also lift a local, in-memory pause (FEAT-176's move) on the addressed job.
+            self.set_job_paused(job_id, False)
+        return True
+
+    def _job_store(self, job: Any) -> QueryStore:
+        """Resolve the store owning a job's definition."""
+        owner = (job.kwargs or {}).get("owner") or {}
+        return self._registry.resolve(owner["schema"]) if owner else self._registry.resolve()
+
+    async def paused_job_ids(self, jobs: list) -> set[str]:
+        """Return the ids of ``jobs`` whose stored definition is paused.
+
+        One bounded read per store. A store that cannot be read is logged and
+        reports none of its jobs as paused; this never raises.
+
+        Args:
+            jobs: APScheduler jobs.
+        """
+        if self._repository is None:
+            return set()
+        by_store: dict[QueryStore, list[tuple[str, str]]] = {}
+        for job in jobs:
+            slug = (job.kwargs or {}).get("slug")
+            if not slug:
+                continue
+            try:
+                by_store.setdefault(self._job_store(job), []).append((job.id, slug))
+            except TenantError as exc:
+                self.logger.warning("QSScheduler: cannot resolve the store of job %s: %s", job.id, exc)
+        paused_ids: set[str] = set()
+        for store, entries in by_store.items():
+            try:
+                slugs = await asyncio.wait_for(
+                    self._repository.paused_slugs(store), QS_SCHEDULER_HISTORY_READ_TIMEOUT
+                )
+            except Exception as exc:  # noqa: BLE001 - listing jobs must not fail
+                self.logger.warning("QSScheduler: cannot read paused slugs of %s.%s: %s", store.schema, store.table, exc)
+                continue
+            paused_ids.update(job_id for job_id, slug in entries if slug in slugs)
+        return paused_ids
 
     async def run_now(self, job_id: str, *, user: str | None) -> RunTicket:
         """Start an on-demand run of a registered job.
@@ -883,8 +931,7 @@ class QSScheduler:
                     self.remove_job(job_id)
                 return False
             if paused:
-                if job_id:
-                    self.set_job_paused(job_id, True)
+                # Skip without pausing the local job: it must keep firing to notice a resume.
                 return False
         if self._history is None or job_id is None:
             return True
