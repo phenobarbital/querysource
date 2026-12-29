@@ -292,3 +292,9 @@ def test_mongo_server_javascript_is_refused(driver: str, operator: str) -> None:
     query = {"collection": "c", "filter": {"$or": [{"a": 1}, {operator: "sleep(1)"}]}}
     with pytest.raises(QueryNotAllowed, match="JavaScript"):
         ensure_read_only(query, driver)
+
+
+def test_explain_quoted_semicolon_is_not_a_trailer() -> None:
+    """A string holding ";" is not a statement separator."""
+    with pytest.raises((QueryNotAllowed, ParserError)):
+        ensure_read_only("EXPLAIN (SELECT 1) ';'", "pg")

@@ -5,7 +5,7 @@ from ..db_roles import DBRole
 from ..exceptions import QueryError, QueryException
 from ..interfaces.protected_tables import ensure_sql_writable
 from .base import BaseQuery
-from .readonly import ensure_read_only
+from .readonly import MONGO_DRIVERS, ensure_read_only
 
 
 class Executor(BaseQuery):
@@ -129,7 +129,7 @@ class Executor(BaseQuery):
         try:
             ensure_read_only(self._query.query, driver)
             # MongoDB receives the parameters as query options too.
-            if driver in ("mongo", "documentdb"):
+            if driver in MONGO_DRIVERS:
                 ensure_read_only(self._query.parameters, driver)
         except QueryException as ex:
             self._logger.warning(

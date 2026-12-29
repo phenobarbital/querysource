@@ -7,6 +7,7 @@ import re
 import sqlglot
 from sqlglot import exp
 from sqlglot.errors import SqlglotError
+from sqlglot.tokens import TokenType
 
 from .. import conf
 from ..exceptions import ParserError, QueryNotAllowed
@@ -33,7 +34,7 @@ UNCHECKED_DRIVERS: frozenset[str] = (NON_SQL_DRIVERS - _CQL_DRIVERS) | {
     "memcache",
     "memcached",
 }
-_MONGO_DRIVERS: frozenset[str] = frozenset({"mongo", "documentdb"})
+MONGO_DRIVERS: frozenset[str] = frozenset({"mongo", "documentdb"})
 # Operators that run JavaScript on the MongoDB server.
 _MONGO_JAVASCRIPT: frozenset[str] = frozenset({"$where", "$function", "$accumulator"})
 _WRITE_NODES = (exp.DDL, exp.DML, exp.Drop, exp.Alter, exp.TruncateTable, exp.Into, exp.Command)
@@ -74,7 +75,7 @@ def ensure_read_only(query: str | dict | None, driver: str) -> None:
         QueryNotAllowed: A statement is not read-only, or the driver cannot be checked (403).
         ParserError: Unparseable, empty or non-string SQL (400).
     """
-    if driver in _MONGO_DRIVERS:
+    if driver in MONGO_DRIVERS:
         _check_mongo(query)
     if driver in UNCHECKED_DRIVERS:
         return
@@ -118,7 +119,7 @@ def _is_blank(text: str, dialect: str | None) -> bool:
         tokens = sqlglot.Dialect.get_or_raise(dialect).tokenize(text)
     except Exception as ex:  # any sqlglot failure must end in a refusal
         raise ParserError("QS: cannot parse the query") from ex
-    return all(token.text == ";" for token in tokens)
+    return all(token.token_type == TokenType.SEMICOLON for token in tokens)
 
 
 def _strip_allow_filtering(query: str) -> str:

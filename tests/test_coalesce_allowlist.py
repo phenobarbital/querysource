@@ -13,3 +13,10 @@ def test_coalesce_ignores_names_outside_the_allowlist(monkeypatch: pytest.Monkey
     result = transforms.coalesce(df, "a", match=["not_allowed"])
     assert not called
     assert result["a"].isna().tolist() == [True, False]
+
+
+def test_coalesce_calls_an_allowlisted_name() -> None:
+    """A helper from the allowlist still fills the nulls."""
+    df = pd.DataFrame({"a": [None, "x"]})
+    result = transforms.coalesce(df, "a", match=["today"])
+    assert result["a"].notna().all()
