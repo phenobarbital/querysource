@@ -442,6 +442,7 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         denied: tuple[str, ...] = (),
         outer: tuple = (),
         pbac: bool = True,
+        real_path: bool = False,
     ) -> SimpleNamespace:
         for name in ("defaults.yaml", "apikeys.yaml"):
             shutil.copy(_POLICIES / name, tmp_path / name)
@@ -461,7 +462,37 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
 
         def stored(slug: str, **runtime: Any) -> SimpleNamespace:
             identity = QueryIdentity(store=registry.resolve(None), slug=slug)
-            return SimpleNamespace(identity=identity, runtime=SimpleNamespace(**runtime), revision="r")
+            if real_path and slug in _CHILDREN:
+                runtime.update(
+                    query_raw="SELECT * FROM child_rows {where_cond}",
+                    is_raw=False,
+                    user_filtering=True,
+                    user_filter_options={
+                        "rules": [{"column": "tenant_id", "attribute": "tenant_id"}],
+                    },
+                )
+            definition = {
+                "query_slug": slug,
+                "provider": "db",
+                "query_raw": "",
+                "attributes": {},
+                "conditions": {},
+                "cond_definition": {},
+                "filtering": {},
+                "fields": [],
+                "ordering": [],
+                "grouping": [],
+                "program_slug": "default",
+                "is_raw": False,
+                "is_cached": False,
+                "cache_timeout": 3600,
+                **runtime,
+            }
+            return SimpleNamespace(
+                identity=identity,
+                runtime=SimpleNamespace(**definition),
+                revision="r",
+            )
 
         parent = stored("report", provider="multi", query_raw=json.dumps(pipeline))
 
@@ -505,6 +536,7 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         monkeypatch.setattr("navigator_auth.abac.guardian.get_session", get_session)
 
         started: list = []
+        db_calls: list = []
 
         async def execute(self: LocalExecutor, name: str, query: dict, queue: Any, request: Any, **kwargs: Any) -> None:
             started.append(
@@ -516,7 +548,31 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
                 raise QueryAccessDenied()
             await queue.put({name: pd.DataFrame({"value": [1]})})
 
-        monkeypatch.setattr(LocalExecutor, "execute", execute)
+        if not real_path:
+            monkeypatch.setattr(LocalExecutor, "execute", execute)
+        else:
+            class _FakeConnection:
+                async def __aenter__(self) -> "_FakeConnection":
+                    return self
+
+                async def __aexit__(self, exc_type: Any, exc_value: Any, traceback: Any) -> None:
+                    return None
+
+                async def query(self, _statement: str) -> tuple[None, None]:
+                    return None, None
+
+            class _FakeDatabase:
+                async def connection(self) -> _FakeConnection:
+                    return _FakeConnection()
+
+            def fake_default_connection(self: Any, driver: str = "pg", dsn: str | None = None, params: dict | None = None) -> _FakeDatabase:
+                db_calls.append((driver, dsn, params))
+                return _FakeDatabase()
+
+            monkeypatch.setattr(
+                "querysource.interfaces.connections.Connection.default_connection",
+                fake_default_connection,
+            )
 
         built: list = []
 
@@ -541,6 +597,7 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         return SimpleNamespace(
             client=client,
             started=started,
+            db_calls=db_calls,
             built=built,
             output=output,
             transform=transform,
@@ -676,6 +733,35 @@ async def test_keyed_child_denial_returns_404(keyed: Callable) -> None:
     run.transform.assert_not_called()
     run.destination.assert_not_called()
     run.output.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_keyed_row_filter_denial_is_404(keyed: Callable) -> None:
+    """A real QueryObject row-filter denial is hidden from a keyed caller."""
+    pipeline = {**_PIPELINE, "Transform": [{"tOrder": {}}], "Output": [{"Table": {}}]}
+    run = await keyed(
+        _grant("slug:multi_execute"),
+        _grant("slug:multi_write"),
+        pipeline=pipeline,
+        real_path=True,
+    )
+
+    assert await _call(run) == 404
+    assert run.db_calls
+    run.transform.assert_not_called()
+    run.destination.assert_not_called()
+    run.output.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_session_row_filter_denial_is_403(keyed: Callable) -> None:
+    """A real QueryObject row-filter denial keeps 403 for a session caller."""
+    run = await keyed(real_path=True)
+
+    response = await run.client.post(_PATH, json={"a": {}})
+
+    assert response.status == 403
+    assert run.db_calls
 
 
 @pytest.mark.asyncio
