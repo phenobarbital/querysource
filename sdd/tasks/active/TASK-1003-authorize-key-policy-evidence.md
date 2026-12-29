@@ -49,6 +49,9 @@ therefore checks which policy decided, for the real key and for a synthetic devi
 
 ## Codebase Contract (Anti-Hallucination)
 
+> Test layout: QuerySource is a single package; tests live in `tests/` at the repo root. The
+> `packages/<dist>/tests/` rule in `AGENTS.md` describes another repository and does not apply here.
+
 > Verified against `7a770724` (dev, 2026-12-29). **[1.1.0 wheel]** = read from
 > `navigator_auth-1.1.0-cp312-cp312-manylinux_2_28_x86_64.whl`. Line numbers in
 > `querysource/handlers/multi.py` are from before TASK-1002; locate edits by anchor text.

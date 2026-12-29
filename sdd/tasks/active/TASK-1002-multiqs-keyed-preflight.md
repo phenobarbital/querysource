@@ -57,6 +57,9 @@ working after each task.
 
 ## Codebase Contract (Anti-Hallucination)
 
+> Test layout: QuerySource is a single package; tests live in `tests/` at the repo root. The
+> `packages/<dist>/tests/` rule in `AGENTS.md` describes another repository and does not apply here.
+
 > Verified against `7a770724` (dev, 2026-12-29). TASK-1000 inserts ~40 lines above line 164 of
 > `querysource/queries/multi/__init__.py`, so every line number below it will have moved: locate
 > each edit by its anchor text, not by its number.

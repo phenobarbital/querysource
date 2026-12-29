@@ -44,6 +44,9 @@ reach the audit event. `_authorize_key` (TASK-1003) stores the checked capabilit
 
 ## Codebase Contract (Anti-Hallucination)
 
+> Test layout: QuerySource is a single package; tests live in `tests/` at the repo root. The
+> `packages/<dist>/tests/` rule in `AGENTS.md` describes another repository and does not apply here.
+
 > Verified against `7a770724` (dev, 2026-12-29).
 
 ### Verified Imports

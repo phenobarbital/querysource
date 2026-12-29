@@ -50,6 +50,9 @@ tenants' routes, which stay closed to keys.
 
 ## Codebase Contract (Anti-Hallucination)
 
+> Test layout: QuerySource is a single package; tests live in `tests/` at the repo root. The
+> `packages/<dist>/tests/` rule in `AGENTS.md` describes another repository and does not apply here.
+
 > Verified against `7a770724` (dev, 2026-12-29). Line numbers in `querysource/handlers/multi.py`
 > are from before TASK-1002 and TASK-1003; locate edits by anchor text.
 
