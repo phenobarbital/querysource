@@ -760,7 +760,13 @@ async def test_keyed_semantic_field_denial_is_404(keyed: Callable, monkeypatch: 
     """A semantic field denial inside a real child is hidden from a keyed caller."""
     prepare = AsyncMock(side_effect=SemanticFieldDenied("revenue"))
     monkeypatch.setattr(dbProvider, "prepare_connection", prepare)
-    run = await keyed(real_path=True)
+    pipeline = {**_PIPELINE, "Transform": [{"tOrder": {}}], "Output": [{"Table": {}}]}
+    run = await keyed(
+        _grant("slug:multi_execute"),
+        _grant("slug:multi_write"),
+        pipeline=pipeline,
+        real_path=True,
+    )
 
     assert await _call(run) == 404
     prepare.assert_awaited()
