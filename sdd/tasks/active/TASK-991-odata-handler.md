@@ -254,6 +254,21 @@ bearer with another user's cookie.
 
 ---
 
+## Verified interfaces (re-checked after TASK-985..988 merged)
+
+- `parse_query_options(schema, query)["sort"]` is `[{"column": str, "order": "asc"|"desc"}]` (physical columns).
+- `payload.effective_order(schema, sort)` takes and returns `(column, descending: bool)` tuples. Convert the
+  parser's dicts to tuples before it, and convert the result back to `{"column", "order"}` dicts before `split`.
+  Pass the same tuple list to `decode_skiptoken` / `encode_skiptoken`.
+- `payload.page_window(top, skip, returned, page_size) -> (offset, emit, fetch)`.
+- When `split` leaves the sort residual (`plan.sort`), every effective sort column must be in the fetched rows:
+  if `fields` is non-empty (a `$select`), add the missing sort columns to `fields`; `build_collection` projects
+  the response by `select`. Test `$select` without the key on a provider with no sort capability.
+- Read the real signatures of `payload.build_collection`, `csdl.build_metadata`, `build_service_document` and
+  `SchemaResolver` in the source before calling them; the source wins over this file.
+
+---
+
 ## Acceptance Criteria
 
 - [ ] Discovery and `$metadata` list exactly the enabled, eligible, authorised sets (AC1).
