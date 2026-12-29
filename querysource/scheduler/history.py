@@ -31,9 +31,9 @@ from querysource.conf import (
     QS_SCHEDULER_ERROR_MAX,
     QS_SCHEDULER_HISTORY,
     QS_SCHEDULER_HISTORY_COLLECTION,
+    QS_SCHEDULER_HISTORY_DATABASE,
     QS_SCHEDULER_HISTORY_DRAIN_TIMEOUT,
     QS_SCHEDULER_HISTORY_QUEUE,
-    QS_SCHEDULER_HISTORY_DATABASE,
     QS_SCHEDULER_HISTORY_READ_TIMEOUT,
     QS_SCHEDULER_HISTORY_TTL_DAYS,
     QS_SCHEDULER_RUN_TIMEOUT,
@@ -578,10 +578,8 @@ class HistoryWriter:
         task = self._task
         if task is not None and not task.done():
             task.cancel()
-            try:
-                await task
-            except BaseException:  # noqa: BLE001 - cancellation is expected during shutdown
-                pass
+            # gather absorbs the drain task's cancellation, not a cancellation of drain() itself.
+            await asyncio.gather(task, return_exceptions=True)
 
 
 @asynccontextmanager

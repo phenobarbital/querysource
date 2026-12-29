@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from querysource.scheduler.history import HistoryWriter, RunTicket, tracked_run
+from querysource.scheduler.history import HistoryWriter, RunHistory, RunTicket, tracked_run
 
 TICKET = RunTicket(
     run_id="run-1",
@@ -112,3 +112,45 @@ async def test_drain_timeout() -> None:
     elapsed = asyncio.get_running_loop().time() - started
 
     assert elapsed < 0.2
+
+
+class RecordingCollection:
+    """Capture the writes the drain task applies."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, tuple, dict]] = []
+
+    async def update_one(self, *args: object, **kwargs: object) -> None:
+        self.calls.append(("update_one", args, kwargs))
+
+    async def update_many(self, *args: object, **kwargs: object) -> None:
+        self.calls.append(("update_many", args, kwargs))
+
+
+@pytest.mark.asyncio
+async def test_writer_applies_store_writes(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = RunHistory({}, database="db")
+    collection = RecordingCollection()
+
+    async def get_collection() -> RecordingCollection:
+        return collection
+
+    monkeypatch.setattr(store, "_collection", get_collection)
+    writer = HistoryWriter(store)
+    writer.start()
+
+    writer.finish(TICKET, status="success", error=None, details={"execute_sql": ["DELETE 1"]})
+    writer.skipped(occurrence_id="job-1|t", job_id="job-1", slug="daily", kind="query", owner=None,
+                   scheduled_for=TICKET.scheduled_for, status="missed")
+    writer.abandon_local("host-1", [11])
+    await writer.drain()
+
+    finish, skipped, abandoned = collection.calls
+    assert finish[1][0] == {"_id": "run-1"}
+    assert finish[1][1]["$set"]["details"] == {"execute_sql": ["DELETE 1"]}
+
+    document = skipped[1][1]["$setOnInsert"]
+    assert skipped[2] == {"upsert": True}
+    assert document["status"] == "missed" and document["started_at"] == TICKET.scheduled_for
+
+    assert abandoned[1][0] == {"host": "host-1", "pid": {"$in": [11]}, "status": "running"}
