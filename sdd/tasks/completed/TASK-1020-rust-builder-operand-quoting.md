@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-191 — SQL parser filter-value hardening
 **Spec**: `sdd/specs/parsers-abstract-fixes.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: none
@@ -276,10 +276,15 @@ def test_bigquery_list_operand_is_quoted(operator: str) -> None:
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-1020
+- Feature: parsers-abstract-fixes
+- Implementation SHA: 91c9073b684ca8e49d09002feee711055e91d213
+- Closed at (UTC): 2026-12-29T23:43:53+00:00
+- Fix commits: none
 
-**Deviations from spec**:
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| seat_summary | Seat: gpt-5.6-luna · Backend: codex · Model: gpt-5.6-luna · Attempts: 3 · Duration: 408s (attempt 3) · Tokens: n/a |

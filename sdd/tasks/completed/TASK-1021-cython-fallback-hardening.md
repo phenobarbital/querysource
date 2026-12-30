@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-191 — SQL parser filter-value hardening
 **Spec**: `sdd/specs/parsers-abstract-fixes.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: S (< 2h)
 **Depends-on**: none
@@ -191,10 +191,15 @@ If a BigQuery or PostgreSQL row fails, stop and report it: those files are not i
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-1021
+- Feature: parsers-abstract-fixes
+- Implementation SHA: ddb4bd058b4cc759a8e01de574eb017b647b39c1
+- Closed at (UTC): 2026-12-29T23:50:38+00:00
+- Fix commits: none
 
-**Deviations from spec**:
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| seat_summary | Seat: sonnet · Backend: native · Model: sonnet · Attempts: 1 · Duration: 298s · Tokens: 103548 total |
