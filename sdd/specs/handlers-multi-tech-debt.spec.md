@@ -95,7 +95,7 @@ effect until the DSN issue is fixed.
 class pgDriver(SQLDriver):
     def override_for(self, session, app=None) -> ResolvedCredentials | None: ...   # user or profile tier only
 class Connection:
-    def credential_scope(self, provider: str, session=None, app=None) -> str | None: ...   # None without an override
+    def last_credential_scope(self) -> str | None: ...   # None without an override
 ```
 
 ### Module 2: Cache isolation

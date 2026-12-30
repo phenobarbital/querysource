@@ -12,7 +12,6 @@ from aiohttp import web
 from navigator_auth.conf import AUTH_MECHANISM_APIKEY, AUTH_MECHANISM_KEY, AUTH_SESSION_OBJECT
 
 from .. import conf
-from ..auth import ResourceType
 from ..conf import QS_DESCRIBE_COLUMNS_TIMEOUT
 from ..exceptions import DataNotFound, QueryAccessDenied, QueryException, UserFilterDenied
 from ..odata import payload
@@ -190,21 +189,10 @@ class ODataService(QSUrlService):
         Raises:
             web.HTTPNotFound: The caller may not use the datasource or the driver.
         """
+        await self._enforce_source_use(request, query)
+        # The cache scope keeps what the query object itself reports.
         datasource = getattr(getattr(getattr(query, "_qs", None), "_definition", None), "provider", None)
-        driver = getattr(getattr(query, "_provider", None), "driver", None)
-        await self._enforce_pbac(
-            request,
-            resource_type=ResourceType.DATASOURCE,
-            resource_name=datasource or "db",
-            action="datasource:use",
-        )
-        await self._enforce_pbac(
-            request,
-            resource_type=ResourceType.DRIVER,
-            resource_name=driver or "db",
-            action="driver:use",
-        )
-        return datasource, driver
+        return datasource, getattr(getattr(query, "_provider", None), "driver", None)
 
     async def _provider_access(
         self, request: web.Request, definition: LoadedDefinition, identity: ODataIdentity

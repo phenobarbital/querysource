@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-192 — MultiQuery access parity: source checks, caller identity and per-user database credentials
 **Spec**: `sdd/specs/handlers-multi-tech-debt.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: medium
 **Estimated effort**: M (2-4h)
 **Depends-on**: TASK-1011
@@ -171,10 +171,15 @@ async def test_session_row_filter_denial_is_403() -> None: ...
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-1012
+- Feature: handlers-multi-tech-debt
+- Implementation SHA: 814a650f7814d5a67aabee59dea6df34f03757ff
+- Closed at (UTC): 2026-12-29T23:30:10+00:00
+- Fix commits: none
 
-**Deviations from spec**:
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| seat_summary | Seat: gpt-5.6-luna · Backend: codex · Model: gpt-5.6-luna · Attempts: 2 · Duration: 810s · Tokens: n/a |

@@ -1,4 +1,5 @@
-from typing import Optional
+from collections.abc import Iterable
+from typing import Any, Optional
 
 from aiohttp import web
 from aiohttp.web_exceptions import HTTPException
@@ -7,11 +8,15 @@ from navconfig.logging import logging
 from navigator.views import BaseHandler
 from navigator_session import SessionData, get_session
 
+from ..auth import ResourceType
+
 # Config:
 from ..auth.enforcement import build_eval_context, evaluate, resolve_evaluator
 from ..auth.request_gate import enforce_request_pbac, get_request_session
 from ..conf import QS_PBAC_ALLOW_SESSIONLESS_AUTHZ
+from ..connections import QueryConnection
 from ..exceptions import QueryException
+from ..interfaces.connections import EXTERNAL_PROVIDERS
 
 # Queries:
 from ..queries.qs import QS
@@ -81,10 +86,9 @@ class AbstractHandler(BaseHandler):
         try:
             f = args['queryformat']
             del args['queryformat']
-        except (KeyError, ValueError):
+        except (KeyError, ValueError, TypeError):
             pass
-        finally:
-            return f  # pylint: disable=W0150
+        return f
 
     def NoData(
         self,
@@ -366,6 +370,124 @@ class AbstractHandler(BaseHandler):
             session_resolver=self._get_user_session,
             allow_sessionless=QS_PBAC_ALLOW_SESSIONLESS_AUTHZ,
         )
+
+    async def _source_driver(self, datasource: str) -> str:
+        """Return the driver name used for ``driver:use`` on a source.
+
+        The built-in, semantic, and external providers are not datasource
+        registry entries. Registered datasource names resolve to their driver;
+        an unregistered provider keeps its own name, matching connection
+        provider resolution.
+        """
+        if datasource in ('db', 'semantic', *EXTERNAL_PROVIDERS):
+            return datasource
+        source = await QueryConnection().get_datasource(datasource)
+        if source:
+            return source.driver
+        return datasource
+
+    async def _enforce_named_datasource(self, request: web.Request, name: str) -> None:
+        """Require the source grants when ``name`` is a registered datasource.
+
+        A plain driver name is left alone: it needs no ``datasource:use``.
+
+        Raises:
+            web.HTTPNotFound: When a check is denied or the lookup fails.
+        """
+        if request.app.get("security") is None or name in ('db', 'semantic', 'pg_admin', *EXTERNAL_PROVIDERS):
+            return
+        try:
+            source = await QueryConnection().get_datasource(name)
+        except Exception as err:  # pylint: disable=W0703
+            self.logger.warning("Unable to look up a datasource; error_type=%s", type(err).__name__)
+            raise web.HTTPNotFound() from err
+        if source:
+            await self._enforce_sources(request, (name,))
+
+    async def _enforce_sources(
+        self,
+        request: web.Request,
+        datasources: Iterable[str],
+        drivers: Iterable[str] = (),
+        unresolved: Iterable[str] = (),
+    ) -> None:
+        """Check datasource and driver use for a collection of sources.
+
+        Args:
+            request: The current aiohttp web request.
+            datasources: Datasource or provider names to check.
+            drivers: Extra driver names to check, in addition to the driver
+                of every name in ``datasources``.
+            unresolved: Datasource names checked without looking up a driver,
+                for callers that already pass the driver in ``drivers``.
+
+        Raises:
+            web.HTTPNotFound: When a check is denied or source resolution
+                fails.
+        """
+        if request.app.get("security") is None:
+            return
+
+        names = sorted({str(name) for name in datasources if name})
+        resolved_drivers = {str(driver) for driver in drivers if driver}
+        for name in names:
+            try:
+                resolved_drivers.add(await self._source_driver(name))
+            except Exception as err:  # pylint: disable=W0703
+                self.logger.warning(
+                    "Unable to resolve source driver; error_type=%s",
+                    type(err).__name__,
+                )
+                raise web.HTTPNotFound() from err
+
+        await self._check_sources(request, sorted({*names, *unresolved}), resolved_drivers)
+
+    async def _check_sources(
+        self,
+        request: web.Request,
+        datasources: Iterable[str],
+        drivers: Iterable[str],
+    ) -> None:
+        """Require ``datasource:use`` and ``driver:use`` for already resolved names."""
+        for name in datasources:
+            await self._enforce_pbac(
+                request,
+                resource_type=ResourceType.DATASOURCE,
+                resource_name=name,
+                action="datasource:use",
+            )
+        for driver in sorted(drivers):
+            await self._enforce_pbac(
+                request,
+                resource_type=ResourceType.DRIVER,
+                resource_name=driver,
+                action="driver:use",
+            )
+
+    async def _enforce_source_use(
+        self,
+        request: web.Request,
+        query: Any,
+    ) -> tuple[str | None, str | None]:
+        """Check the datasource and driver resolved for a built query.
+
+        The semantic provider instance (``query._qs``) exposes the datasource
+        and driver it resolved internally. Other providers use the query definition's provider name;
+        a missing provider is checked as ``db``.
+        """
+        definition = getattr(getattr(query, '_qs', None), '_definition', None)
+        provider_name = getattr(definition, 'provider', None)
+        name = provider_name
+        driver = None
+        if provider_name == 'semantic':
+            provider = getattr(query, '_qs', None)
+            name = getattr(provider, '_datasource_name', None)
+            driver = getattr(provider, '_driver', None)
+            if request.app.get("security") is not None:
+                await self._check_sources(request, (name or 'db',), (driver or 'db',))
+        else:
+            await self._enforce_sources(request, (name or 'db',))
+        return name, driver
 
     async def _enforce_owned_slug(
         self,

@@ -8,11 +8,12 @@ from asyncdb.exceptions import ConnectionTimeout, ProviderError
 
 from ..auth import ResourceType
 from ..conf import CSV_DEFAULT_DELIMITER, CSV_DEFAULT_QUOTING
-from ..exceptions import DriverError, ParserError, QueryException, SlugNotFound
+from ..exceptions import DriverError, ParserError, QueryException, SlugNotFound, UserFilterDenied
 from ..outputs import DataOutput
 from ..qsurl import QSUrlError, parse
 from ..qsurl.translate import split
 from ..queries.qs import QS
+from ..semantic.exceptions import SemanticFieldDenied
 from ..tenant_errors import TenantError
 from ..tenants import QueryIdentity
 from ..types import graph_ouputs, mime_supported
@@ -60,6 +61,10 @@ class QSUrlService(AbstractHandler):
             ):
                 try:
                     await query.build_provider()
+                except (UserFilterDenied, SemanticFieldDenied) as err:
+                    raise self.Error(
+                        message=str(err), exception=err, code=403, detail={"code": "access_denied"}
+                    ) from err
                 except SlugNotFound as err:
                     raise self.Error(
                         message=f"Slug Not Found: {slug}",
@@ -88,28 +93,7 @@ class QSUrlService(AbstractHandler):
                         exception=ex
                     ) from ex
                 # PBAC: enforce datasource:use and driver:use after provider is resolved.
-                _ds_name = getattr(
-                    getattr(getattr(query, '_qs', None), '_definition', None),
-                    'provider',
-                    'db'
-                ) or 'db'
-                _drv_name = getattr(
-                    getattr(query, '_provider', None),
-                    'driver',
-                    'db'
-                ) or 'db'
-                await self._enforce_pbac(
-                    request,
-                    resource_type=ResourceType.DATASOURCE,
-                    resource_name=_ds_name,
-                    action="datasource:use",
-                )
-                await self._enforce_pbac(
-                    request,
-                    resource_type=ResourceType.DRIVER,
-                    resource_name=_drv_name,
-                    action="driver:use",
-                )
+                await self._enforce_source_use(request, query)
                 if not queryformat:
                     if ctype := query.accepts():
                         queryformat = mime_supported[ctype]

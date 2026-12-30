@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-192 — MultiQuery access parity: source checks, caller identity and per-user database credentials
 **Spec**: `sdd/specs/handlers-multi-tech-debt.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: TASK-1009
@@ -38,6 +38,7 @@ Spec M4. Only keyed MultiQuery checks the children's datasource and driver. Sess
 | `querysource/queries/multi/__init__.py` | MODIFY | Callback and helper |
 | `tests/handlers/test_multiquery_pbac_smoke.py` | MODIFY | Session children |
 | `tests/auth/test_apikey_multiquery.py` | MODIFY | Grant and keyed children |
+| `tests/handlers/test_multiquery_stored_preflight.py` | MODIFY | Source grants for dispatched pipelines |
 
 ---
 
@@ -86,6 +87,10 @@ async def _enforce_sources(self, request, datasources, drivers=()) -> None:
     {
       "path": "tests/auth/test_apikey_multiquery.py",
       "action": "MODIFY"
+    },
+    {
+      "path": "tests/handlers/test_multiquery_stored_preflight.py",
+      "action": "MODIFY"
     }
   ],
   "contract_symbols": [
@@ -101,6 +106,13 @@ async def _enforce_sources(self, request, datasources, drivers=()) -> None:
 
 ## Implementation Notes
 
+- **Raw child with neither `datasource` nor `driver`**: it runs on the `pg` default of
+  `querysource/queries/models.py#Query.driver`, so `driver:use` on `pg` MUST be checked (AC7). Add a test.
+- `tests/handlers/test_multiquery_stored_preflight.py::test_granted_pipeline_is_dispatched` and
+  `::test_inline_raw_child_requires_raw_query` expect session callers to dispatch without source grants.
+  AC7 now requires them: add `datasource:use` / `driver:use` grants to that file's `_POLICY` for the groups
+  that must dispatch. Do not weaken the denial tests in the same file and do not change production code to
+  make the old expectations pass.
 - The attribute comments in `MultiQS.__init__` say 'Keyed HTTP runs only' for `authorize_children`: update them.
 
 ---
@@ -197,10 +209,15 @@ async def test_grant_with_extra_wildcard_is_refused() -> None:
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-1010
+- Feature: handlers-multi-tech-debt
+- Implementation SHA: c290e5222b6b4b202f3fba997df461f499b98fcc
+- Closed at (UTC): 2026-12-29T23:04:20+00:00
+- Fix commits: none
 
-**Deviations from spec**:
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| seat_summary | Seat: gpt-5.6-luna · Backend: codex · Model: gpt-5.6-luna · Attempts: 3 · Duration: 909s · Tokens: n/a |

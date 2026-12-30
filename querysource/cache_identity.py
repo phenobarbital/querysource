@@ -62,7 +62,9 @@ def definition_revision(row: Mapping[str, Any]) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def result_cache_key(identity: QueryIdentity, revision: str, provider_checksum: str) -> str:
+def result_cache_key(
+    identity: QueryIdentity, revision: str, provider_checksum: str, credential_scope: str | None = None
+) -> str:
     """Return the ``qs:r2`` key; never use an unqualified compatibility read.
 
     Per spec §2: ``qs:r2:<sha256(canonical tuple)>`` where the tuple is the
@@ -76,6 +78,9 @@ def result_cache_key(identity: QueryIdentity, revision: str, provider_checksum: 
         identity: The resolved owner/slug identity for this definition.
         revision: The value returned by :func:`definition_revision`.
         provider_checksum: The existing, provider-specific SQL checksum.
+        credential_scope: Scope of a per-user credential override, or None.
+            Appended to the tuple only when present, so keys without an
+            override are unchanged.
 
     Returns:
         A ``qs:r2:<hex digest>`` cache key. Never includes credentials.
@@ -89,6 +94,8 @@ def result_cache_key(identity: QueryIdentity, revision: str, provider_checksum: 
         revision,
         provider_checksum,
     )
+    if credential_scope is not None:
+        tuple_repr = (*tuple_repr, credential_scope)
     canonical = _canonical_json(list(tuple_repr))
     digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     return f"qs:r2:{digest}"

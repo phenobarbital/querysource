@@ -48,8 +48,7 @@ class RoleCredentials:
 
     def _url(self, scheme: str) -> str:
         """Build a URL with user and password percent-encoded."""
-        user, password = quote(self.user, safe=""), quote(self.password, safe="")
-        return f"{scheme}://{user}:{password}@{self.host}:{self.port}/{self.database}"
+        return postgres_url(scheme, self.user, self.password, self.host, self.port, self.database)
 
     @property
     def dsn(self) -> str:
@@ -75,6 +74,13 @@ class RoleCredentials:
             "password": self.password,
             "database": self.database,
         }
+
+
+def postgres_url(scheme: str, user: str, password: str, host: str, port: int | str, database: str) -> str:
+    """Build a PostgreSQL URL: credentials and database percent-encoded, IPv6 hosts bracketed."""
+    user, password = quote(user, safe=""), quote(password, safe="")
+    host = f"[{host}]" if ":" in str(host) and not str(host).startswith("[") else host
+    return f"{scheme}://{user}:{password}@{host}:{port}/{quote(str(database), safe='')}"
 
 
 def build_credentials(role: DBRole, user: str | None, password: str | None) -> RoleCredentials | None:

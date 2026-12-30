@@ -28,7 +28,7 @@ defaults:
 policies:
   - name: reports
     effect: allow
-    resources: ["slug:report", "driver:pg", "datasource:db"]
+    resources: ["slug:report", "driver:db", "datasource:db", "datasource:http"]
     actions: ["slug:execute", "driver:use", "datasource:use"]
     subjects:
       groups: ["readers"]
@@ -62,7 +62,11 @@ async def service(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncItera
     app.middlewares.append(backend.auth_middleware)
     cookie = AsyncMock(return_value=None)
     monkeypatch.setattr("querysource.handlers.abstract.get_session", cookie)
-    query = SimpleNamespace(accepts=lambda: None, build_provider=AsyncMock(), _provider=SimpleNamespace(driver="pg"))
+    query = SimpleNamespace(
+        accepts=lambda: None,
+        build_provider=AsyncMock(),
+        _qs=SimpleNamespace(_definition=SimpleNamespace(provider="db")),
+    )
     source = AsyncMock(return_value=query)
     monkeypatch.setattr(QueryService, "get_source", source)
     output = MagicMock()
@@ -153,7 +157,8 @@ async def test_key_enforces_policy_before_lookup_and_output(service: SimpleNames
     """Neither a valid key nor a valid slug implies a driver grant."""
     assert (await service.client.get(_PATH + "2", headers=service.headers)).status == 404
     service.repo.get.assert_not_awaited()
-    service.query._provider.driver = "forbidden"
+    # datasource:http is granted and driver:http is not.
+    service.query._qs._definition.provider = "http"
     assert (await service.client.get(_PATH, headers=service.headers)).status == 404
     service.output.assert_not_called()
 

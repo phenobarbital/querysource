@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-192 — MultiQuery access parity: source checks, caller identity and per-user database credentials
 **Spec**: `sdd/specs/handlers-multi-tech-debt.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: L (4-8h)
 **Depends-on**: TASK-1007, TASK-1008, TASK-1010
@@ -41,6 +41,8 @@ Spec §2.5 (M5). Children get no request, so they lose the caller's principal (s
 | `querysource/queries/obj.py` | MODIFY | Use the context |
 | `querysource/providers/semantic.py` | MODIFY | Use the context |
 | `tests/test_multiqs_principal_propagation.py` | MODIFY | End-to-end tests |
+| `tests/auth/test_apikey_multiquery.py` | MODIFY | Session children now carry a principal |
+| `tests/tenants/test_tenant_result_cache.py` | MODIFY | Test double needs the new provider attribute |
 
 ---
 
@@ -101,6 +103,14 @@ async def _resolve_datasource(self) -> tuple[str, str]:  # line 69; reads app an
     {
       "path": "tests/test_multiqs_principal_propagation.py",
       "action": "MODIFY"
+    },
+    {
+      "path": "tests/auth/test_apikey_multiquery.py",
+      "action": "MODIFY"
+    },
+    {
+      "path": "tests/tenants/test_tenant_result_cache.py",
+      "action": "MODIFY"
     }
   ],
   "contract_symbols": [
@@ -118,6 +128,12 @@ async def _resolve_datasource(self) -> tuple[str, str]:  # line 69; reads app an
 
 ## Implementation Notes
 
+- `tests/auth/test_apikey_multiquery.py::test_session_caller_skips_key_decision` asserts that session
+  children get no principal. AC9 requires them to carry the session principal: update that expectation and
+  keep the rest of the test (no key decision for a session caller).
+- `handlers/multi.py` must read the session with `await self._get_user_session(request)`: with PBAC disabled
+  nothing memoizes it, so `request.get('user_session')` would leave children without identity (AC9, AC11).
+  Cover the handler passing `credential_context` with a test.
 - `app` is only read (`app.get('credential_resolver')`) from the child's thread; the resolver is synchronous and holds no loop.
 - If TASK-1010 already changed a line quoted here, re-anchor on the new text.
 
@@ -250,10 +266,16 @@ async def test_two_callers_are_isolated() -> None:
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-1011
+- Feature: handlers-multi-tech-debt
+- Implementation SHA: 431ce145b0648a2c62cb7088cd66567b5aaaf332
+- Closed at (UTC): 2026-12-29T23:15:29+00:00
+- Fix commits: 1b722d0a56a1ef435d9580e07adba5449785bb82
 
-**Deviations from spec**:
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 1 |
+| host_deferred | tests/providers/test_semantic_provider.py :: command=pytest tests/providers/test_semantic_provider.py -q :: prerequisite=sidemantic |
+| seat_summary | Seat: sonnet · Backend: native · Model: sonnet · Attempts: 2 · Duration: 409s · Tokens: 224162 |

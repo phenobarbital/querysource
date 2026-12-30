@@ -28,6 +28,8 @@ class semanticProvider(BaseProvider):
     """Compile a SemanticQuery against the slug's semantic model and run the SQL on its datasource."""
 
     __parser__ = None
+    #: QueryObject passes ``credential_context`` only to providers that declare this.
+    accepts_credential_context: bool = True
 
     def __init__(
         self,
@@ -42,6 +44,7 @@ class semanticProvider(BaseProvider):
     ) -> None:
         """Parse the semantic resource and structured request before execution."""
         self._principal = kwargs.pop("principal", None)
+        self._credential_context: tuple | None = kwargs.pop("credential_context", None)
         super().__init__(
             slug=slug,
             query=query,
@@ -56,6 +59,7 @@ class semanticProvider(BaseProvider):
         self.request_model: SemanticQuery = SemanticQuery.from_conditions(self._conditions)
         self.compiled: CompiledQuery | None = None
         self._datasource_name: str | None = None
+        self.credential_scope: str | None = None
 
     async def _resolve_principal(self) -> Any:
         """Return the explicit principal or derive one from the HTTP session."""
@@ -75,7 +79,10 @@ class semanticProvider(BaseProvider):
             if self._request is not None:
                 app = self._request.app
                 session = await get_request_session(self._request, logger=self._logger)
+            elif self._credential_context:
+                app, session = self._credential_context
             source, connection = await manager.datasource(self.resource.connection, session=session, app=app)
+            self.credential_scope = manager.last_credential_scope()
             self._connection = connection
             self._datasource_name = self.resource.connection
             self._driver = source.driver
