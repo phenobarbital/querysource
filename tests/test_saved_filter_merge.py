@@ -222,6 +222,16 @@ async def test_placeholder_scalar_is_substituted(monkeypatch: pytest.MonkeyPatch
     assert "a = 'x'" in await parser.build_query()
 
 
+@pytest.mark.parametrize("filtering", ['{"org": "7"}', [{"org": "7"}]])
+async def test_non_mapping_saved_filter_is_refused(
+    filtering: object,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A saved filter that cannot be applied fails the query instead of being dropped."""
+    with pytest.raises(ParserError, match="saved filter of this query is not a mapping"):
+        await _parser(pgSQLParser, pgsql, _definition(filtering=filtering), {}, monkeypatch)
+
+
 async def test_per_user_filter_still_overwrites_the_same_key(monkeypatch: pytest.MonkeyPatch) -> None:
     """The saved-filter merge happens before the existing per-user precedence step."""
     definition = _definition(

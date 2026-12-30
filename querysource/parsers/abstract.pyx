@@ -340,7 +340,8 @@ cdef class AbstractParser:
     cdef void _query_filter_sync(self) except *:
         """AND the caller's filter with ``definition.filtering`` (FEAT-191).
 
-        Raises ParserError when both use the same base column.
+        Raises ParserError when both use the same base column, or when the saved
+        filter is set but is not a dict.
         """
         cdef object caller = {}
         cdef object saved = {}
@@ -357,12 +358,13 @@ cdef class AbstractParser:
             caller = {}
         try:
             saved = self.definition.filtering
-            if saved is None:
-                saved = {}
         except (TypeError, AttributeError):
             saved = {}
-        if not isinstance(saved, dict):
+        if not saved:
             saved = {}
+        elif not isinstance(saved, dict):
+            # SECURITY (FEAT-191): never run a query without its saved restriction.
+            raise ParserError("the saved filter of this query is not a mapping")
         self._saved_filter_keys = (
             frozenset(base_key(key) for key in saved)
             if saved else frozenset()
