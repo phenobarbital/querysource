@@ -1,11 +1,12 @@
 # TASK-979: Develop the Power BI gateway OAuth connector and end-to-end test
 
-**Feature**: FEAT-188 — QuerySource OData v4 endpoint for Power BI
-**Spec**: `sdd/specs/querysource-powerbi.spec.md`
+**Feature**: FEAT-198 — Power BI gateway OAuth connector
+**Spec**: `sdd/specs/powerbi-gateway-oauth.spec.md`
 **Status**: pending
 **Priority**: high
 **Estimated effort**: L (4–8h of engineering, excluding deployment and scheduled refresh waits)
-**Depends-on**: TASK-992 (deployed OData routes, for the live validation)
+**Depends-on**: none
+**Discovered-from**: `issue:4bdf93ac4ddf`
 **Assigned-to**: unassigned
 
 ## Context
@@ -14,10 +15,9 @@ Module 12 serves customers signing in through navigator-auth. Prove that the pac
 connector reads only the consenting user's data, renews access through a customer gateway and stops
 refreshing after revocation. This task covers the Navigator OAuth part of AC13–AC15 and Spike 4.
 
-This is the first indexed task for FEAT-188. Connector and fixture development can start independently.
-The live test needs the deployed M9/M10 routes, NA-5 user authentication, a registered public client
-and an isolated test tenant with a gateway administrator. No task IDs exist for those modules yet.
-When they are indexed, link the server prerequisite before scheduling integrated validation.
+The original module and acceptance numbers refer to `sdd/specs/querysource-powerbi.spec.md`.
+Connector development can start independently. Live tests require the deployed FEAT-188 routes
+(TASK-992), NA-5 authentication, a registered public client and a test tenant with a gateway administrator.
 Missing prerequisites leave live acceptance pending. Do not mark the whole feature complete.
 
 ## Scope
@@ -256,7 +256,7 @@ M query calling the shared entry point and projecting only fixture IDs. Use dete
 
 ## Agent Instructions
 
-Work in the FEAT-188 feature worktree. Recheck the active index and prerequisites before execution.
+Work in the FEAT-198 feature worktree. Recheck the active index and prerequisites before execution.
 Limit edits to the three paths above. Preserve the test grant and model identifiers only in the
 isolated environment. Use the repository's SDD finalization process with actual validation evidence.
 

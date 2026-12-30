@@ -14,7 +14,6 @@
       {
         "kind": "pytest",
         "targets": [
-          "tests/e2e/test_powerbi_gateway_oauth.py",
           "tests/odata/test_errors.py",
           "tests/odata/test_parser.py",
           "tests/odata/test_edm.py",
@@ -41,6 +40,8 @@
           "tests/test_query_log.py",
           "tests/odata/test_sql_rendering.py",
           "tests/tenants/test_odata_enabled_definitions.py",
+          "tests/tenants/test_tenant_bootstrap_lookup.py",
+          "tests/tenants/test_multi_handler_definition.py",
           "tests/test_mssql_comparison_filters.py",
           "tests/test_mssql_partial_matching.py",
           "tests/test_dialect_filter_parity.py",
@@ -62,29 +63,9 @@
         ]
       }
     ],
-    "digest": "sha256:a96fbc4066cd096cde4266f858c100b739e10db5a8e5c5ac4158e9adbde15711"
+    "digest": "sha256:029bdbd73c70cc423b0ce810f3c698ee34f66a9d00bf32b13cb734e249b8fb76"
   },
   "tasks": [
-    {
-      "id": "TASK-979",
-      "slug": "powerbi-gateway-oauth-e2e",
-      "title": "Develop the Power BI gateway OAuth connector and end-to-end test",
-      "feature": "querysource-powerbi",
-      "feature_id": "FEAT-188",
-      "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
-      "priority": "high",
-      "effort": "L",
-      "depends_on": [
-        "TASK-992"
-      ],
-      "parallel": true,
-      "parallelism_notes": "Live validation consumes the deployed OData routes registered by TASK-992 (querysource/services.py). Owns the Power Query connector, its README and the isolated gateway test.",
-      "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-979-powerbi-gateway-oauth-e2e.md"
-    },
     {
       "id": "TASK-980",
       "slug": "odata-powerbi-spike",
@@ -546,10 +527,12 @@
       "priority": "low",
       "effort": "S",
       "depends_on": [
-        "TASK-983"
+        "TASK-983",
+        "TASK-987",
+        "TASK-1019"
       ],
       "parallel": true,
-      "parallelism_notes": "Modifies querysource/odata/edm.py and tests/odata/test_edm.py, both created by TASK-983 (normalize_value). payload.py (TASK-987) and the package __init__ (TASK-981) are only named in prose, not used.",
+      "parallelism_notes": "Uses the EDM normalizer from TASK-983 and the partition projection from TASK-987.",
       "assigned_to": null,
       "started_at": null,
       "completed_at": null,
@@ -564,13 +547,14 @@
       "spec": "sdd/specs/querysource-powerbi.spec.md",
       "status": "pending",
       "priority": "high",
-      "effort": "S",
+      "effort": "M",
       "depends_on": [
         "TASK-984",
-        "TASK-985"
+        "TASK-985",
+        "TASK-1025"
       ],
       "parallel": true,
-      "parallelism_notes": "Modifies querysource/odata/parser.py, tests/odata/test_parser.py and tests/odata/corpus.json created by TASK-985 (_ToIR.literal); reads EntitySchema.timezone from TASK-984 (querysource/odata/schema.py). edm.py (TASK-983), payload.py (TASK-987) and the package __init__ (TASK-981) are only named in prose, not used.",
+      "parallelism_notes": "Uses the schema timezone for OData literals and residual evaluation. Default QSURL behavior stays UTC.",
       "assigned_to": null,
       "started_at": null,
       "completed_at": null,
