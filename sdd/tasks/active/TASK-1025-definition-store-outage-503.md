@@ -189,4 +189,25 @@ Keep `test_tenant_store_unavailable_is_503_without_execution_error`.
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+**NOT IMPLEMENTED (2026-12-30): stopped under blueprint step 3. Needs an owner decision.**
+
+Raising `tenant_store_unavailable` from `_fetch_row` reaches callers of `get` that treat it as a missing query:
+
+- `interfaces/connections.py` `get_query_slug`: turns **any** `TenantError` into `SlugNotFound`. Blocking.
+- `handlers/multi.py` child inspection: sets `exists: False`, with the code in `error`.
+
+Other callers read; from the code, they do not report a 503 as "not found" or as permission:
+
+- `queries/qs.py`: re-raises (only `query_not_found` / `tenant_not_available` collapse to access denied).
+- `queries/multi/__init__.py` preflight: raises `self.Error` carrying the exception.
+- `queries/obj.py`, `auth/slug_visibility.py` loader: let it propagate.
+- `scheduler/scheduler.py`: logs "store unavailable" and returns `None`.
+- `handlers/manager.py`, `handlers/tenant.py`: by their `except TenantError` contract, other codes are raised or
+  answered as errors. `handlers/scheduler.py`: catches `TenantError` and reports it.
+
+Options for the owner:
+1. Widen the scope: `get_query_slug` re-raises a 503 `TenantError`, and `handlers/multi.py` reports `exists: None`.
+2. Narrow the change so only the OData reads translate outages.
+
+No code was changed. Seats: gpt-5.6-terra failed to start (model not supported on this Codex account);
+gpt-5.6-luna stopped on this same finding.

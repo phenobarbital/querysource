@@ -521,7 +521,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "in-progress",
+      "status": "pending",
       "priority": "medium",
       "effort": "S",
       "depends_on": [
@@ -530,7 +530,7 @@
       "parallel": true,
       "parallelism_notes": "Edits tests/handlers/test_odata_service.py after TASK-1024, whose Env stub changes there; otherwise only querysource/repositories/definitions.py and its test.",
       "assigned_to": null,
-      "started_at": "2026-12-30T00:30:16+00:00",
+      "started_at": null,
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-1025-definition-store-outage-503.md"
     }
