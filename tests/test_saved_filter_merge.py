@@ -15,8 +15,8 @@ except Exception:
     fake_navconfig_logging.logging = logging
     sys.modules["navconfig.logging"] = fake_navconfig_logging
 
-from querysource.exceptions import ParserError
 from querysource.auth.principal import QSPrincipal
+from querysource.exceptions import ParserError
 from querysource.models import QueryModel, QueryObject
 from querysource.parsers import bigquery, pgsql
 from querysource.parsers.bigquery import BigQueryParser
