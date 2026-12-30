@@ -523,7 +523,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "low",
       "effort": "S",
       "depends_on": [
@@ -534,7 +534,7 @@
       "parallel": true,
       "parallelism_notes": "Uses the EDM normalizer from TASK-983 and the partition projection from TASK-987.",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-30T01:59:10+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-1027-edm-normalize-nat.md"
     },
