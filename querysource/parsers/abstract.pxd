@@ -36,6 +36,7 @@ cdef class AbstractParser:
     cdef public dict attributes
     cdef bint _distinct
     cdef public set _typed_filter_keys
+    cdef public frozenset _saved_filter_keys
     # Parser Options:
     cdef public dict params
     cdef public dict _query_filters
@@ -81,7 +82,8 @@ cdef class AbstractParser:
     cdef void _having_sync(self)
     cdef void _ordering_sync(self)
     cdef void _filter_options_sync(self)
-    cdef void _query_filter_sync(self)
+    cdef void _query_filter_sync(self) except *
+    cdef void _refuse_saved(self, object keys) except *
     cdef void _qs_filters_sync(self)
     cpdef void _user_filter_sync(self) except *
     cdef void _col_definition_sync(self)

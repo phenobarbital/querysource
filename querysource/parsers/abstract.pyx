@@ -108,6 +108,7 @@ cdef class AbstractParser:
         self.supports_regex_filter = False
         self.supports_partial_match = False
         self._typed_filter_keys = set()
+        self._saved_filter_keys = frozenset()
 
     cdef void define_conditions(self, object conditions):
         """Build the options needed by every query in QuerySource."""
@@ -321,24 +322,53 @@ cdef class AbstractParser:
         except (KeyError, AttributeError):
             self._qry_options = {}
 
-    cdef void _query_filter_sync(self):
-        self.filter = {}
+    cdef void _refuse_saved(self, object keys) except *:
+        """Reject caller filters that target a slug's saved-filter column."""
+        cdef object key
+        cdef str column
+        if not self._saved_filter_keys or not isinstance(keys, dict):
+            return
+        for key in keys:
+            if not isinstance(key, str):
+                continue
+            column = base_key(key)
+            if column in self._saved_filter_keys:
+                raise ParserError(
+                    f"filter on '{column}' conflicts with the saved filter of this query"
+                )
+
+    cdef void _query_filter_sync(self) except *:
+        """AND the caller's filter with ``definition.filtering`` (FEAT-191).
+
+        Raises ParserError when both use the same base column.
+        """
+        cdef object caller = {}
+        cdef object saved = {}
         try:
-            self.filter = self.conditions.pop('where_cond', {})
+            caller = self.conditions.pop('where_cond', {})
         except (KeyError, AttributeError):
             pass
-        if not self.filter:
+        if not caller:
             try:
-                self.filter = self.conditions.pop('filter', {})
+                caller = self.conditions.pop('filter', {})
             except (KeyError, AttributeError):
                 pass
-        if not self.filter:
-            try:
-                self.filter = self.definition.filtering
-                if self.filter is None:
-                    self.filter = {}
-            except (TypeError, AttributeError):
-                self.filter = {}
+        if not isinstance(caller, dict):
+            caller = {}
+        try:
+            saved = self.definition.filtering
+            if saved is None:
+                saved = {}
+        except (TypeError, AttributeError):
+            saved = {}
+        if not isinstance(saved, dict):
+            saved = {}
+        self._saved_filter_keys = (
+            frozenset(base_key(key) for key in saved)
+            if saved else frozenset()
+        )
+        self._refuse_saved(caller)
+        self.filter = {**saved, **caller}
 
     cdef void _qs_filters_sync(self):
         cdef str _filter_name
@@ -475,6 +505,8 @@ cdef class AbstractParser:
             params = conditions.pop('conditions', {})
             if params is None:
                 params = {}
+            self._refuse_saved(conditions)
+            self._refuse_saved(params)
             conditions = {**def_conditions, **conditions, **params}
             await self._parser_conditions(
                 conditions=conditions
@@ -499,11 +531,9 @@ cdef class AbstractParser:
 
     cpdef str filtering_options(self, str sentence):
         """Add Filter Options."""
+        self._refuse_saved(self.filter_options)
         if self.filter_options:
-            if self.filter:
-                self.filter = {**self.filter, **self.filter_options}
-            else:
-                self.filter = self.filter_options
+            self.filter = {**(self.filter or {}), **self.filter_options}
             if 'where_cond' not in sentence or 'filter' not in sentence:
                 return f'{sentence!s} {{filter}}'
         return sentence
@@ -590,6 +620,20 @@ cdef class AbstractParser:
         explicit = self.filter if isinstance(self.filter, dict) else {}
         template = self.query_raw or ''
         fields = template_fields(template)
+        for name, val in explicit.items():
+            base = base_key(name)
+            if base in fields and (
+                name != base
+                or isinstance(val, dict)
+                or (
+                    isinstance(val, list)
+                    and val
+                    and val[0] in ('<', '>', '>=', '<=', '<>', '!=', 'IS', 'IS NOT')
+                )
+            ):
+                raise ParserError(
+                    f"filter on '{base}' cannot be applied to a template placeholder"
+                )
         for name, val in elements.items():
             base = base_key(name)
             if (
