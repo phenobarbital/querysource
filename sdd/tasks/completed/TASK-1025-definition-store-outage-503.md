@@ -254,3 +254,8 @@ Raw children have no error, so they still count as working.
 | merge_check | Per-task merge check skipped with owner approval (2026-12-30). Task tier had 110 passed, 1 failed: test_startup_order_before_scheduler, read-only templates/.compiled in the sandbox. Owner ran that file on the host: 4 passed. Merge tier on the feature branch: 2380 passed, 3 skipped. |
 | notes | Black pass NOT performed: black missing (exit 127). ruff check passed. |
 | seat_summary | Seat: gpt-5.6-luna · Backend: codex · Model: gpt-5.6-luna · Attempts: 2 · Duration: 716s · Tokens: n/a |
+
+**Correction after the feature review (2026-12-30).** The callers list above is wrong about the
+`auth/slug_visibility.py` loader: its error reaches `handlers/describe.py`, which answers 404 for any `TenantError`,
+so a store outage reads as "not found" there (`issue:efa07d442246`). The program-filter query in `odata/schema.py`
+also still answers 500 on an outage (`issue:0dd7e1c8be3e`).
