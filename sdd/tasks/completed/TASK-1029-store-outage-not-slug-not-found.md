@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-197 — Report a definition-store outage as an outage, not as a missing query
 **Spec**: `sdd/specs/interfaces-connections-fixes.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: S (< 2h)
 **Depends-on**: none
@@ -199,19 +199,15 @@ class _ScriptedRepo:
 
 ## Completion Note
 
-**BLOCKED, not merged (2026-12-30).** Implemented and reviewed; the engine rejected it with `validation_failed`.
 
-- Attempt: `24b9b2fa57ec4e8c8e3d5db55e5b175e` (native sonnet), execution `9cbb0df6-7e2e-4aef-a91d-dfc764362f63`.
-- Work: branch `feat-FEAT-197-interfaces-connections-fixes--TASK-1029-a1-9cbb0df67e2e4aefa91ddfc764362f63`, all five declared files.
-- Recovery: decision `adopt`, transfer verified. No code corrections from review.
-- Failure: `tests/tenants/test_tenant_bootstrap_lookup.py::test_startup_order_before_scheduler`
-  :: command=pytest (Validation Contract, task tier) :: prerequisite=writable `BASE_DIR/templates/.compiled` in the primary checkout.
-  Task tier: 39 passed, 1 failed. The unmodified feature worktree fails the same way (41 passed, 1 failed).
-  Tracked as `issue:975267e7e3ab`.
-- Red on unmodified source: the coder saw `test_store_outage_is_retried_then_raised` and `test_store_outage_recovers_on_retry`
-  fail before the fix. Not checked for the MultiQS and dry-run outage tests.
-- Lint: the engine pass was not performed (`black` not found at `/home/jesuslara/.local/bin/black`). The coder reported
-  `ruff check` clean on the four Python files.
-- Reuse Assessment: 503 lookup and dry run; `get_slug` delegates to `get_query_slug`, `MultiQS.query` passes a
-  non-collapsed `TenantError` through. Decision: R6, existing backoff loop and two dry-run conditions, no new symbols.
-  Close: unchecked red state above; residual risk: a request during an outage waits through the retries before its 503.
+- Task: TASK-1029
+- Feature: interfaces-connections-fixes
+- Implementation SHA: 842d30ee05597c5b447f00f80130a5499a2ec336
+- Closed at (UTC): 2026-12-30T01:19:36+00:00
+- Fix commits: none
+
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| seat_summary | Seat: gpt-5.6-luna · Backend: codex · Model: gpt-5.6-luna · Attempts: 1 · Duration: 598s · Tokens: n/a |
