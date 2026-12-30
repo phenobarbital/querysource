@@ -1,0 +1,679 @@
+{
+  "schema_version": "1.0",
+  "feat_id": "FEAT-195",
+  "mode": "enrichment",
+  "summary_oneline": "Replace AGPL sidemantic with a native sqlglot compiler ported from ai-parrot and remove the semantic extra",
+  "localization": [
+    {
+      "path": "querysource/semantic/compilers/sidemantic.py",
+      "symbol": "SidemanticCompiler",
+      "lines": "81-310",
+      "role": "the only module importing sidemantic; to be deleted",
+      "evidence": [
+        "F001"
+      ]
+    },
+    {
+      "path": "querysource/semantic/compilers/sidemantic.py",
+      "symbol": "SidemanticCompiler.compile",
+      "lines": "224-282",
+      "role": "SQL generation delegated to sidemantic",
+      "evidence": [
+        "F001"
+      ]
+    },
+    {
+      "path": "querysource/semantic/compilers/sidemantic.py",
+      "symbol": "SidemanticCompiler.qualify",
+      "lines": "125-222",
+      "role": "own name/grain/order/limit logic to carry into the native compiler",
+      "evidence": [
+        "F001"
+      ]
+    },
+    {
+      "path": "querysource/semantic/compilers/sidemantic.py",
+      "symbol": "SidemanticCompiler.catalog",
+      "lines": "284-310",
+      "role": "catalog listing read from the sidemantic layer",
+      "evidence": [
+        "F001"
+      ]
+    },
+    {
+      "path": "querysource/semantic/compilers/__init__.py",
+      "symbol": "get_compiler",
+      "lines": "7-27",
+      "role": "engine factory; accepts only \"sidemantic\"",
+      "evidence": [
+        "F001",
+        "F010"
+      ]
+    },
+    {
+      "path": "querysource/semantic/protocol.py",
+      "symbol": "SemanticCompiler",
+      "lines": "9-19",
+      "role": "engine-neutral contract the native compiler implements",
+      "evidence": [
+        "F001"
+      ]
+    },
+    {
+      "path": "querysource/semantic/models.py",
+      "symbol": "SemanticDefinition",
+      "lines": "106-113",
+      "role": "public Literals `format` and `compiler` that name sidemantic",
+      "evidence": [
+        "F001"
+      ]
+    },
+    {
+      "path": "querysource/semantic/models.py",
+      "symbol": "SemanticModelRef",
+      "lines": "144-177",
+      "role": "path-shaped model reference built for sidemantic's file loader",
+      "evidence": [
+        "F001"
+      ]
+    },
+    {
+      "path": "querysource/semantic/exceptions.py",
+      "symbol": "SemanticCompilerUnavailable",
+      "lines": "35-57",
+      "role": "501 that tells callers to install querysource[semantic]",
+      "evidence": [
+        "F001"
+      ]
+    },
+    {
+      "path": "querysource/semantic/loader.py",
+      "symbol": "_SUFFIX",
+      "lines": "20-21",
+      "role": "format-to-suffix map kept for sidemantic's file-name detection",
+      "evidence": [
+        "F002"
+      ]
+    },
+    {
+      "path": "querysource/semantic/loader.py",
+      "symbol": "ModelLoader.resolve",
+      "lines": "37-72",
+      "role": "path guard, size cap, hash, temp-file materialisation",
+      "evidence": [
+        "F002"
+      ]
+    },
+    {
+      "path": "querysource/semantic/loader.py",
+      "symbol": "ModelLoader.cached",
+      "lines": "101-115",
+      "role": "LRU of opaque compiled layers",
+      "evidence": [
+        "F002"
+      ]
+    },
+    {
+      "path": "querysource/semantic/filters.py",
+      "symbol": "FilterValidator.render",
+      "lines": "43-50",
+      "role": "renders validated filters to SQL strings that sidemantic re-parses",
+      "evidence": [
+        "F002"
+      ]
+    },
+    {
+      "path": "querysource/semantic/governance.py",
+      "symbol": "governance_filters",
+      "lines": "179-192",
+      "role": "role row filters returned as ordinary filters; no sidemantic",
+      "evidence": [
+        "F002"
+      ]
+    },
+    {
+      "path": "querysource/providers/semantic.py",
+      "symbol": "get_compiler call in the provider",
+      "lines": "115-124",
+      "role": "compile call site",
+      "evidence": [
+        "F010"
+      ]
+    },
+    {
+      "path": "querysource/handlers/semantic.py",
+      "symbol": "SemanticCatalog.catalog",
+      "lines": "24-96",
+      "role": "catalog call site",
+      "evidence": [
+        "F001"
+      ]
+    },
+    {
+      "path": "pyproject.toml",
+      "symbol": "semantic (optional-dependencies)",
+      "lines": "188-191",
+      "role": "the AGPL extra",
+      "evidence": [
+        "F001",
+        "F008"
+      ]
+    },
+    {
+      "path": "pyproject.toml",
+      "symbol": "dependencies",
+      "lines": "74-121",
+      "role": "sqlglot, jsonschema and pydantic already core",
+      "evidence": [
+        "F001",
+        "F007"
+      ]
+    },
+    {
+      "path": "tests/semantic/conftest.py",
+      "symbol": "sidemantic_available",
+      "lines": "43-46",
+      "role": "skip fixture used by seven test modules",
+      "evidence": [
+        "F001"
+      ]
+    },
+    {
+      "path": "tests/semantic/test_sidemantic_compiler.py",
+      "symbol": "MODEL_YAML",
+      "lines": "17-61",
+      "role": "sidemantic-format fixtures pinning current behaviour",
+      "evidence": [
+        "F003"
+      ]
+    },
+    {
+      "path": "docs/SEMANTIC_LAYER.md",
+      "symbol": "License note",
+      "lines": "189-193",
+      "role": "AGPL note and sidemantic-native format documentation",
+      "evidence": [
+        "F004"
+      ]
+    },
+    {
+      "path": "sdd/specs/semantic-layer.spec.md",
+      "symbol": "Open Questions (AGPL)",
+      "lines": "1082-1082",
+      "role": "the FEAT-175 approval this proposal reverses",
+      "evidence": [
+        "F004"
+      ]
+    },
+    {
+      "path": "../ai-parrot/packages/ai-parrot-semantic/src/parrot/semantic/engines/native.py",
+      "symbol": "NativeCompiler.compile",
+      "lines": "72-157",
+      "role": "MIT sqlglot AST compiler to port",
+      "evidence": [
+        "F005"
+      ]
+    },
+    {
+      "path": "../ai-parrot/packages/ai-parrot-semantic/src/parrot/semantic/model.py",
+      "symbol": "SemanticModel",
+      "lines": "64-150",
+      "role": "frozen typed model graph to port",
+      "evidence": [
+        "F005"
+      ]
+    },
+    {
+      "path": "../ai-parrot/packages/ai-parrot-semantic/src/parrot/semantic/loader.py",
+      "symbol": "SemanticModelLoader._models_from_documents",
+      "lines": "163-250",
+      "role": "own-format and Ossie lowering to port, minus the policy side-file",
+      "evidence": [
+        "F005"
+      ]
+    },
+    {
+      "path": "../ai-parrot/packages/ai-parrot-semantic/src/parrot/semantic/ossie.py",
+      "symbol": "validate_ossie_document",
+      "lines": "14-55",
+      "role": "Ossie 0.1.1 validation against a vendored schema",
+      "evidence": [
+        "F005"
+      ]
+    },
+    {
+      "path": "../ai-parrot/packages/ai-parrot-semantic/src/parrot/semantic/policy.py",
+      "symbol": "imports",
+      "lines": "12-19",
+      "role": "the single hook into ai-parrot core; not portable",
+      "evidence": [
+        "F005"
+      ]
+    },
+    {
+      "path": "../ai-parrot/sdd/proposals/semantic-layer-rev2.proposal.md",
+      "symbol": "§0 Origin (decision 2026-10-21)",
+      "lines": "41-47",
+      "role": "the decision and clean-room rule this proposal aligns with",
+      "evidence": [
+        "F006",
+        "F009"
+      ]
+    },
+    {
+      "path": "../ai-parrot/ruff.toml",
+      "symbol": "TID251 banned-api",
+      "lines": "136-136",
+      "role": "lint ban on importing sidemantic, to mirror here",
+      "evidence": [
+        "F006"
+      ]
+    }
+  ],
+  "constraints": [
+    {
+      "statement": "Clean-room rule",
+      "implication": "sidemantic source is never opened or ported; the replacement is specified from our own docs, the public Ossie spec and ai-parrot's MIT code.",
+      "evidence": [
+        "F006",
+        "F009"
+      ]
+    },
+    {
+      "statement": "No package dependency on ai-parrot-semantic",
+      "implication": "ai-parrot requires querysource>=5.3.0 and ai-parrot-semantic requires ai-parrot; reuse must be a source port with the MIT notice kept.",
+      "evidence": [
+        "F007",
+        "F005"
+      ]
+    },
+    {
+      "statement": "Protocol stays as is",
+      "implication": "The provider and the catalog handler only know `get_compiler(...).compile/catalog`; the native engine must satisfy `compile(model, request, target)` and `catalog(model, target)` without changing callers.",
+      "evidence": [
+        "F001",
+        "F010"
+      ]
+    },
+    {
+      "statement": "Request contract differs from ai-parrot's",
+      "implication": "QuerySource keeps bare-name qualification, `time_grain`, `__grain` suffixes, SQL-string filters and `\"field desc\"` ordering; the port needs a translation layer, not ai-parrot's SemanticQuery.",
+      "evidence": [
+        "F001",
+        "F005"
+      ]
+    },
+    {
+      "statement": "Policy side-file is not portable",
+      "implication": "ai-parrot's loader requires `<model>.policy.yaml` and imports `parrot.auth.RlsRule`; QuerySource keeps its own PBAC and `row_filters`.",
+      "evidence": [
+        "F005",
+        "F002"
+      ]
+    },
+    {
+      "statement": "Dialect coverage is wider here",
+      "implication": "Docs promise postgres, bigquery, mysql, tsql, oracle, sqlite and ansi; ai-parrot's golden tests cover postgres, bigquery and duckdb, and filtered measures use FILTER only on duckdb/postgres.",
+      "evidence": [
+        "F004",
+        "F005"
+      ]
+    },
+    {
+      "statement": "Determinism",
+      "implication": "ai-parrot pins sqlglot `>=30.1,<31` for byte-stable golden SQL; QuerySource's core pin has no upper bound.",
+      "evidence": [
+        "F007",
+        "F009"
+      ]
+    },
+    {
+      "statement": "Existing tests cannot guard the swap",
+      "implication": "Every compiler-level test is skipped without sidemantic installed and asserts substrings on single-table postgres models only.",
+      "evidence": [
+        "F001",
+        "F003"
+      ]
+    }
+  ],
+  "investigation": null,
+  "enrichment": {
+    "new": [
+      {
+        "item": "querysource/semantic/compilers/native.py — NativeCompiler",
+        "role": "sqlglot AST compiler implementing the SemanticCompiler Protocol, ported from ai-parrot's MIT engine",
+        "if_not_built": "the semantic layer has no engine once sidemantic is removed"
+      },
+      {
+        "item": "querysource/semantic/graph.py — typed model graph and document lowering",
+        "role": "parses `format: native` and Ossie 0.1.1 documents into a frozen pydantic graph; validates Ossie against a vendored schema",
+        "if_not_built": "models cannot be parsed or validated without sidemantic's loader"
+      },
+      {
+        "item": "minimal `security.access` evaluator",
+        "role": "evaluates a boolean access expression against user_attributes, fail-closed, no template engine",
+        "if_not_built": "models that restrict access would be served unrestricted or rejected outright (owner chose to keep the capability)"
+      },
+      {
+        "item": "migration guide and `format: sidemantic` → `format: native` converter",
+        "role": "documents and automates the hand migration of stored slugs for the single-table subset our docs describe",
+        "if_not_built": "the strict removal leaves operators with failing slugs and no path forward"
+      },
+      {
+        "item": "per-dialect golden SQL tests",
+        "role": "pins compiled SQL per documented dialect, replacing the skipped sidemantic tests",
+        "if_not_built": "nothing guards SQL correctness on dialects other than postgres"
+      }
+    ],
+    "modified": [
+      {
+        "path": "querysource/semantic/compilers/__init__.py",
+        "change": "get_compiler defaults to and accepts only \"native\"; \"sidemantic\" raises a clear migration error",
+        "evidence": [
+          "F001",
+          "F010"
+        ]
+      },
+      {
+        "path": "querysource/semantic/compilers/sidemantic.py",
+        "change": "deleted",
+        "evidence": [
+          "F001"
+        ]
+      },
+      {
+        "path": "querysource/semantic/models.py",
+        "change": "`format: Literal[\"native\",\"ossie\"]`, `compiler: Literal[\"native\"]`; SemanticModelRef no longer needs a file path",
+        "evidence": [
+          "F001"
+        ]
+      },
+      {
+        "path": "querysource/semantic/loader.py",
+        "change": "drop the suffix map and temp-file materialisation; cache the parsed graph",
+        "evidence": [
+          "F002"
+        ]
+      },
+      {
+        "path": "querysource/semantic/filters.py",
+        "change": "hand sqlglot expressions to the compiler instead of strings to re-parse",
+        "evidence": [
+          "F002"
+        ]
+      },
+      {
+        "path": "querysource/semantic/exceptions.py",
+        "change": "remove the install-the-extra 501 text; add the migration error",
+        "evidence": [
+          "F001"
+        ]
+      },
+      {
+        "path": "pyproject.toml",
+        "change": "remove the `semantic` extra; pin sqlglot `>=30.1,<31` in core; ban `sidemantic` imports in lint",
+        "evidence": [
+          "F001",
+          "F006",
+          "F007"
+        ]
+      },
+      {
+        "path": "tests/semantic/",
+        "change": "rewrite fixtures in the native format, drop the sidemantic_available skip, add golden SQL",
+        "evidence": [
+          "F001",
+          "F003"
+        ]
+      },
+      {
+        "path": "docs/SEMANTIC_LAYER.md",
+        "change": "document the native format, the minimal `security:`, the migration, and remove the AGPL note; add a CHANGES.rst entry",
+        "evidence": [
+          "F004",
+          "F010"
+        ]
+      }
+    ],
+    "untouched": [
+      "SemanticCompiler Protocol signatures",
+      "PBAC and role `row_filters` governance",
+      "provider, catalog handler and Python API call sites",
+      "Deferred: Rust/SemaFlow engine — justified only if compile time becomes a measured bottleneck",
+      "Deferred: shared package below both repos — justified once the two copies diverge or a third consumer appears",
+      "Deferred: Ossie 0.2 profile and Ossie relationships — justified when a deployment needs them"
+    ],
+    "evidence": [
+      "F001",
+      "F002",
+      "F003",
+      "F004",
+      "F005",
+      "F006",
+      "F007",
+      "F010"
+    ],
+    "confidence": "medium"
+  },
+  "confidence_map": [
+    {
+      "id": "C1",
+      "statement": "sidemantic is imported by exactly one module and delegates three things: model parsing, SQL generation and `security:` evaluation.",
+      "evidence": [
+        "F001"
+      ],
+      "confidence": "high",
+      "reasoning": "read directly; grep confirms no other import site"
+    },
+    {
+      "id": "C2",
+      "statement": "Provider and catalog handler reach the engine only through get_compiler, so one factory change swaps the engine everywhere.",
+      "evidence": [
+        "F001",
+        "F010"
+      ],
+      "confidence": "high",
+      "reasoning": "grep of all call sites"
+    },
+    {
+      "id": "C3",
+      "statement": "Removing sidemantic leaves the `semantic` extra empty because sqlglot, jsonschema and pydantic are core dependencies.",
+      "evidence": [
+        "F001"
+      ],
+      "confidence": "high",
+      "reasoning": "read of pyproject.toml"
+    },
+    {
+      "id": "C4",
+      "statement": "The extra first shipped in 5.2.6 (2026-11-02) and is in every release up to 5.4.0; CHANGES.rst never announced it.",
+      "evidence": [
+        "F008",
+        "F010"
+      ],
+      "confidence": "high",
+      "reasoning": "git tag --contains plus grep of CHANGES.rst"
+    },
+    {
+      "id": "C5",
+      "statement": "ai-parrot dev ships an MIT, sidemantic-free native sqlglot compiler whose compile core imports only stdlib, pydantic, pyyaml, jsonschema and sqlglot.",
+      "evidence": [
+        "F005",
+        "F006"
+      ],
+      "confidence": "high",
+      "reasoning": "files, imports and licence checked on disk by two lanes"
+    },
+    {
+      "id": "C6",
+      "statement": "QuerySource cannot depend on ai-parrot-semantic without a dependency cycle.",
+      "evidence": [
+        "F007"
+      ],
+      "confidence": "high",
+      "reasoning": "read of the three pyproject files"
+    },
+    {
+      "id": "C7",
+      "statement": "The ported core can be adapted to QuerySource's request contract with a translation layer of moderate size.",
+      "evidence": [
+        "F001",
+        "F005"
+      ],
+      "confidence": "medium",
+      "reasoning": "both contracts were read, but no prototype was built"
+    },
+    {
+      "id": "C8",
+      "statement": "sqlglot transpilation of the ported AST gives correct SQL on mysql, tsql, oracle and sqlite.",
+      "evidence": [
+        "F004",
+        "F005"
+      ],
+      "confidence": "low",
+      "reasoning": "no golden SQL exists for those dialects in either repo"
+    },
+    {
+      "id": "C9",
+      "statement": "Dropping `format: sidemantic` breaks only slugs that someone must migrate by hand; how many exist and which features they use is unknown.",
+      "evidence": [
+        "F003",
+        "F004"
+      ],
+      "confidence": "low",
+      "reasoning": "the repo holds no deployment data; the document was passed to sidemantic unvalidated"
+    },
+    {
+      "id": "C10",
+      "statement": "A minimal boolean `access` evaluator can replace sidemantic `security:` without a template engine.",
+      "evidence": [
+        "F003",
+        "F004"
+      ],
+      "confidence": "medium",
+      "reasoning": "tests pin only `access: true` with and without user_attributes; real expressions in use are unknown"
+    }
+  ],
+  "unknowns": [
+    {
+      "id": "U1",
+      "question": "How do we reuse ai-parrot's native compiler?",
+      "blocks_claims": [
+        "C7"
+      ],
+      "plausible_answers": [
+        "port into querysource",
+        "shared package",
+        "write from scratch"
+      ],
+      "ask_user": true,
+      "user_answer": "Portar a querysource: copy the MIT compile core with attribution into querysource/semantic and adapt it to compile(model, request, target)."
+    },
+    {
+      "id": "U2",
+      "question": "Which model formats does QuerySource accept after the removal?",
+      "blocks_claims": [
+        "C9"
+      ],
+      "plausible_answers": [
+        "native + legacy subset",
+        "native + Ossie only",
+        "keep current YAML"
+      ],
+      "ask_user": true,
+      "user_answer": "Solo nativo + Ossie: `format: sidemantic` stops compiling; slugs are migrated by hand with a guide or conversion script."
+    },
+    {
+      "id": "U3",
+      "question": "What happens to `security:` blocks?",
+      "blocks_claims": [
+        "C10"
+      ],
+      "plausible_answers": [
+        "reject fail-closed",
+        "reimplement minimal",
+        "remove"
+      ],
+      "ask_user": true,
+      "user_answer": "Reimplementar mínimo: an own evaluator of a boolean `access` against user_attributes, without full Jinja."
+    },
+    {
+      "id": "U4",
+      "question": "How is the published extra retired?",
+      "blocks_claims": [
+        "C4"
+      ],
+      "plausible_answers": [
+        "remove now with soft alias",
+        "remove now, strict",
+        "coexist one release"
+      ],
+      "ask_user": true,
+      "user_answer": "Quitar ya, estricto: sidemantic and the extra are removed; `compiler: sidemantic` becomes an error that forces a slug edit."
+    }
+  ],
+  "deferred_unknowns": [
+    {
+      "id": "U5",
+      "question": "Which expression grammar does the minimal `access` evaluator accept, and where does `security:` live in the native format?",
+      "blocks_claims": [
+        "C10"
+      ],
+      "plausible_answers": [
+        "literal booleans and comparisons on user_attributes with and/or/not",
+        "also `in` lists",
+        "reuse the row_filters shape"
+      ],
+      "ask_user": false,
+      "user_answer": null
+    },
+    {
+      "id": "U6",
+      "question": "Which dialects must have golden SQL before release?",
+      "blocks_claims": [
+        "C8"
+      ],
+      "plausible_answers": [
+        "all seven documented",
+        "postgres, bigquery, mysql first; others marked experimental"
+      ],
+      "ask_user": false,
+      "user_answer": null
+    },
+    {
+      "id": "U7",
+      "question": "Do deployed slugs use joins, derived metrics or Jinja in `security:` today?",
+      "blocks_claims": [
+        "C9",
+        "C10"
+      ],
+      "plausible_answers": [
+        "no: only single-table models",
+        "yes: inventory needed before release"
+      ],
+      "ask_user": false,
+      "user_answer": null
+    }
+  ],
+  "recommended_next_command": {
+    "command": "sdd-spec",
+    "rationale": "Localization is high-confidence and the four architectural forks were decided by the owner; the low-confidence claims (dialects, deployed usage) become spec acceptance criteria and open questions."
+  },
+  "overall_confidence": "medium",
+  "meta": {
+    "findings_used": [
+      "F001",
+      "F002",
+      "F003",
+      "F004",
+      "F005",
+      "F006",
+      "F007",
+      "F008",
+      "F009",
+      "F010"
+    ],
+    "findings_unused": [],
+    "notes": "Lane findings merged 15 -> 9 by shared (path, symbol); F010 added by the parent as a follow-up. 84 citations probed inline (paths exist, line ranges within file length): 0 stale. Expert consult (4e) skipped: no source document. Wall time exceeded the nominal 300 s profile; no planned query was skipped."
+  }
+}
