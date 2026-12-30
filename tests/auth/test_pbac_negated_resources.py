@@ -69,6 +69,8 @@ def test_strict_boot_raises(monkeypatch, tmp_path) -> None:
     from querysource.services import QuerySource
 
     _write(tmp_path, '["slug:*", "!slug:secret"]')
+    (tmp_path / "templates").mkdir()
+    monkeypatch.setattr("querysource.template.parser.BASE_DIR", tmp_path)
     monkeypatch.setattr("querysource.services.QS_PBAC_ENABLED", True)
     monkeypatch.setattr("querysource.services.QS_POLICY_PATH", str(tmp_path))
     monkeypatch.setattr("querysource.services.QS_PBAC_CACHE_TTL", 60)
