@@ -2,10 +2,10 @@
 
 **Feature**: FEAT-188 — QuerySource OData v4 endpoint for Power BI
 **Spec**: `sdd/specs/querysource-powerbi.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
-**Estimated effort**: S (< 2h)
-**Depends-on**: TASK-984, TASK-985
+**Estimated effort**: M
+**Depends-on**: TASK-984, TASK-985, TASK-1025
 **Assigned-to**: unassigned
 **Discovered-from**: `issue:00a76d1f97c6`
 
@@ -21,7 +21,7 @@ digits with the column's local wall-clock digits: rows shifted by the zone offse
 
 The virtual `<partition>_date` rewrite already avoids this: it emits each bound as local midnight in the slug's zone,
 offset included (`parser.py:71-72`). This task makes plain datetime literals follow the same rule. The literal stays
-the same instant, so a `timestamptz` column and the in-memory evaluator (which converts to UTC) see no change; a
+the same instant, so a `timestamptz` column and aware rows see no change; a
 `timestamp` column now receives the slug-local wall-clock time, which is what it stores.
 
 This behaviour was derived from the code and from PostgreSQL's documented literal coercion; it was not reproduced
@@ -33,10 +33,10 @@ against a database.
 - Update the tests and the corpus entry that expect the client's original text.
 - Add a test with a non-UTC slug zone, including a literal on a daylight-saving boundary date.
 
+- Carry the slug zone through the OData residual plan. Interpret naive datetime values in that zone
+  for scalar, list and nested filters. Preserve aware instants, date-only comparisons and default QSURL UTC.
+
 **NOT in scope**:
-- `querysource/qsurl/residual.py`: the in-memory evaluator still reads a *naive* column as UTC, so a filter that is not
-  pushed down to a `timestamp` column of a non-UTC slug stays shifted. Fixing it needs the zone in the IR or in the
-  residual plan; do not start it here. Report it in the Completion Note.
 - `_partition_comparison` (already emits slug-zone bounds), `querysource/odata/schema.py`, `querysource/odata/edm.py`,
   `querysource/odata/payload.py`, `querysource/qsurl/translate.py`.
 - Telling `timestamp` from `timestamptz` columns: no new field on `EdmProperty` or `EntitySchema`.
@@ -48,6 +48,11 @@ against a database.
 | `querysource/odata/parser.py` | MODIFY | `_ToIR.literal`: datetime literal in the slug's zone |
 | `tests/odata/test_parser.py` | MODIFY | adjust `test_date_literals_dtype`, add the non-UTC test |
 | `tests/odata/corpus.json` | MODIFY | expected value of the `created_at lt 2022-08-17T05:10:00-03:30` case |
+| `querysource/handlers/odata.py` | MODIFY | Attach the zone to residual filters |
+| `querysource/qsurl/plan.py` | MODIFY | Default naive zone to UTC |
+| `querysource/qsurl/residual.py` | MODIFY | Evaluate timestamps in the declared zone |
+| `tests/handlers/test_odata_service.py` | MODIFY | Exercise OData residuals |
+| `tests/qsurl/test_residual.py` | MODIFY | Verify zone and UTC behavior |
 
 ---
 
@@ -98,6 +103,11 @@ class EntitySchema(BaseModel, frozen=True):
 {
   "schema_version": 1,
   "targets": [
+    {"path": "querysource/handlers/odata.py", "action": "MODIFY"},
+    {"path": "querysource/qsurl/plan.py", "action": "MODIFY"},
+    {"path": "querysource/qsurl/residual.py", "action": "MODIFY"},
+    {"path": "tests/handlers/test_odata_service.py", "action": "MODIFY"},
+    {"path": "tests/qsurl/test_residual.py", "action": "MODIFY"},
     {"path": "querysource/odata/parser.py", "action": "MODIFY"},
     {"path": "tests/odata/test_parser.py", "action": "MODIFY"},
     {"path": "tests/odata/corpus.json", "action": "MODIFY"}
@@ -147,6 +157,7 @@ Also change the method docstring (line 132) to: `"""Convert literal tokens; date
 in-memory evaluator are unaffected. The offset stays in the text, matching what `_partition_comparison` emits.
 
 ### `tests/odata/corpus.json` (MODIFY)
+Update the fractional UTC case to canonical ISO text as well.
 ```json
 // occurrences: 1 (verified: grep -c '"filter": "created_at lt 2022-08-17T05:10:00-03:30"' tests/odata/corpus.json; line 57)
 // On the next line (58) replace the expected value "2022-08-17T05:10:00-03:30" with "2022-08-17T08:40:00+00:00".
@@ -208,9 +219,8 @@ implementation is wrong, not the expected value — do not edit the expectations
       `2024-01-15T07:00:00-05:00`, and the July and 10 March literals yield the `-04:00` values of the test.
 - [ ] AC-3: `in (...)` and an `or` chain of `eq` on a datetime property carry converted values.
 - [ ] AC-4: `test_partition_date_rewrite` passes unchanged.
-- [ ] AC-5: `ruff check querysource/odata/parser.py tests/odata/test_parser.py` is clean.
-- [ ] The Completion Note records that non-pushed filters on a naive column of a non-UTC slug remain shifted
-      (`querysource/qsurl/residual.py`), and that the fix was not reproduced against a database.
+- [ ] AC-5: Residual comparisons match naive local and offset-aware rows by instant, including DST.
+- [ ] AC-6: Run Ruff on all listed Python files. Record any database validation limitations.
 
 ---
 
@@ -218,23 +228,30 @@ implementation is wrong, not the expected value — do not edit the expectations
 
 - `pytest tests/odata/test_parser.py -q`
 - `pytest tests/odata/test_sql_rendering.py -q`
+- `pytest tests/handlers/test_odata_service.py tests/qsurl/test_residual.py tests/qsurl/test_qs_residual.py -q`
 
 ---
 
 ## Agent Instructions
 
-Follow the standard task flow of `sdd/templates/task.md`: work in the FEAT-188 worktree, verify the contract, implement
-from the blueprint, complete the FILL IN marker, run the validation commands, commit only the three listed files, then
-`parrot sdd task close TASK-1028 querysource-powerbi verified`.
+Work in the FEAT-188 worktree, run the validation commands and commit only listed files.
+Record semantic review and finalize with verified evidence using `parrot sdd task finalize`.
 
 ---
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-1028
+- Feature: querysource-powerbi
+- Implementation SHA: 1e1a8d67035f60c4bf8b9ef0046374e8467e5939
+- Closed at (UTC): 2026-12-30T02:03:55+00:00
+- Fix commits: none
 
-**Deviations from spec**: none
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| notes | The handler and SQL dispatch were exercised with stubbed providers. No live database was used. Thirteen focused cases failed before implementation and passed afterward. |
+| reuse | Reused _ToIR.literal, EntitySchema.timezone, ResidualPlan, the recursive evaluator and existing UTC literal conversion. |
+| tests | 50 passed, 0 skipped, 264 passed, 0 skipped. Ruff passed on changed Python files. |

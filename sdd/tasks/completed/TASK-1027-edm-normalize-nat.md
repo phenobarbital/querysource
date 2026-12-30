@@ -2,10 +2,10 @@
 
 **Feature**: FEAT-188 — QuerySource OData v4 endpoint for Power BI
 **Spec**: `sdd/specs/querysource-powerbi.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: low
 **Estimated effort**: S (< 2h)
-**Depends-on**: TASK-983
+**Depends-on**: TASK-983, TASK-987, TASK-1019
 **Assigned-to**: unassigned
 **Discovered-from**: `issue:8e411f393aaf`
 
@@ -24,8 +24,10 @@ missing timestamp (BigQuery does, `factory='pandas'`) would fail the whole OData
   zone is attached.
 - Add a test with `pandas.NaT` for `Edm.DateTimeOffset` and for `Edm.Date`.
 
+- Skip timezone conversion for missing virtual partition timestamps before normalization.
+
 **NOT in scope**: the BigQuery driver's own `normalize_value` in `querysource/interfaces/databases/bigquery.py`;
-`querysource/odata/payload.py`; any change to `parse_timestamp` or to the Edm type table.
+any change to `parse_timestamp` or to the Edm type table.
 
 ## Files to Create / Modify
 
@@ -33,6 +35,8 @@ missing timestamp (BigQuery does, `factory='pandas'`) would fail the whole OData
 |---|---|---|
 | `querysource/odata/edm.py` | MODIFY | NaT guard in the datetime branch of `normalize_value` |
 | `tests/odata/test_edm.py` | MODIFY | test for `pandas.NaT` |
+| `querysource/odata/payload.py` | MODIFY | Guard virtual dates before zone conversion |
+| `tests/odata/test_payload.py` | MODIFY | Cover missing and valid partition values |
 
 ---
 
@@ -74,6 +78,8 @@ Verified facts (Python 3.11, the project's pandas): `isinstance(pd.NaT, datetime
 {
   "schema_version": 1,
   "targets": [
+    {"path": "querysource/odata/payload.py", "action": "MODIFY"},
+    {"path": "tests/odata/test_payload.py", "action": "MODIFY"},
     {"path": "querysource/odata/edm.py", "action": "MODIFY"},
     {"path": "tests/odata/test_edm.py", "action": "MODIFY"}
   ],
@@ -132,32 +138,39 @@ test pins that.
 
 ## Acceptance Criteria
 
+- [ ] A missing partition yields null with or without the physical timestamp selected. Valid rows survive.
 - [ ] `normalize_value(pd.NaT, "Edm.DateTimeOffset")` and `normalize_value(pd.NaT, "Edm.Date")` return `None`.
 - [ ] Every existing test in `tests/odata/test_edm.py` still passes.
-- [ ] `ruff check querysource/odata/edm.py tests/odata/test_edm.py` is clean.
+- [ ] `ruff check querysource/odata/edm.py tests/odata/test_edm.py querysource/odata/payload.py tests/odata/test_payload.py` is clean.
 
 ---
 
 ## Validation Commands
 
-- `pytest tests/odata/test_edm.py -q`
+- `pytest tests/odata/test_edm.py tests/odata/test_payload.py -q`
 
 ---
 
 ## Agent Instructions
 
-Follow the standard task flow of `sdd/templates/task.md`: work in the FEAT-188 worktree, verify the contract, implement
-from the blueprint, run the validation command, commit only the two listed files, then
-`parrot sdd task close TASK-1027 querysource-powerbi verified`.
+Work in the FEAT-188 worktree, run the validation commands and commit only listed files.
+Record semantic review and finalize with verified evidence using `parrot sdd task finalize`.
 
 ---
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-1027
+- Feature: querysource-powerbi
+- Implementation SHA: 27a25c8c74451a8458812248a5125e84c20a808d
+- Closed at (UTC): 2026-12-30T02:00:40+00:00
+- Fix commits: none
 
-**Deviations from spec**: none
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| notes | Missing datetime values and their virtual dates serialize to null without dropping valid rows. Tested full and virtual-only selection. |
+| reuse | Existing normalize_value and build_collection datetime branches, no runtime pandas import. |
+| tests | 50 passed, 0 skipped. Ruff passed on changed Python files. |

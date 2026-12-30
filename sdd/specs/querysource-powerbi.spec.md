@@ -339,7 +339,9 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
   - An `or`-chain whose members are all `eq` on one property → a single `==` leaf with a list value.
   - Literals: null, booleans, integers, decimals, single-quoted strings (`''` escape), `Edm.Date`
     (`2022-08-17`, leaf `dtype: "date"`), `Edm.DateTimeOffset` (`Z` or numeric offset, leaf
-    `dtype: "datetime"`), GUIDs as strings.
+    `dtype: "datetime"`), GUIDs as strings. Express each datetime instant in the slug's zone.
+    Use that zone for naive timestamps in residual filters and serialization. Missing timestamps
+    (including pandas NaT) yield null for both the physical and virtual date properties.
   - A filter on a virtual `<partition>_date` property is rewritten onto the real column: `ge D` →
     `>= D 00:00`, `gt D` → `>= D+1`, `lt D` → `< D 00:00`, `le D` → `< D+1`, `eq D` → both bounds,
     in the slug's declared time zone.
@@ -692,7 +694,7 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
   ```
 
 ### Module 12: Gateway connector
-- **Task**: TASK-979 — Develop the gateway OAuth connector and its end-to-end test.
+- **Task**: [FEAT-198](powerbi-gateway-oauth.spec.md) owns TASK-979 — Develop the gateway OAuth connector and its end-to-end test.
 - **Status**: deferred (rev 0.10, issue:4bdf93ac4ddf); not delivered by FEAT-188. Its acceptance checks stay open.
 - **Path**: `connectors/powerbi/QuerySource.pq`, `connectors/powerbi/README.md`,
   `tests/e2e/test_powerbi_gateway_oauth.py`
@@ -720,7 +722,7 @@ including behind a proxy. Never copy a request Host or forwarded header into a l
   column, raw SQL exclusion, unique ordering and limits during concurrent writes. Update the QSURL
   provider capability table and duplicate-condition rule. Include a working example for each key mode,
   the API-key replacement sequence in U3 and the tested support matrix from §8.
-- **Depends on**: Modules 9–12
+- **Depends on**: Modules 9–11
 
 ---
 
@@ -791,19 +793,12 @@ Run identity and challenge logic with simulated request state in every build. On
 integration cases may skip for missing NA capabilities on the baseline. A coordinated release must
 run those cases against the pinned companion with zero capability skips.
 
-TASK-979 runs fixture and result checks offline. Its live test runs only when explicitly selected
-with `QS_POWERBI_E2E=1`. Fail on missing prerequisites in that mode. The SDK test and the
-customer gateway's scheduled refresh are separate evidence for AC15. Neither an offline pass
-nor a skipped live test establishes gateway support.
+[FEAT-198](powerbi-gateway-oauth.spec.md) owns TASK-979, Spike 4 and the gateway portions
+of AC13–AC15. Gateway acceptance remains open independently of server validation.
 
 ### Required server tests for feature acceptance
 
-The task index covers TASK-979 to TASK-993. The following eight server suites are required for
-FEAT-188; their owning tasks are TASK-981 and TASK-983 to TASK-988 and TASK-991, and all are in the
-Validation Contract below. When indexing their implementing modules, move each path
-into the Validation Contract below and regenerate the cached contract. The SDD graph requires
-each test path to exist or be declared by a task. Keep feature acceptance open until all eight
-suites are in the contract and pass alongside the gateway and regression tests.
+Keep these eight suites and the regression tests in the FEAT-188 validation contract.
 
 - tests/odata/test_errors.py
 - tests/odata/test_parser.py
@@ -817,7 +812,6 @@ suites are in the contract and pass alongside the gateway and regression tests.
 ### Validation Contract
 
 tests:
-- tests/e2e/test_powerbi_gateway_oauth.py
 - tests/odata/test_errors.py
 - tests/odata/test_parser.py
 - tests/odata/test_edm.py
@@ -844,6 +838,8 @@ tests:
 - tests/test_query_log.py
 - tests/odata/test_sql_rendering.py
 - tests/tenants/test_odata_enabled_definitions.py
+- tests/tenants/test_tenant_bootstrap_lookup.py
+- tests/tenants/test_multi_handler_definition.py
 - tests/test_mssql_comparison_filters.py
 - tests/test_mssql_partial_matching.py
 - tests/test_dialect_filter_parity.py
@@ -913,7 +909,7 @@ def sales_schema() -> EntitySchema:
 - [ ] AC16: `sdd/state/FEAT-188/spike-results.md` records spikes 1–3 from the Module 0 endpoint, and §8 and
   the affected modules reflect them, before the tasks of Module 7 and of the Module 2 date rewrite start.
 - [ ] `ruff check` passes on every touched Python file. The Validation Contract includes all eight
-  required server suites, the gateway test and the existing regression tests. All pass.
+  required server suites and the existing regression tests. All pass.
 
 ---
 
@@ -1094,9 +1090,6 @@ Verified against: `50abed0b`
 | `querysource/odata/payload.py` | CREATE | — | — | — |
 | `querysource/odata/credentials.py` | CREATE | — | — | — |
 | `querysource/handlers/odata.py` | CREATE | — | — | — |
-| `connectors/powerbi/QuerySource.pq` | CREATE | — | — | — |
-| `connectors/powerbi/README.md` | CREATE | — | — | — |
-| `tests/e2e/test_powerbi_gateway_oauth.py` | CREATE | — | — | — |
 | `docs/ODATA.md` | CREATE | — | — | — |
 | `tests/odata/__init__.py`, `tests/odata/corpus.json`, `tests/odata/test_{errors,parser,edm,schema,csdl,payload}.py` | CREATE | — | — | — |
 | `tests/handlers/test_odata_service.py` | CREATE | — | — | — |
@@ -1181,7 +1174,7 @@ No new dependency is added.
   - M5 → M4, M6 → M3, M6 → M4, M7 → M1 (authentication error envelopes)
   - M9 → M1, M2, M4, M5, M6, M7, M8
   - M10 → M7, M9
-  - M12 → M9; M13 → M9, M10, M11, M12
+  - M12 → M9; M13 → M9, M10, M11
   - M0, M1, M3, M8 and M11 have no logical dependencies on one another. Serialize edits to shared
     files. M2, M5 and M6 can run concurrently once M4 exists.
 - **Shared files**: `querysource/providers/bigquery.py` (M8 capability line, M11 method);
@@ -1342,3 +1335,4 @@ open until §4 and §5 pass.
 | 0.9 | 2026-12-29 | Jesus Lara | A virtual date is orderable only as the last `$orderby` key; otherwise `unsupported`. |
 | 0.10 | 2026-12-29 | Jesus Lara | Module 12 (gateway OAuth connector, TASK-979) deferred to issue:4bdf93ac4ddf. |
 | 0.11 | 2026-12-29 | Jesus Lara | Follow-up tasks TASK-1015–TASK-1019 from the ledger: SQL Server filters, middleware envelopes, denial mapping, definition loading, own ORDER BY and $skip. The driver:use switch waits for FEAT-192 (issue:c176a67a818d). |
+| 0.12 | 2026-12-30 | Codex | Moved TASK-979 and its validation to FEAT-198. Clarified temporal filtering and missing dates. |
