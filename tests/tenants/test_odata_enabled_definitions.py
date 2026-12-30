@@ -169,7 +169,7 @@ async def test_store_outages_are_translated(method: str, error_factory: Any, acq
     assert raised.value.error_code == "tenant_store_unavailable"
     assert raised.value.code == 503
     assert "password=secret" not in str(raised.value)
-    assert "relation \"secret\"" not in str(raised.value)
+    assert 'relation "secret"' not in str(raised.value)
 
 
 @pytest.mark.parametrize("method", ["odata_enabled", "get", "program_rows"])

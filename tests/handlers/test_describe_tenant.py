@@ -437,7 +437,7 @@ async def test_tenant_detail_store_outage_is_503(test_client, fake_qs_connection
         schema="acme",
         table="queries",
         has_program_slug=False,
-        columns=frozenset(["query_slug", "provider", "description", "updated_at"])
+        columns=frozenset(["query_slug", "provider", "description", "updated_at"]),
     )
     test_client.app["qs_tenant_registry"].resolve.return_value = store
     fake_qs_connection.fetch_one_handler = lambda sql, *args: {"query_slug": "test_slug"}

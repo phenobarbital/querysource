@@ -745,9 +745,7 @@ async def test_store_outage_during_a_request_is_503(monkeypatch, endpoint, faili
     response = await getattr(env.service, endpoint)(request)
 
     assert response.status == 503
-    assert json.loads(response.text) == {
-        "error": {"code": "unavailable", "message": "Service Unavailable"}
-    }
+    assert json.loads(response.text) == {"error": {"code": "unavailable", "message": "Service Unavailable"}}
     assert "secret" not in response.text
     assert "qs_execution_error" not in request
 
