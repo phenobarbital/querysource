@@ -8,6 +8,7 @@
 **Depends-on**: TASK-1024
 **Assigned-to**: unassigned
 **Discovered-from**: `issue:b43d466668c2`
+**Discovered-from**: `issue:32eebd7c0779`
 
 ---
 
@@ -23,9 +24,15 @@ does not show this.
 - Raise `TenantError(error_code="tenant_store_unavailable")` from `odata_enabled` and `_fetch_row` when the connection
   is refused, lost, timed out or exhausted, or when the store table is missing.
 - Test it in the repository and through OData requests.
+- **Scope widened by the owner (2026-12-30)**, after the stop recorded in the Completion Note:
+  - `Connection.get_query_slug` re-raises a `TenantError` whose `code` is 503, without retrying, instead of
+    turning it into `SlugNotFound`. Other codes keep their current behaviour.
+  - The multi-query child inspection reports `exists: None` (not `False`) for a 503 `TenantError`, keeps the
+    code in `error`, and reports `works: False`.
+  - These two call sites are no longer a reason to stop.
 
 **NOT in scope**: the other repository reads and every write path (`_translate_write_error` stays as it is); the
-program-predicate query in `querysource/odata/schema.py`; retries; changes in the callers of `get`.
+program-predicate query in `querysource/odata/schema.py`; retries; changes in other callers of `get`.
 
 ## Files to Create / Modify
 
@@ -34,6 +41,10 @@ program-predicate query in `querysource/odata/schema.py`; retries; changes in th
 | `querysource/repositories/definitions.py` | MODIFY | translate outages in the two reads |
 | `tests/tenants/test_odata_enabled_definitions.py` | MODIFY | repository tests |
 | `tests/handlers/test_odata_service.py` | MODIFY | request-level test |
+| `querysource/interfaces/connections.py` | MODIFY | let a 503 through `get_query_slug` |
+| `querysource/handlers/multi.py` | MODIFY | unknown existence on a 503 child |
+| `tests/tenants/test_tenant_bootstrap_lookup.py` | MODIFY | `get_query_slug` test |
+| `tests/tenants/test_multi_handler_definition.py` | MODIFY | child inspection test |
 
 ## Codebase Contract (Anti-Hallucination)
 
@@ -75,7 +86,11 @@ self.connection_factory      # `async with await self.connection_factory() as co
   "targets": [
     {"path": "querysource/repositories/definitions.py", "action": "MODIFY"},
     {"path": "tests/tenants/test_odata_enabled_definitions.py", "action": "MODIFY"},
-    {"path": "tests/handlers/test_odata_service.py", "action": "MODIFY"}
+    {"path": "tests/handlers/test_odata_service.py", "action": "MODIFY"},
+    {"path": "querysource/interfaces/connections.py", "action": "MODIFY"},
+    {"path": "querysource/handlers/multi.py", "action": "MODIFY"},
+    {"path": "tests/tenants/test_tenant_bootstrap_lookup.py", "action": "MODIFY"},
+    {"path": "tests/tenants/test_multi_handler_definition.py", "action": "MODIFY"}
   ],
   "contract_symbols": [
     "sym:querysource/repositories/definitions.py#DefinitionRepository._fetch_row",
@@ -168,7 +183,38 @@ async def test_store_outage_during_a_request_is_503(monkeypatch, endpoint):
 ```
 Keep `test_tenant_store_unavailable_is_503_without_execution_error`.
 
+### `querysource/interfaces/connections.py` (MODIFY)
+In `Connection.get_query_slug`, at the start of `except TenantError as ex:` (one occurrence):
+```python
+                if ex.code == 503:
+                    raise  # the store cannot be read: not the same as a missing query
+```
+Its only in-package caller chain is `get_slug` -> `MultiQS.query`, which already lets a 503 `TenantError` through.
+
+### `querysource/handlers/multi.py` (MODIFY)
+In the child inspection, around `await repo.get(identity)` (one occurrence):
+```python
+            except TenantError as terr:
+                # 503: the store could not be read, so existence is unknown.
+                exists = None if terr.code == 503 else False
+                error = terr.error_code
+```
+and count an unknown child as not working:
+```python
+        works = all(
+            c['exists'] is not False and c['allowed'] is not False and not c.get('error') for c in children
+        )
+```
+Raw children have no error, so they still count as working.
+
+### Tests for the two call sites
+- `test_tenant_bootstrap_lookup.py`: a `get` raising `tenant_store_unavailable` makes `get_query_slug` raise that
+  `TenantError` after one call (see `test_lazy_lookup_without_request` for the fakes).
+- `test_multi_handler_definition.py`: a child whose `get` raises `tenant_store_unavailable` gives `exists` None,
+  `error` `tenant_store_unavailable` and `works` False (see `test_multi_dry_run_missing_child_marks_not_works`).
+
 ### FILL IN checklist
+- [ ] `get_query_slug` 503 test and child inspection 503 test
 - [ ] repository outage matrix and the non-outage case
 - [ ] request-level test on the three endpoints
 
@@ -178,6 +224,8 @@ Keep `test_tenant_store_unavailable_is_503_without_execution_error`.
 - [ ] Errors that are not outages keep their type and still answer 500.
 - [ ] No driver text reaches the client, and the outage is not marked as a query execution error.
 - [ ] The Completion Note lists the callers of `get` that were read and what they do with a 503 `TenantError`.
+- [ ] `get_query_slug` raises the 503 `TenantError`; a missing query is still `SlugNotFound`.
+- [ ] The multi-query inspection never reports an unreadable store as a missing query or a working pipeline.
 - [ ] `ruff check` passes on every touched Python file.
 
 ## Validation Commands
@@ -186,6 +234,8 @@ Keep `test_tenant_store_unavailable_is_503_without_execution_error`.
 - `pytest tests/handlers/test_odata_service.py -q`
 - `pytest tests/tenants/test_tenant_repository_writes.py -q`
 - `pytest tests/test_qs_principal.py -q`
+- `pytest tests/tenants/test_tenant_bootstrap_lookup.py -q`
+- `pytest tests/tenants/test_multi_handler_definition.py -q`
 
 ## Completion Note
 
@@ -209,5 +259,7 @@ Options for the owner:
 1. Widen the scope: `get_query_slug` re-raises a 503 `TenantError`, and `handlers/multi.py` reports `exists: None`.
 2. Narrow the change so only the OData reads translate outages.
 
-No code was changed. Seats: gpt-5.6-terra failed to start (model not supported on this Codex account);
+Owner decision (2026-12-30): option 1, see Scope.
+
+No code was changed in that run. Seats: gpt-5.6-terra failed to start (model not supported on this Codex account);
 gpt-5.6-luna stopped on this same finding.
