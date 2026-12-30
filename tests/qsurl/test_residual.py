@@ -13,6 +13,41 @@ from querysource.qsurl import QSUrlError, ResidualPlan
 from querysource.qsurl.residual import _leaf_mask
 
 
+def test_datetime_zone_nested_filter() -> None:
+    """Localize naive rows only, preserving offsets and ignoring missing and invalid values."""
+    values = [
+        pd.Timestamp("2024-07-15T08:00:00"),
+        "2024-07-15T08:00:00",
+        "2024-07-15T14:00:00+02:00",
+        pd.Timestamp("2024-07-15T12:00:00Z"),
+        pd.NaT,
+        None,
+        "invalid",
+        "2024-07-15T12:00:00",
+    ]
+    df = pd.DataFrame({"ts": values})
+    leaf = {"column": "ts", "dtype": "datetime", "expression": "!=", "value": "2024-07-15T08:00:00-04:00"}
+    plan = ResidualPlan(filter={"or": [{"not": leaf}]}, naive_timezone="America/New_York")
+    assert residual.apply(df, plan).index.tolist() == [0, 1, 2, 3]
+
+
+def test_datetime_zone_dst_and_default_utc() -> None:
+    """Use the same DST interpretation as serialization and keep QSURL's default UTC."""
+    df = pd.DataFrame({"ts": pd.to_datetime(["2024-03-10T02:30:00", "2024-11-03T01:30:00", None])})
+    leaf = {
+        "column": "ts",
+        "dtype": "datetime",
+        "expression": "==",
+        "value": ["2024-03-10T07:30:00Z", "2024-11-03T05:30:00Z"],
+    }
+    assert residual.apply(df, ResidualPlan(filter=leaf)).empty
+    local = ResidualPlan(filter=leaf, naive_timezone="America/New_York")
+    assert residual.apply(df, local).index.tolist() == [0, 1]
+    day = {"column": "ts", "dtype": "date", "expression": "==", "value": "2024-01-01"}
+    rows = [{"ts": date(2024, 1, 1)}]
+    assert residual.apply(rows, ResidualPlan(filter=day, naive_timezone="America/New_York")) == rows
+
+
 def test_module_never_uses_eval():
     src = Path(residual.__file__).read_text(encoding="utf-8")
     for banned in ("eval(", "exec(", ".query(", ".eval("):

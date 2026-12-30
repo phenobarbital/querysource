@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+import pandas as pd
 import pytest
 
 from querysource.odata.edm import EDM_TYPES, edm_type, normalize_value
@@ -20,6 +21,12 @@ def test_unknown_is_string() -> None:
     assert edm_type("geometry") == "Edm.String"
     assert edm_type(None) == "Edm.String"
     assert edm_type("integer[]") == "Edm.String"
+
+
+@pytest.mark.parametrize("edm", ["Edm.DateTimeOffset", "Edm.Date"])
+def test_normalize_nat(edm: str) -> None:
+    """Missing pandas datetimes serialize as null for both temporal types."""
+    assert normalize_value(pd.NaT, edm) is None
 
 
 def test_normalize_value() -> None:

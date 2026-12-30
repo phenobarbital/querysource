@@ -6,6 +6,7 @@ import asyncio
 import json
 import re
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 from aiohttp import web
@@ -295,6 +296,8 @@ class ODataService(QSUrlService):
                     strict_literals=True,
                     residual_columns=residual_columns,
                 )
+                if plan.filter is not None:
+                    plan = replace(plan, naive_timezone=schema.timezone)
                 self.logger.debug(
                     "OData slug=%s options=%s pushdown=%s residual=%s",
                     slug,

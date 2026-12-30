@@ -51,11 +51,11 @@
   },
   {
     "filter": "created_at ge 2022-08-17T05:10:00.123Z",
-    "ir": {"and": [{"column": "created_at", "expression": ">=", "value": "2022-08-17T05:10:00.123Z", "dtype": "datetime"}]}
+    "ir": {"and": [{"column": "created_at", "expression": ">=", "value": "2022-08-17T05:10:00.123000+00:00", "dtype": "datetime"}]}
   },
   {
     "filter": "created_at lt 2022-08-17T05:10:00-03:30",
-    "ir": {"and": [{"column": "created_at", "expression": "<", "value": "2022-08-17T05:10:00-03:30", "dtype": "datetime"}]}
+    "ir": {"and": [{"column": "created_at", "expression": "<", "value": "2022-08-17T08:40:00+00:00", "dtype": "datetime"}]}
   },
   {
     "filter": "created_at_date eq 2022-08-17",

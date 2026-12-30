@@ -118,7 +118,8 @@ def build_collection(
                 value = first_rowid + index
             elif prop.virtual and schema.partition_column and prop.name == f"{schema.partition_column}_date":
                 value = parse_timestamp(row.get(prop.column))
-                if isinstance(value, datetime):
+                # Leave NaT for normalize_value to serialize as null.
+                if isinstance(value, datetime) and value == value:
                     if value.tzinfo is None or value.utcoffset() is None:
                         value = value.replace(tzinfo=zone)
                     value = value.astimezone(zone).date()
