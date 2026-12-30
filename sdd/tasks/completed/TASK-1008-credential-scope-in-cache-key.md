@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-192 — MultiQuery access parity: source checks, caller identity and per-user database credentials
 **Spec**: `sdd/specs/handlers-multi-tech-debt.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: TASK-1007
@@ -199,10 +199,16 @@ def test_cache_key_differs_per_override() -> None: ...
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-1008
+- Feature: handlers-multi-tech-debt
+- Implementation SHA: 31eedde232a9605aff4e3364ca9f9e898f35d7c7
+- Closed at (UTC): 2026-12-29T22:56:14+00:00
+- Fix commits: none
 
-**Deviations from spec**:
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| host_deferred | tests/providers/test_semantic_provider.py :: command=pytest tests/providers/test_semantic_provider.py -q :: prerequisite=sidemantic; tests/tenants/test_query_store_contract.py::test_move_route_is_not_shadowed_by_the_meta_route :: command=pytest tests/tenants/ -q :: prerequisite=writable templates/.compiled |
+| seat_summary | Seat: sonnet · Backend: native · Model: sonnet · Attempts: 1 · Duration: 169s · Tokens: 109827 |

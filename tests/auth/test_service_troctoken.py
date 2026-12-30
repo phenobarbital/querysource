@@ -26,7 +26,7 @@ defaults:
 policies:
   - name: reports
     effect: allow
-    resources: ["slug:report", "driver:pg", "datasource:db"]
+    resources: ["slug:report", "driver:db", "datasource:db"]
     actions: ["slug:execute", "driver:use", "datasource:use"]
     subjects:
       groups: ["readers"]
@@ -58,7 +58,11 @@ async def service(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncItera
     app.middlewares.append(backend.auth_middleware)
     cookie = AsyncMock(return_value=None)
     monkeypatch.setattr("querysource.handlers.abstract.get_session", cookie)
-    query = SimpleNamespace(accepts=lambda: None, build_provider=AsyncMock(), _provider=SimpleNamespace(driver="pg"))
+    query = SimpleNamespace(
+        accepts=lambda: None,
+        build_provider=AsyncMock(),
+        _qs=SimpleNamespace(_definition=SimpleNamespace(provider="db")),
+    )
     source = AsyncMock(return_value=query)
     monkeypatch.setattr(QueryService, "get_source", source)
     output = MagicMock()

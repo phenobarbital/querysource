@@ -389,12 +389,39 @@ API»). Las sesiones y bearer conservan sus controles habituales.
    #   enforcing: true
    ```
 
-   Además, igual que en una consulta guardada individual, la cuenta propietaria
-   necesita `datasource:use` sobre el datasource de cada consulta hija (`db` si
-   la definición no nombra otro) y `driver:use` sobre `driver:db`. Una
-   denegación para claves sobre cualquiera de esos recursos responde 404 antes
-   de iniciar los hijos. El nombre del driver es siempre `db`, también en la
-   ruta individual, así que una política sobre otro nombre de driver no aplica.
+   Además, igual que en una consulta guardada individual, cada llamada HTTP
+   necesita `datasource:use` y `driver:use` sobre cada consulta hija, incluidas
+   las hijas SQL en línea, antes de iniciar los hijos. Para resolver los nombres,
+   `db` usa `driver:db`; un datasource registrado usa su propio driver; cualquier
+   otro proveedor usa su propio nombre. En una solicitud con clave, una
+   denegación de estos recursos responde 404 en la comprobación previa. Una
+   denegación de filtro de filas durante la ejecución también responde 404 para
+   la clave, mientras que la misma denegación conserva 403 para una sesión o un
+   bearer; otros hijos y sus hooks concedidos pueden haber empezado ya.
+
+   Una hija semántica se comprueba con el datasource que nombra su recurso (o
+   `datasource:default` si no nombra ninguno) y el driver de ese datasource, no
+   con `semantic`. Ejecutar SQL libre con el driver `pg_admin`, como hija raw o
+   en las rutas de consulta individual, exige además `datasource:use` sobre
+   `pg_admin` (hoy `asyncdb` no incluye un backend `pg_admin`, así que esa
+   conexión falla antes de ejecutar SQL). En la ruta raw, un `driver` que nombra
+   un datasource registrado exige `datasource:use` sobre él. Las rutas qsurl,
+   OData, `test_slug`, de columnas y del executor comprueban el datasource y el
+   driver igual que la consulta individual.
+
+   Las variables `PG_<USER>_*` y `PG_<PROFILE>_*` ahora son efectivas. Un
+   datasource con nombre conserva su host, puerto y base de datos de destino;
+   el override solo puede cambiar las credenciales compatibles. El override de
+   usuario tiene prioridad sobre `QS_MULTIQUERY_USER`, por lo que ese usuario
+   debe ser de solo lectura. Los nombres de usuario y de perfil comparten
+   espacio de nombres: si colisionan, y también cuando las variantes `a.b`,
+   `a-b` y `a_b` se normalizan al mismo nombre, se seleccionan las mismas
+   credenciales.
+
+   Antes de actualizar, revise lo siguiente. Las definiciones con `provider: db` no reciben overrides. Los
+   hijos ejecutados en un worker remoto conectan con las credenciales del
+   worker. Una política que concede `driver:use` solo sobre `driver:db` deja de
+   cubrir las consultas que usan otros drivers.
 
 6. **Rotación.** Una clave rotada recibe un `device_id` nuevo y pierde las
    concesiones anteriores. Actualiza la política con el nuevo par
@@ -402,14 +429,18 @@ API»). Las sesiones y bearer conservan sus controles habituales.
    concesión del dispositivo anterior.
 
 7. **Respuestas de error.** Una solicitud con clave que no supera la validación
-   del cuerpo responde 400. Una evidencia de política ausente, insegura o
+   del cuerpo responde 400. La evidencia de política ausente, insegura o
    inconclusa, un componente no compatible o un permiso que no constituye una
    concesión exacta responde 403. Una denegación ordinaria de la política,
    incluida la denegación predeterminada de una clave sin concesión, responde
-   404. Los rechazos de la comprobación previa ocurren antes de iniciar los hijos. Si un
-   hijo es denegado durante su ejecución, también responde 404 y no se ejecutan
-   las transformaciones ni los destinos, pero otros hijos y sus hooks concedidos
-   pueden haberse ejecutado ya; la respuesta no revierte sus efectos.
+   404. Estos estados corresponden, respectivamente, a la validación del cuerpo,
+   a los rechazos inconclusos de `_authorize_key` y a sus denegaciones ordinarias;
+   una denegación de `UserFilterDenied` mantiene 403 para sesiones/bearer y se
+   transforma en 404 para una clave. Los rechazos de la comprobación previa
+   ocurren antes de iniciar los hijos. Si un hijo es denegado durante su
+   ejecución, las transformaciones y los destinos de esa ejecución no se
+   ejecutan, pero otros hijos y sus hooks concedidos pueden haberse ejecutado
+   ya; la respuesta no revierte sus efectos.
 
 8. **Cuenta de baja confianza.** Emite las claves de informes a un usuario
    dedicado y de privilegios mínimos, nunca a una cuenta personal o de

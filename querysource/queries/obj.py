@@ -37,10 +37,13 @@ class QueryObject(BaseQuery):
             *,
             tenant: str | None = None,
             userinfo: dict | None = None,
+            credential_context: tuple | None = None,
             **kwargs
     ):
         # Verified claims of the principal's caller, read by row filtering.
         self._user_info = userinfo
+        # ``(app, session)`` used to pick database credentials when there is no request.
+        self._credential_context = credential_context
         super().__init__(
             slug=None,
             conditions=conditions,
@@ -87,6 +90,8 @@ class QueryObject(BaseQuery):
                     _pbac_session = _cached
             except Exception:
                 _pbac_session = None
+        elif self._credential_context:
+            _pbac_app, _pbac_session = self._credential_context
 
         if self._type == 'slug':  # slug-based provider:
             # Resolve tenant store and create QueryIdentity. Retrieved via
@@ -148,6 +153,9 @@ class QueryObject(BaseQuery):
                     "principal": self._principal,
                     "userinfo": self._user_info,
                 }
+                # Only providers that resolve their own datasource take the context.
+                if self._credential_context and getattr(provider, "accepts_credential_context", False):
+                    args["credential_context"] = self._credential_context
                 self._qs = provider(**args)
                 await self._qs.prepare_connection()
                 return self

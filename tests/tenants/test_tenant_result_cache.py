@@ -1,8 +1,17 @@
 """Apply revision-scoped keys to every result cache boundary regression contracts."""
 
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
 import pytest
+from aiohttp import web
+from aiohttp.test_utils import make_mocked_request
 
 from querysource.cache_identity import definition_revision, result_cache_key
+from querysource.interfaces import connections as connections_module
+from querysource.interfaces.connections import Connection
+from querysource.providers import semantic as semantic_module
+from querysource.queries.qs import QS
 from querysource.tenants import QueryIdentity, QueryStore
 
 
@@ -238,3 +247,137 @@ async def test_ttl_refresh_and_no_double_wrapping():
         int(parts[2], 16)  # Verify it's valid hex
     except ValueError:
         pytest.fail(f"Digest is not valid hex: {parts[2]}")
+
+
+# Digest computed by the implementation that had no credential scope (FEAT-192 AC5).
+PINNED_KEY = "qs:r2:66b639acb1029003abdf1c7e9ff1be4987535c96a741867d13f2307199faa1d7"
+
+
+class _FakeProvider:
+    """Provider stand-in: no parser, no I/O, constant checksum (same SQL for every caller)."""
+
+    def __init__(self, **_kwargs):
+        pass
+
+    async def prepare_connection(self):
+        return None
+
+    def refresh(self):
+        return False
+
+    def accepts(self):
+        return None
+
+    def checksum(self):
+        return "checksum-1"
+
+    async def query(self):
+        return [[{"a": 1}], None]
+
+
+class _FakeSource:
+    """Named datasource whose override user and password come from the session."""
+
+    driver_type = "asyncdb"
+    driver = "pg"
+    dsn = "postgres://shared:secret@db.local:5432/app"
+
+    def params(self):
+        return {"host": "db.local", "port": 5432, "database": "app"}
+
+    def override_for(self, session, _app):
+        if not session:
+            return None
+        return SimpleNamespace(
+            host="db.local", port=5432, database="app",
+            user=session["db_user"], password=session["db_password"],
+        )
+
+
+@pytest.fixture
+def override_datasource(monkeypatch):
+    """Register a fake named datasource and a fake ``pg`` provider."""
+    monkeypatch.setitem(connections_module.DATASOURCES, "scoped_ds", _FakeSource())
+    monkeypatch.setitem(connections_module.PROVIDERS, "pg", _FakeProvider)
+    return "scoped_ds"
+
+
+async def _run_cached_query(identity, provider: str, session) -> tuple[str, str]:
+    """Run one cache-miss ``QS.query()`` and return the (read, write) cache keys."""
+    definition = SimpleNamespace(
+        identity=identity,
+        revision="rev-1",
+        runtime=SimpleNamespace(provider=provider, is_cached=True, cache_timeout=60, conditions={}),
+    )
+    request = make_mocked_request("GET", "/queries/test_query", app=web.Application())
+    request["user_session"] = session
+    qs = QS(slug=identity.slug, request=request, definition=definition)
+    qs.connection = Connection()
+    qs.connection.in_cache = AsyncMock(return_value=False)
+    qs.connection.dispose = AsyncMock()
+    qs.event_log = AsyncMock()
+    qs.save_cache = MagicMock()
+    qs._output_format = AsyncMock()
+    await qs.query()
+    return qs.connection.in_cache.await_args.args[0], qs.save_cache.call_args.args[0]
+
+
+def test_cache_key_unchanged_without_override(mock_identity) -> None:
+    """The key equals the literal digest computed before this change."""
+    assert result_cache_key(mock_identity, "rev-1", "checksum-1") == PINNED_KEY
+    assert result_cache_key(mock_identity, "rev-1", "checksum-1", None) == PINNED_KEY
+
+
+@pytest.mark.asyncio
+async def test_cache_key_differs_per_override(mock_identity, override_datasource) -> None:
+    """Two override users get two keys; reads and writes agree; the password is not an input."""
+    alice = await _run_cached_query(
+        mock_identity, override_datasource, {"db_user": "alice", "db_password": "one"}
+    )
+    alice_rotated = await _run_cached_query(
+        mock_identity, override_datasource, {"db_user": "alice", "db_password": "two"}
+    )
+    bob = await _run_cached_query(
+        mock_identity, override_datasource, {"db_user": "bob", "db_password": "one"}
+    )
+    shared = await _run_cached_query(mock_identity, override_datasource, None)
+
+    for read_key, write_key in (alice, alice_rotated, bob, shared):
+        assert read_key == write_key
+    assert alice == alice_rotated
+    assert len({alice[0], bob[0], shared[0]}) == 3
+    assert shared[0] == PINNED_KEY
+
+
+@pytest.mark.asyncio
+async def test_cache_key_uses_semantic_provider_scope(mock_identity, monkeypatch) -> None:
+    """The semantic provider reports the scope of the datasource it resolves itself."""
+    manager = MagicMock()
+    manager.datasource = AsyncMock(return_value=(SimpleNamespace(driver="pg"), object()))
+    manager.last_credential_scope = MagicMock(return_value="semantic-scope")
+    monkeypatch.setattr(semantic_module, "QueryConnection", lambda **_kwargs: manager)
+    provider = object.__new__(semantic_module.semanticProvider)
+    provider.resource = SimpleNamespace(connection="scoped_ds")
+    provider._request = None
+    provider._loop = None
+    provider._credential_context = None
+
+    await provider._resolve_datasource()
+
+    manager.datasource.assert_awaited_once_with("scoped_ds", session=None, app=None)
+    manager.last_credential_scope.assert_called_once_with()
+    qs = QS(slug=mock_identity.slug)
+    qs._definition_identity = mock_identity
+    qs._definition_revision = "rev-1"
+    qs._qs = provider
+    assert qs.result_cache_key("checksum-1") == result_cache_key(
+        mock_identity, "rev-1", "checksum-1", "semantic-scope"
+    )
+
+
+def test_cache_key_without_built_provider(mock_identity) -> None:
+    """A query object with no provider composes today's key."""
+    qs = QS(slug=mock_identity.slug)
+    qs._definition_identity = mock_identity
+    qs._definition_revision = "rev-1"
+    assert qs.result_cache_key("checksum-1") == PINNED_KEY

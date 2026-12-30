@@ -5,10 +5,11 @@ drive per-user credential resolution through the PBAC stack.
 
 These tests verify the CredentialResolver.resolve() path is exercised
 during request handling when PBAC is enabled and the driver has a
-``params_for`` method.
+``override_for`` method.
 """
+from unittest.mock import AsyncMock, MagicMock, patch
+
 import pytest
-from unittest.mock import AsyncMock, patch, MagicMock
 
 _PATCH_GET_SESSION = "querysource.handlers.abstract.get_session"
 
@@ -41,13 +42,13 @@ class TestPerUserCredentials:
     """Per-user credential env vars (PG_<USERNAME>_*) drive the connection."""
 
     @pytest.mark.asyncio
-    async def test_per_user_credentials_params_for_called(
+    async def test_per_user_credentials_override_for_called(
         self, qs_app_pbac_on, monkeypatch
     ):
-        """params_for is invoked when PG_BOB_* env vars are set.
+        """override_for is invoked when PG_BOB_* env vars are set.
 
-        This verifies that the PBAC-enabled path calls ``params_for`` on the
-        driver, rather than the legacy ``params()``.
+        This verifies that the PBAC-enabled path calls ``override_for`` on the
+        driver, rather than only ``params()``.
         """
         monkeypatch.setenv("PG_BOB_HOST", "192.168.99.99")
         monkeypatch.setenv("PG_BOB_PORT", "9999")
@@ -58,21 +59,21 @@ class TestPerUserCredentials:
         captured = []
 
         from querysource.datasources.drivers.pg import pgDriver
-        original_params_for = pgDriver.params_for
+        original_override_for = pgDriver.override_for
 
-        def spy_params_for(self, session, app=None):
-            result = original_params_for(self, session, app)
+        def spy_override_for(self, session, app=None):
+            result = original_override_for(self, session, app)
             captured.append({"session": session, "result": result})
             return result
 
-        monkeypatch.setattr(pgDriver, "params_for", spy_params_for)
+        monkeypatch.setattr(pgDriver, "override_for", spy_override_for)
 
         app, client = qs_app_pbac_on
         with patch(_PATCH_GET_SESSION, AsyncMock(return_value=_SESSION_BOB)):
             # Trigger any finance_ slug (analysts can execute them).
             resp = await client.get("/api/v2/services/queries/finance_revenue")
 
-        # params_for may not be called if the slug doesn't route to a pg driver.
+        # override_for may not be called if the slug doesn't route to a pg driver.
         # The key assertion is that if it IS called, the session was passed.
         if captured:
             assert captured[0]["session"] is not None

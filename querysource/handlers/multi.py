@@ -20,6 +20,7 @@ from ..auth import ResourceType
 from ..auth.enforcement import build_eval_context, evaluate, resolve_evaluator
 from ..auth.identity_tokens import DelegatedIdentityError, SourceIdentityContext
 from ..conf import CSV_DEFAULT_DELIMITER, CSV_DEFAULT_QUOTING
+from ..connections import QueryConnection
 from ..exceptions import (
     DataNotFound,
     DriverError,
@@ -36,30 +37,17 @@ from ..queries.multi import (
     RESERVED_CONDITION_KEYS,
     WRITE_DESTINATIONS,
     _declares_hooks,
+    _has_raw_child,
     _output_step_names,
     pipeline_capabilities,
 )
 from ..queries.multi.operators import Filter, GroupBy
+from ..semantic.exceptions import SemanticError, SemanticFieldDenied
 from ..semantic.governance import principal_from_session
+from ..semantic.models import SemanticResource
 from ..tenant_errors import TenantError
 from ..tenants import QueryIdentity
 from .abstract import AbstractHandler
-
-
-def _has_raw_child(queries: object) -> bool:
-    """Tell whether any pipeline entry carries inline SQL instead of a stored slug.
-
-    Args:
-        queries: The ``queries`` mapping of a pipeline; other types count as empty.
-
-    Returns:
-        True when at least one entry has ``query`` and no ``slug``.
-    """
-    return isinstance(queries, dict) and any(
-        isinstance(cfg, dict) and "query" in cfg and not cfg.get("slug")
-        for cfg in queries.values()
-    )
-
 
 #: Reserved device for the synthetic check; no real key may use it.
 _NIL_DEVICE = "00000000-0000-0000-0000-000000000000"
@@ -377,6 +365,11 @@ class QueryHandler(AbstractHandler):
                     and (owner, device.lower()) in selectors
                     and (owner, None) not in selectors
                     and slug_pattern in {(p.resource_type, p.pattern) for p in grant._resource_patterns}
+                    and not any(
+                        "*" in str(p.pattern) or "?" in str(p.pattern)
+                        for p in grant._resource_patterns
+                        if p.resource_type == ResourceType.SLUG
+                    )
                     and action in grant._actions
                 ):
                     raise refuse("allow without an exact grant")
@@ -385,30 +378,57 @@ class QueryHandler(AbstractHandler):
         request["qs_capabilities"] = needed
 
     async def _authorize_children(
-        self, request: web.Request, definitions: Mapping[str, Any]
+        self,
+        request: web.Request,
+        definitions: Mapping[str, Any],
+        queries: Mapping[str, Any],
     ) -> None:
-        """Apply the single-query route's datasource and driver checks to keyed children.
+        """Apply the single-query route's datasource and driver checks to every child.
+
+        A semantic child is checked against the datasource its resource names,
+        and a raw child on the ``pg_admin`` driver also needs that datasource.
 
         Args:
-            request: The verified API-key request, so that key-specific policies apply.
-            definitions: The loaded child definitions, by alias.
+            request: The current request, so that key-specific policies apply.
+            definitions: The loaded definitions of the stored children, by alias.
+            queries: The configuration of all children; raw ones have no definition.
 
         Raises:
-            web.HTTPNotFound: When the datasource or the driver is denied.
+            web.HTTPNotFound: When a datasource or a driver is denied, or a
+                semantic resource cannot be read.
         """
-        if not definitions:
+        if request.app.get("security") is None:
             return
-        datasources = {
-            getattr(definition.runtime, "provider", None) or "db"
-            for definition in definitions.values()
-        }
-        for datasource in sorted(datasources):
-            await self._enforce_pbac(
-                request, ResourceType.DATASOURCE, datasource, "datasource:use"
-            )
-        # The single-query route names the driver from a provider attribute that
-        # no provider declares, so its resource is always "db".
-        await self._enforce_pbac(request, ResourceType.DRIVER, "db", "driver:use")
+        datasources: set[str] = set()
+        drivers: set[str] = set()
+        unresolved: set[str] = set()
+        for definition in definitions.values():
+            provider = getattr(definition.runtime, "provider", None) or "db"
+            if provider != "semantic":
+                datasources.add(provider)
+                continue
+            try:
+                resource = SemanticResource.from_yaml(definition.runtime.query_raw or "")
+            except SemanticError as err:
+                self.logger.warning("Unable to read a semantic resource; error_type=%s", type(err).__name__)
+                raise web.HTTPNotFound() from err
+            if resource.connection:
+                datasources.add(resource.connection)
+            else:
+                # The names semanticProvider uses when the resource names no connection.
+                unresolved.add("default")
+                drivers.add(QueryConnection().default_driver_name)
+        for cfg in queries.values():
+            if not isinstance(cfg, Mapping) or cfg.get("slug"):
+                continue
+            if cfg.get("datasource"):
+                datasources.add(cfg["datasource"])
+            else:
+                driver = cfg.get("driver") or "pg"
+                drivers.add(driver)
+                if driver == "pg_admin":
+                    unresolved.add("pg_admin")
+        await self._enforce_sources(request, datasources, drivers, unresolved)
 
     async def _authorize_pipeline(
         self, request: web.Request, queries: dict, files: dict, sources: list, options: dict
@@ -783,7 +803,9 @@ class QueryHandler(AbstractHandler):
             files=list((_files or {}).keys()),
             has_raw_query=_has_raw,
         )
-        _user_session = request.get('user_session')  # memoized by _get_user_session above
+        # With PBAC disabled no pre-flight has memoized the session yet; children still
+        # need it for row filtering and credentials, as on the single-query route.
+        _user_session = await self._get_user_session(request)
 
         # Owner-aware execution: TenantQueryHandler.query() stashes the
         # resolved tenant selector on request['qs_tenant'] before
@@ -801,10 +823,10 @@ class QueryHandler(AbstractHandler):
             conditions=keyed_conditions if keyed else data,
             principal=principal,
             keyed_body_validator=_validate_keyed_body if keyed else None,
-            authorize_children=(
-                functools.partial(self._authorize_children, request) if keyed else None
-            ),
+            authorize_children=functools.partial(self._authorize_children, request),
             user_session=_user_session,
+            # The same app and session the single-query route resolves credentials from.
+            credential_context=(request.app, _user_session) if _user_session is not None else None,
             identity_context=SourceIdentityContext.from_request(request, _user_session),
             tenant=_tenant,
             definition=request.get('qs_definition'),
@@ -900,9 +922,13 @@ class QueryHandler(AbstractHandler):
             header_detail = " ".join(str(oe).splitlines())
             err.headers['X-Output-Errors'] = f"{step}: {header_detail}"
             raise err from oe
-        except UserFilterDenied as err:
+        except (UserFilterDenied, SemanticFieldDenied) as err:
             # FEAT-184: also placed BEFORE the broader (QueryException,
             # DriverError) branch, which would collapse it into a 402.
+            if keyed:
+                # A child denial reveals no information about the stored query
+                # to an API-key caller, just like the other keyed denials.
+                raise web.HTTPNotFound() from err
             raise self.Error(
                 message=str(err),
                 exception=err,

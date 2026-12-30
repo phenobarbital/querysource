@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-192 — MultiQuery access parity: source checks, caller identity and per-user database credentials
 **Spec**: `sdd/specs/handlers-multi-tech-debt.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: L (4-8h)
 **Depends-on**: none
@@ -38,6 +38,7 @@ Spec §2.1, §2.2 (M1). The resolved override is discarded today because asyncdb
 | `querysource/interfaces/connections.py` | MODIFY | DSN and scope |
 | `tests/interfaces/test_credential_override.py` | CREATE | Connection tests |
 | `tests/auth/test_credentials.py` | MODIFY | Nested session shape |
+| `tests/datasources/test_driver_factory_session.py` | MODIFY | Outdated expectations (Implementation Notes) |
 
 ---
 
@@ -92,6 +93,10 @@ async def datasource(self, name: str = 'default', session=None, app=None):  # li
     },
     {
       "path": "tests/auth/test_credentials.py",
+      "action": "MODIFY"
+    },
+    {
+      "path": "tests/datasources/test_driver_factory_session.py",
       "action": "MODIFY"
     }
   ],
@@ -245,10 +250,15 @@ async def test_get_datasource_binds_the_name() -> None:
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-1007
+- Feature: handlers-multi-tech-debt
+- Implementation SHA: 7af48c44db12b5d934a3c17f93b59bbc2c8f301c
+- Closed at (UTC): 2026-12-29T22:44:26+00:00
+- Fix commits: d88eda6acef63af30e9ed627d848c46a1c4fe561
 
-**Deviations from spec**:
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 1 |
+| seat_summary | Seat: gpt-5.6-luna · Backend: codex · Model: gpt-5.6-luna · Attempts: 2 (attempt 1 gpt-5.6-terra: model not supported) · Duration: 586s · Tokens: n/a |

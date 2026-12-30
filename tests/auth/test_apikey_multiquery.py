@@ -29,8 +29,10 @@ from querysource.auth.enforcement import build_eval_context, evaluate
 from querysource.exceptions import QueryAccessDenied
 from querysource.handlers import multi as handler_module
 from querysource.handlers.multi import QueryHandler
+from querysource.providers.db import dbProvider
 from querysource.queries.multi import MultiQS, pipeline_capabilities
 from querysource.queries.multi.sources.executors import LocalExecutor
+from querysource.semantic.exceptions import SemanticFieldDenied
 from querysource.services import QuerySource
 from querysource.tenants import QueryIdentity, TenantRegistry
 
@@ -362,6 +364,17 @@ async def test_effective_allow_requires_exact_grant(
 
 
 @pytest.mark.asyncio
+async def test_grant_with_extra_wildcard_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An exact child grant is refused when the same policy also lists a wildcard slug."""
+    handler, request = _handler_request(
+        tmp_path,
+        monkeypatch,
+        _grant("slug:multi_execute", resources=["slug:report", "slug:*"]),
+    )
+    await _refused(handler, request, web.HTTPForbidden)
+
+
+@pytest.mark.asyncio
 async def test_capability_denied_is_404(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Execute alone does not grant a write step."""
     handler, request = _handler_request(tmp_path, monkeypatch, _grant("slug:multi_execute"))
@@ -430,6 +443,8 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         groups: tuple[str, ...] = ("readers",),
         denied: tuple[str, ...] = (),
         outer: tuple = (),
+        pbac: bool = True,
+        real_path: bool = False,
     ) -> SimpleNamespace:
         for name in ("defaults.yaml", "apikeys.yaml"):
             shutil.copy(_POLICIES / name, tmp_path / name)
@@ -437,7 +452,7 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
             'version: "1.0"\ndefaults:\n  effect: deny\npolicies:\n' + "".join((_owner(*owner), *grants))
         )
         monkeypatch.setattr("querysource.services.QS_POLICY_PATH", str(tmp_path))
-        monkeypatch.setattr("querysource.services.QS_PBAC_ENABLED", True)
+        monkeypatch.setattr("querysource.services.QS_PBAC_ENABLED", pbac)
         monkeypatch.setattr("querysource.template.parser.BASE_DIR", tmp_path)
         (tmp_path / "templates").mkdir(exist_ok=True)
         app = web.Application()
@@ -449,7 +464,37 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
 
         def stored(slug: str, **runtime: Any) -> SimpleNamespace:
             identity = QueryIdentity(store=registry.resolve(None), slug=slug)
-            return SimpleNamespace(identity=identity, runtime=SimpleNamespace(**runtime), revision="r")
+            if real_path and slug in _CHILDREN:
+                runtime.update(
+                    query_raw="SELECT * FROM child_rows {where_cond}",
+                    is_raw=False,
+                    user_filtering=True,
+                    user_filter_options={
+                        "rules": [{"column": "tenant_id", "attribute": "tenant_id"}],
+                    },
+                )
+            definition = {
+                "query_slug": slug,
+                "provider": "db",
+                "query_raw": "",
+                "attributes": {},
+                "conditions": {},
+                "cond_definition": {},
+                "filtering": {},
+                "fields": [],
+                "ordering": [],
+                "grouping": [],
+                "program_slug": "default",
+                "is_raw": False,
+                "is_cached": False,
+                "cache_timeout": 3600,
+                **runtime,
+            }
+            return SimpleNamespace(
+                identity=identity,
+                runtime=SimpleNamespace(**definition),
+                revision="r",
+            )
 
         parent = stored("report", provider="multi", query_raw=json.dumps(pipeline))
 
@@ -460,7 +505,8 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         app["qs_definition_repository"] = repo
         monkeypatch.setattr(MultiQS, "get_definition_repository", AsyncMock(return_value=repo))
         audit = AsyncMock()
-        monkeypatch.setattr(app["abac"]._auditlog, "log", audit)
+        if pbac:
+            monkeypatch.setattr(app["abac"]._auditlog, "log", audit)
 
         backend = APIKeyAuth(user_model=MagicMock())
         claims = {"user_id": 7, "username": "reader", "groups": list(groups), "roles": []}
@@ -492,6 +538,7 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         monkeypatch.setattr("navigator_auth.abac.guardian.get_session", get_session)
 
         started: list = []
+        db_calls: list = []
 
         async def execute(self: LocalExecutor, name: str, query: dict, queue: Any, request: Any, **kwargs: Any) -> None:
             started.append(
@@ -503,7 +550,31 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
                 raise QueryAccessDenied()
             await queue.put({name: pd.DataFrame({"value": [1]})})
 
-        monkeypatch.setattr(LocalExecutor, "execute", execute)
+        if not real_path:
+            monkeypatch.setattr(LocalExecutor, "execute", execute)
+        else:
+            class _FakeConnection:
+                async def __aenter__(self) -> "_FakeConnection":
+                    return self
+
+                async def __aexit__(self, exc_type: Any, exc_value: Any, traceback: Any) -> None:
+                    return None
+
+                async def query(self, _statement: str) -> tuple[None, None]:
+                    return None, None
+
+            class _FakeDatabase:
+                async def connection(self) -> _FakeConnection:
+                    return _FakeConnection()
+
+            def fake_default_connection(self: Any, driver: str = "pg", dsn: str | None = None, params: dict | None = None) -> _FakeDatabase:
+                db_calls.append((driver, dsn, params))
+                return _FakeDatabase()
+
+            monkeypatch.setattr(
+                "querysource.interfaces.connections.Connection.default_connection",
+                fake_default_connection,
+            )
 
         built: list = []
 
@@ -528,6 +599,7 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         return SimpleNamespace(
             client=client,
             started=started,
+            db_calls=db_calls,
             built=built,
             output=output,
             transform=transform,
@@ -666,6 +738,63 @@ async def test_keyed_child_denial_returns_404(keyed: Callable) -> None:
 
 
 @pytest.mark.asyncio
+async def test_keyed_row_filter_denial_is_404(keyed: Callable) -> None:
+    """A real QueryObject row-filter denial is hidden from a keyed caller."""
+    pipeline = {**_PIPELINE, "Transform": [{"tOrder": {}}], "Output": [{"Table": {}}]}
+    run = await keyed(
+        _grant("slug:multi_execute"),
+        _grant("slug:multi_write"),
+        pipeline=pipeline,
+        real_path=True,
+    )
+
+    assert await _call(run) == 404
+    assert run.db_calls
+    run.transform.assert_not_called()
+    run.destination.assert_not_called()
+    run.output.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_keyed_semantic_field_denial_is_404(keyed: Callable, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A semantic field denial inside a real child is hidden from a keyed caller."""
+    prepare = AsyncMock(side_effect=SemanticFieldDenied("revenue"))
+    monkeypatch.setattr(dbProvider, "prepare_connection", prepare)
+    pipeline = {**_PIPELINE, "Transform": [{"tOrder": {}}], "Output": [{"Table": {}}]}
+    run = await keyed(
+        _grant("slug:multi_execute"),
+        _grant("slug:multi_write"),
+        pipeline=pipeline,
+        real_path=True,
+    )
+
+    assert await _call(run) == 404
+    prepare.assert_awaited()
+
+
+@pytest.mark.asyncio
+async def test_session_semantic_field_denial_is_403(keyed: Callable, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A session caller keeps the 403 of a semantic field denial."""
+    monkeypatch.setattr(dbProvider, "prepare_connection", AsyncMock(side_effect=SemanticFieldDenied("revenue")))
+    run = await keyed(real_path=True)
+
+    response = await run.client.post(_PATH, json={"a": {}})
+
+    assert response.status == 403
+
+
+@pytest.mark.asyncio
+async def test_session_row_filter_denial_is_403(keyed: Callable) -> None:
+    """A real QueryObject row-filter denial keeps 403 for a session caller."""
+    run = await keyed(real_path=True)
+
+    response = await run.client.post(_PATH, json={"a": {}})
+
+    assert response.status == 403
+    assert run.db_calls
+
+
+@pytest.mark.asyncio
 async def test_key_specific_deny_on_child_applies(keyed: Callable) -> None:
     """A deny on API keys for one child beats the owner's permission."""
     deny = _grant(
@@ -700,7 +829,7 @@ async def test_owner_principal_denial_returns_404(keyed: Callable, monkeypatch: 
 
 @pytest.mark.asyncio
 async def test_session_caller_skips_key_decision(keyed: Callable, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A session run has no key decision, principal, validator or keyed status mapping."""
+    """A session run has no key decision, validator or keyed status mapping."""
     decide = AsyncMock()
     monkeypatch.setattr(QueryHandler, "_authorize_key", decide)
     run = await keyed()
@@ -708,7 +837,8 @@ async def test_session_caller_skips_key_decision(keyed: Callable, monkeypatch: p
     response = await run.client.post(_PATH, json=body)
     assert response.status == 200
     decide.assert_not_awaited()
-    assert {child.principal for child in run.started} == {None}
+    # Children run as the session user; MultiQS itself gets no principal.
+    assert {child.principal.user_id for child in run.started} == {"7"}
     kwargs = run.built[0]
     assert kwargs["principal"] is None
     assert kwargs["keyed_body_validator"] is None
@@ -717,6 +847,23 @@ async def test_session_caller_skips_key_decision(keyed: Callable, monkeypatch: p
     # Without the key, QueryAccessDenied keeps the generic query error it had before.
     monkeypatch.setattr(MultiQS, "query", AsyncMock(side_effect=QueryAccessDenied()))
     assert (await run.client.get(_PATH)).status == 400
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("pbac", [True, False])
+async def test_handler_passes_credential_context(keyed: Callable, pbac: bool) -> None:
+    """MultiQS gets the app and session that pick database credentials, with or without PBAC."""
+    run = await keyed(pbac=pbac)
+    app = run.client.server.app
+    assert (app.get("security") is not None) is pbac
+
+    assert (await run.client.get(_PATH)).status == 200
+
+    context_app, context_session = run.built[0]["credential_context"]
+    assert context_app is app
+    assert context_session is run.built[0]["user_session"]
+    assert context_session[conf.AUTH_SESSION_OBJECT]["user_id"] == 7
+    assert {child.principal.user_id for child in run.started} == {"7"}
 
 
 @pytest.mark.asyncio
@@ -752,6 +899,24 @@ async def test_key_specific_deny_on_child_datasource_or_driver(keyed: Callable, 
     assert await _call(run) == 404
     assert run.started == []
     assert (await run.client.get(_PATH)).status == 200
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("resource, action", [("datasource", "datasource:use"), ("driver", "driver:use")])
+async def test_session_child_source_deny_starts_nothing(keyed: Callable, resource: str, action: str) -> None:
+    """Session callers also need source grants before any stored child starts."""
+    deny = _grant(
+        action,
+        name=f"no_session_{resource}",
+        effect="deny",
+        resources=[f"{resource}:*"],
+        subjects={"groups": ["readers"]},
+        priority=700,
+    )
+    run = await keyed(_grant("slug:multi_execute"), deny)
+
+    assert (await run.client.get(_PATH)).status == 404
+    assert run.started == []
 
 
 @pytest.mark.asyncio

@@ -5,7 +5,7 @@
   "type": "feature",
   "base_branch": "dev",
   "created_at": "2026-12-29T20:11:03Z",
-  "completed_at": null,
+  "completed_at": "2026-12-30T00:08:56+00:00",
   "parallel_semantics": "exclusive",
   "validation_contract": "required",
   "test_contract": {
@@ -52,16 +52,17 @@
       "feature_id": "FEAT-192",
       "feature": "handlers-multi-tech-debt",
       "spec": "sdd/specs/handlers-multi-tech-debt.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "L",
       "depends_on": [],
       "parallel": true,
       "parallelism_notes": "no dependency",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1007-credential-override-dsn.md"
+      "started_at": "2026-12-29T22:18:54+00:00",
+      "completed_at": "2026-12-29T22:44:26+00:00",
+      "file": "sdd/tasks/completed/TASK-1007-credential-override-dsn.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-1008",
@@ -70,7 +71,7 @@
       "feature_id": "FEAT-192",
       "feature": "handlers-multi-tech-debt",
       "spec": "sdd/specs/handlers-multi-tech-debt.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [
@@ -79,9 +80,10 @@
       "parallel": true,
       "parallelism_notes": "TASK-1007: calls Connection.credential_scope, which it creates (querysource/interfaces/connections.py)",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1008-credential-scope-in-cache-key.md"
+      "started_at": "2026-12-29T22:18:54+00:00",
+      "completed_at": "2026-12-29T22:56:14+00:00",
+      "file": "sdd/tasks/completed/TASK-1008-credential-scope-in-cache-key.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-1009",
@@ -90,16 +92,17 @@
       "feature_id": "FEAT-192",
       "feature": "handlers-multi-tech-debt",
       "spec": "sdd/specs/handlers-multi-tech-debt.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [],
       "parallel": true,
       "parallelism_notes": "no dependency",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1009-shared-source-use-checks.md"
+      "started_at": "2026-12-29T22:18:54+00:00",
+      "completed_at": "2026-12-29T22:44:31+00:00",
+      "file": "sdd/tasks/completed/TASK-1009-shared-source-use-checks.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-1010",
@@ -108,7 +111,7 @@
       "feature_id": "FEAT-192",
       "feature": "handlers-multi-tech-debt",
       "spec": "sdd/specs/handlers-multi-tech-debt.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [
@@ -117,9 +120,10 @@
       "parallel": true,
       "parallelism_notes": "TASK-1009: calls AbstractHandler._enforce_sources, which it creates (querysource/handlers/abstract.py)",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1010-multiquery-child-authorization.md"
+      "started_at": "2026-12-29T22:18:54+00:00",
+      "completed_at": "2026-12-29T23:04:21+00:00",
+      "file": "sdd/tasks/completed/TASK-1010-multiquery-child-authorization.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-1011",
@@ -128,7 +132,7 @@
       "feature_id": "FEAT-192",
       "feature": "handlers-multi-tech-debt",
       "spec": "sdd/specs/handlers-multi-tech-debt.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "L",
       "depends_on": [
@@ -139,9 +143,10 @@
       "parallel": true,
       "parallelism_notes": "TASK-1007: needs override_for (querysource/datasources/drivers/pg.py); TASK-1008: both modify querysource/providers/semantic.py; TASK-1010: both modify querysource/handlers/multi.py and querysource/queries/multi/__init__.py",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1011-child-identity-and-credentials.md"
+      "started_at": "2026-12-29T22:18:54+00:00",
+      "completed_at": "2026-12-29T23:15:29+00:00",
+      "file": "sdd/tasks/completed/TASK-1011-child-identity-and-credentials.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-1012",
@@ -150,7 +155,7 @@
       "feature_id": "FEAT-192",
       "feature": "handlers-multi-tech-debt",
       "spec": "sdd/specs/handlers-multi-tech-debt.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "medium",
       "effort": "M",
       "depends_on": [
@@ -159,9 +164,10 @@
       "parallel": false,
       "parallelism_notes": "TASK-1011: both modify querysource/handlers/multi.py. Exclusive: edits tests/conftest.py, which every other test loads",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1012-keyed-denial-404-and-docs.md"
+      "started_at": "2026-12-29T22:18:54+00:00",
+      "completed_at": "2026-12-29T23:30:10+00:00",
+      "file": "sdd/tasks/completed/TASK-1012-keyed-denial-404-and-docs.md",
+      "verification": "verified"
     }
   ]
 }

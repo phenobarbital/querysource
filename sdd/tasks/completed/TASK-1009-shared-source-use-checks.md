@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-192 — MultiQuery access parity: source checks, caller identity and per-user database credentials
 **Spec**: `sdd/specs/handlers-multi-tech-debt.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: none
@@ -34,6 +34,8 @@ Spec §2.4 (M3). `driver:use` is always evaluated on `db` because no provider de
 | `querysource/handlers/abstract.py` | MODIFY | Two methods |
 | `querysource/handlers/service.py` | MODIFY | Use the helper |
 | `tests/handlers/test_source_use_checks.py` | CREATE | Helper tests |
+| `tests/auth/test_service_apikey.py` | MODIFY | Outdated expectations (Implementation Notes) |
+| `tests/auth/test_service_troctoken.py` | MODIFY | Outdated expectations (Implementation Notes) |
 
 ---
 
@@ -77,6 +79,14 @@ EXTERNAL_PROVIDERS = ('http', 'rest', )  # line 45
     {
       "path": "tests/handlers/test_source_use_checks.py",
       "action": "CREATE"
+    },
+    {
+      "path": "tests/auth/test_service_apikey.py",
+      "action": "MODIFY"
+    },
+    {
+      "path": "tests/auth/test_service_troctoken.py",
+      "action": "MODIFY"
     }
   ],
   "contract_symbols": [
@@ -194,10 +204,15 @@ async def test_no_lookup_without_pbac() -> None: ...
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-1009
+- Feature: handlers-multi-tech-debt
+- Implementation SHA: 49e7b1562a5f1d7fffdf304c8d68e651592a96d5
+- Closed at (UTC): 2026-12-29T22:44:30+00:00
+- Fix commits: b0172b98773569cfbb66ea3a3494aeb0b6374d6c, 713318117d5d56297dd7b031f23bdbccfdd8cf8c
 
-**Deviations from spec**:
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 2 |
+| seat_summary | Seat: gpt-5.6-luna · Backend: codex · Model: gpt-5.6-luna · Attempts: 2 · Duration: 712s · Tokens: n/a |

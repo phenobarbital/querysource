@@ -174,6 +174,7 @@ class Env:
 
         self.service = ODataService()
         self.service._enforce_pbac = self._enforce_pbac
+        self.service._enforce_sources = self._enforce_sources
         self.service.get_source = self._get_source
 
     def _probe(self, **kwargs: Any) -> SimpleNamespace:
@@ -191,6 +192,11 @@ class Env:
     def _schema_probe(self, **kwargs: Any) -> SimpleNamespace:
         self.schema_probes += 1
         return SimpleNamespace(build_provider=AsyncMock(), get_source=PreparedProvider, close=AsyncMock())
+
+    async def _enforce_sources(self, request: web.Request, datasources: Any, *args: Any) -> None:
+        for name in datasources:
+            for action in ("datasource:use", "driver:use"):
+                await self._enforce_pbac(request, resource_type=None, resource_name=name, action=action)
 
     async def _enforce_pbac(self, request: web.Request, *, resource_type: Any, resource_name: str, action: str) -> None:
         self.checked.append(action)
