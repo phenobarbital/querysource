@@ -201,13 +201,9 @@ fn process_entry(entry: &FilterEntry) -> Option<String> {
         (raw_name, raw_end)
     };
 
-    // Resolve JSON field expression
-    let (resolved_field_expr, _is_json) = resolve_json_field(&quoted_key, format_hint);
-    let field_expr = if is_negated {
-        name.clone()
-    } else {
-        resolved_field_expr
-    };
+    // Resolve JSON field expression. It keeps the `!`, so a branch that cannot
+    // negate renders invalid SQL instead of the opposite condition.
+    let (field_expr, _is_json) = resolve_json_field(&quoted_key, format_hint);
 
     match value {
         FilterValue::Dict(entries) => {
@@ -401,11 +397,21 @@ fn process_str_value(
         return Some(format!("({} {})", field_expr, value));
     }
     // NULL checks
+    // SECURITY (FEAT-191): a negated key inverts the null check.
+    let negated = end == "!";
     if value == "null" || value == "NULL" {
-        return Some(format!("{} IS NULL", field_expr));
+        return Some(if negated {
+            format!("{} IS NOT NULL", name)
+        } else {
+            format!("{} IS NULL", field_expr)
+        });
     }
     if value == "!null" || value == "!NULL" {
-        return Some(format!("{} IS NOT NULL", field_expr));
+        return Some(if negated {
+            format!("{} IS NULL", name)
+        } else {
+            format!("{} IS NOT NULL", field_expr)
+        });
     }
     // Negation with end marker
     if end == "!" {

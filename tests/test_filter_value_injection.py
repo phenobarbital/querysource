@@ -155,3 +155,29 @@ def test_order_by_extends_the_real_outer_clause() -> None:
     """A real outer ORDER BY is extended instead of duplicated."""
     query = "SELECT * FROM t ORDER BY b"
     assert sql._rs.order_by(query, ["a"]) == "SELECT * FROM t ORDER BY b, a"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("null", "a IS NOT NULL"), ("!null", "a IS NULL")],
+)
+def test_bigquery_negated_null_is_inverted(value: str, expected: str) -> None:
+    """A negated key inverts a null check."""
+    out = bigquery._rs.bq_filter_conditions(SQL, {"a!": value}, {})
+    assert out == f"SELECT * FROM t  WHERE {expected}"
+
+
+@pytest.mark.parametrize("value", [["<", 5], {">": 5}, "BETWEEN 1 AND 5"])
+def test_bigquery_unsupported_negation_is_not_dropped(value: object) -> None:
+    """A negation that cannot be rendered stays invalid SQL, never the opposite condition."""
+    out = bigquery._rs.bq_filter_conditions(SQL, {"a!": value}, {})
+    assert "a!" in out
+
+
+@pytest.mark.parametrize(
+    "function", ["mssql_filter_conditions", "cql_filter_conditions", "soql_filter_conditions"]
+)
+def test_negated_dotted_scalar_uses_base_key(function: str) -> None:
+    """A dotted key drops its negation suffix too."""
+    out = getattr(sqlserver._rs, function)(SQL, {"a.b!": 5}, {})
+    assert "a.b != 5" in out
