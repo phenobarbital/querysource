@@ -67,7 +67,6 @@ def test_regex_filter_support_is_disabled_by_default():
 @pytest.mark.parametrize(
     "dotted",
     [
-        "querysource.parsers.rethink.RethinkParser",
         "querysource.parsers.mongo.MongoParser",
         "querysource.parsers.arangodb.ArangoDBParser",
     ],

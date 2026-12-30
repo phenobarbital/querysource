@@ -78,7 +78,7 @@ class QuerySource(metaclass=Singleton):
     to processing data with different kind of Data Providers.
     We are already to work with:
     - Database providers (RDBMS using a SQLParser)
-    - noSQL Providers (like Mongo, Cassandra or RethinkDB)
+    - noSQL Providers (like Mongo or Cassandra)
     - HTTP Providers (scrappers)
     - RESTful Provider (getting data from RESTful APIs)
     - Hypertext-Queries: making queries directly in the URL.

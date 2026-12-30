@@ -1,13 +1,11 @@
 from typing import Optional
 
-from rethinkdb.errors import RqlRuntimeError
-
 from ..datasources.introspection import get_introspector
 from ..db_roles import DBRole
 from ..exceptions import QueryError, QueryException
 from ..interfaces.protected_tables import ensure_sql_writable
 from .base import BaseQuery
-from .readonly import ensure_read_only
+from .readonly import MONGO_DRIVERS, ensure_read_only
 
 
 class Executor(BaseQuery):
@@ -130,6 +128,9 @@ class Executor(BaseQuery):
         """
         try:
             ensure_read_only(self._query.query, driver)
+            # MongoDB receives the parameters as query options too.
+            if driver in MONGO_DRIVERS:
+                ensure_read_only(self._query.parameters, driver)
         except QueryException as ex:
             self._logger.warning(
                 "queries/run rejected driver=%s datasource=%s reason=%s", driver, self._query.datasource, ex
@@ -152,6 +153,8 @@ class Executor(BaseQuery):
             drv_type = 'asyncdb'
         elif driver := self._query.driver:
             ## using a default driver:
+            if not self.supported_drivers(driver):
+                raise QueryError(message="QS: unsupported driver", code=400)
             drv_type, db = await self.default_driver(driver)
         else:
             raise QueryError(
@@ -179,23 +182,6 @@ class Executor(BaseQuery):
                                 frmt='recordset',
                                 **kwargs
                             )
-                        elif driver == 'rethink':
-                            # Manual Eval of RethinkDB Query (Risky):
-                            # Prepare a safe globals dict exposing only the RethinkDB query builder object
-                            safe_globals = {"r": db.engine()}
-                            try:
-                                # Evaluate the query string to get a RethinkDB query object
-                                query = eval(self._query.query, safe_globals)
-                                cursor = await query.run(conn.raw_connection)
-                                if isinstance(cursor, list):
-                                    result = cursor
-                                else:
-                                    while await cursor.fetch_next():
-                                        result.append(await cursor.next())
-                            except RqlRuntimeError as e:
-                                raise ValueError(f"Error running query: {e}") from e
-                            except Exception as e:
-                                raise ValueError(f"Error parsing query: {e}") from e
                         elif driver in ('mongo', 'documentdb'):
                             database = self._query.query.pop('database', None)
                             if database:

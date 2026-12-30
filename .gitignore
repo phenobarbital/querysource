@@ -303,6 +303,8 @@ sdd/state/.contributions/
 
 # Local artifacts (data dumps, reports, run logs)
 /artifacts/
+# sdd-coder engine runtime state (jobs, executions) written in each worktree root
+/.sdd-coder/
 # Personal Codex configuration (absolute paths of this machine)
 .codex/config.toml
 .codex/rules/

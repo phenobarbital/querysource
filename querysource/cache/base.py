@@ -2,7 +2,7 @@ class QueryCache:
     """QueryCache.
 
     QueryCache saves the results of the queries in a backend service.
-    Can use Redis, BigQuery or RethinkDB as backend.
+    Can use Redis or BigQuery as backend.
     Can dispatch cache operations to RabbitMQ workers.
     """
 

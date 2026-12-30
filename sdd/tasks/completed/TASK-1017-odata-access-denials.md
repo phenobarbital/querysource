@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-188 — QuerySource OData v4 endpoint for Power BI
 **Spec**: `sdd/specs/querysource-powerbi.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: medium
 **Estimated effort**: S (< 2h)
 **Depends-on**: TASK-1016
@@ -129,4 +129,18 @@ class SchemaResolver: async def visible(...); async def _describe(self, request,
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+
+- Task: TASK-1017
+- Feature: querysource-powerbi
+- Implementation SHA: a14562cefee94de3b9ba9eb040c42096495de86d
+- Closed at (UTC): 2026-12-29T20:39:07+00:00
+- Fix commits: a14562cefee94de3b9ba9eb040c42096495de86d
+
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 1 |
+| checks | merge tier 2295 passed, 3 skipped; engine lint not performed (black missing) |
+| feedback | coder-feedback:0a4b4cfe426a04f395194376 — 403 docs row lost 'other refusals'; fixed in a14562ce |
+| retry | attempt 1 on gpt-5.6-terra failed: model not supported with a ChatGPT account |
+| seat_summary | Seat: gpt-5.6-luna · Backend: codex · Model: gpt-5.6-luna · Attempts: 2 · Duration: 351s · Tokens: n/a |

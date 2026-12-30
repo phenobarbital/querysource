@@ -18,6 +18,7 @@ from navigator_auth.conf import (
 from navigator_auth.decorators import allow_apikeys
 from navigator_session.conf import SESSION_USER_PROPERTY
 
+from querysource.auth.request_gate import seed_user_session
 from querysource.handlers.abstract import AbstractHandler
 from querysource.repositories import DefinitionRepository
 from querysource.tenant_errors import TenantError
@@ -311,12 +312,7 @@ class TenantQueryHandler(AbstractHandler):
                 raise web.HTTPBadRequest()
             # Only QS reads this request-local mapping. Never load a cookie session
             # or create a navigator-session for a key or a TrocToken, even if a cookie was sent.
-            request["user_session"] = {
-                "user_id": claims["user_id"],
-                "username": claims.get("username"),
-                "userinfo": claims,  # PostgreSQL credential profile
-                AUTH_SESSION_OBJECT: claims,
-            }
+            seed_user_session(request, claims)
         return await self.query(request)
 
     async def query(self, request: web.Request) -> web.StreamResponse:

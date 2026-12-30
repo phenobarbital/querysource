@@ -1,0 +1,123 @@
+{
+  "feature": "parsers-abstract-fixes",
+  "feature_id": "FEAT-191",
+  "spec": "sdd/specs/parsers-abstract-fixes.spec.md",
+  "type": "feature",
+  "base_branch": "dev",
+  "created_at": "2026-12-29T22:21:06Z",
+  "completed_at": null,
+  "parallel_semantics": "exclusive",
+  "validation_contract": "required",
+  "test_contract": {
+    "schema": 2,
+    "runners": [
+      {
+        "kind": "pytest",
+        "targets": [
+          "tests/test_filter_value_injection.py",
+          "tests/test_filter_value_fallback.py",
+          "tests/test_saved_filter_merge.py",
+          "tests/qsurl/test_reinterpreted_literals.py",
+          "tests/qsurl/test_translate.py",
+          "tests/odata/test_sql_rendering.py",
+          "tests/test_rust_builder_filter_fixes.py",
+          "tests/test_cython_builder_filter_fixes.py",
+          "tests/test_bigquery_key_hardening.py",
+          "tests/test_sql_parser_user_filter.py",
+          "tests/test_dialect_filter_parity.py",
+          "tests/test_mssql_partial_matching.py",
+          "tests/unit/test_builder_between_strict.py",
+          "tests/unit/test_cython_filter_fallback.py",
+          "tests/test_dialect_typed_filters.py",
+          "tests/test_sql_parser_combinations.py",
+          "tests/test_qs_user_filtering.py",
+          "tests/qsurl/test_docs.py",
+          "tests/qsurl/test_qs_residual.py"
+        ],
+        "settings": {
+          "markers": ""
+        },
+        "tiers": [
+          "task",
+          "merge",
+          "feature"
+        ]
+      }
+    ],
+    "digest": "sha256:799c775dc00cddf49ad02b82a6f4fd77a5e6db3e673748980f8db466bfed43de"
+  },
+  "tasks": [
+    {
+      "id": "TASK-1020",
+      "slug": "rust-builder-operand-quoting",
+      "title": "Quote every filter operand in the Rust SQL builders",
+      "feature_id": "FEAT-191",
+      "feature": "parsers-abstract-fixes",
+      "spec": "sdd/specs/parsers-abstract-fixes.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [],
+      "parallel": false,
+      "parallelism_notes": "Exclusive: rebuilds and stages the _qs_parsers Rust extension that other tasks' tests load.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-1020-rust-builder-operand-quoting.md"
+    },
+    {
+      "id": "TASK-1021",
+      "slug": "cython-fallback-hardening",
+      "title": "Close the same gaps in the Cython fallback builders",
+      "feature_id": "FEAT-191",
+      "feature": "parsers-abstract-fixes",
+      "spec": "sdd/specs/parsers-abstract-fixes.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "S",
+      "depends_on": [],
+      "parallel": false,
+      "parallelism_notes": "Exclusive: rebuilds the Cython extensions in place (sql.pyx is the base of every SQL parser).",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-1021-cython-fallback-hardening.md"
+    },
+    {
+      "id": "TASK-1022",
+      "slug": "saved-filter-merge",
+      "title": "Always apply the saved filter and refuse unfaithful placeholder filters",
+      "feature_id": "FEAT-191",
+      "feature": "parsers-abstract-fixes",
+      "spec": "sdd/specs/parsers-abstract-fixes.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [],
+      "parallel": false,
+      "parallelism_notes": "Exclusive: changes abstract.pxd and rebuilds every Cython parser extension in place.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-1022-saved-filter-merge.md"
+    },
+    {
+      "id": "TASK-1023",
+      "slug": "qsurl-literal-pushdown-guard",
+      "title": "Keep syntax-like qsurl literals out of the parsers",
+      "feature_id": "FEAT-191",
+      "feature": "parsers-abstract-fixes",
+      "spec": "sdd/specs/parsers-abstract-fixes.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "S",
+      "depends_on": [],
+      "parallel": true,
+      "parallelism_notes": "Pure Python in querysource/qsurl/translate.py; shares no file or extension build with the other tasks.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-1023-qsurl-literal-pushdown-guard.md"
+    }
+  ]
+}

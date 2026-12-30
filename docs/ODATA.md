@@ -67,13 +67,15 @@ optional).
 | `400` | `parse` | Malformed or duplicated option, unknown property, bad literal, bad `$skiptoken` |
 | `400` | `cost` | The in-memory stage would exceed `QSURL_MAX_RESIDUAL_ROWS` |
 | `401` | `unauthorized` | No credential, or an invalid or expired one |
-| `403` | `forbidden` | `?apikey=` in the URL, disabled key owner, API key without PBAC, other refusals |
+| `403` | `forbidden` | `?apikey=` in the URL, disabled key owner, API key without PBAC, per-user filter refusals, other refusals |
 | `404` | `not_found` | Unknown, unpublished or unauthorized entity set |
+| `405` | `method_not_allowed` | A method other than GET on an OData route; `Allow` lists the accepted ones |
 | `500` | `schema` | The slug's OData declaration or column description is unusable |
 | `500` | `execution` | The query failed; the cause is logged, not returned |
 | `501` | `unsupported` | An option or expression outside the supported subset |
+| `503` | `unavailable` | The service is temporarily unable to answer; `Retry-After` is kept when set |
 
-A method other than GET is not routed.
+Only GET is routed.
 
 ## Exposing a slug
 
@@ -293,6 +295,9 @@ or a fixed condition of the slug are filtered in memory. A slug with its own
 `filtering` or with `user_filtering` sends no client filter to the database. Whenever something
 runs in memory, a result larger than `QSURL_MAX_RESIDUAL_ROWS` fails with `400`
 `cost`. See [QSURL.md](QSURL.md#pushdown-and-residual-evaluation).
+For a slug with its own outer `ORDER BY`, the requested `$orderby` and page window
+run in memory so the request order wins; this path is also bounded by
+`QSURL_MAX_RESIDUAL_ROWS`.
 
 ## Incremental refresh
 

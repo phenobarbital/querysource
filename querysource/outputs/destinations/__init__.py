@@ -41,7 +41,7 @@ class TableOutputAdapter(AbstractDestination):
         "display_name": "TableOutput",
         "description": (
             "Write a DataFrame to a database table. Supports PostgreSQL, "
-            "MySQL, BigQuery, MongoDB, DocumentDB, and RethinkDB."
+            "MySQL, BigQuery, MongoDB, and DocumentDB."
         ),
         "usage": (
             "Use as a Destination step to persist a pipeline result into a "
@@ -60,8 +60,8 @@ class TableOutputAdapter(AbstractDestination):
                 "default": "postgresql",
                 "description": (
                     "Backend engine: ``postgresql`` (default), ``postgres``, "
-                    "``mysql``, ``bigquery``, ``mongodb``, ``documentdb``, "
-                    "or ``rethink``."
+                    "``mysql``, ``bigquery``, ``mongodb``, "
+                    "or ``documentdb``."
                 ),
             },
             {
@@ -137,7 +137,7 @@ class TableOutputAdapter(AbstractDestination):
                     "type": "string",
                     "enum": [
                         "postgresql", "postgres", "mysql", "bigquery",
-                        "mongodb", "documentdb", "rethink",
+                        "mongodb", "documentdb",
                     ],
                     "default": "postgresql",
                 },

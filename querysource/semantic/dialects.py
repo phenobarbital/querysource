@@ -25,7 +25,6 @@ NON_SQL_DRIVERS: frozenset[str] = frozenset(
         "influx",
         "mongo",
         "redis",
-        "rethink",
         "salesforce",
         "scylladb",
     }
