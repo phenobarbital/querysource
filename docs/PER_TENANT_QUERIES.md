@@ -238,6 +238,10 @@ JSON envelope extends the single dry-run shape with `kind`, `children`,
 }
 ```
 
+A slug child whose store could not be read has `"exists": null` and
+`"error": "tenant_store_unavailable"`: its existence is unknown, and `works` is
+`false`. A raw child also has `"exists": null`, but no `error`.
+
 `conditions` / `query` are omitted when `ignore_query` is set, mirroring the
 single envelope. The single envelope itself (`/queries/{slug}/test` for a
 non-multi definition) is unchanged — it never gains a `kind` key.

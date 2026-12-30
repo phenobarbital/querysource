@@ -54,10 +54,13 @@ class _FakeRegistry:
 
 
 class _FakeRepo:
-    def __init__(self, missing_slugs=None):
+    def __init__(self, missing_slugs=None, outage_slugs=None):
         self.missing_slugs = missing_slugs or set()
+        self.outage_slugs = outage_slugs or set()
 
     async def get(self, identity):
+        if identity.slug in self.outage_slugs:
+            raise TenantError("store down", error_code="tenant_store_unavailable")
         if identity.slug in self.missing_slugs:
             raise TenantError("not found", error_code="query_not_found")
         return _loaded()
@@ -166,6 +169,29 @@ async def test_multi_dry_run_missing_child_marks_not_works():
     children_by_alias = {c["alias"]: c for c in body["children"]}
     assert children_by_alias["a"]["exists"] is False
     assert children_by_alias["a"]["error"] == "query_not_found"
+
+
+@pytest.mark.asyncio
+async def test_multi_dry_run_store_outage_is_unknown():
+    h = _make_handler()
+    definition = _loaded()
+    registry = _FakeRegistry()
+    repo = _FakeRepo(outage_slugs={"child_a"})
+    req = _make_request(
+        app={"qs_tenant_registry": registry, "qs_definition_repository": repo},
+        match_info={"slug": "parent"},
+        storage={"qs_definition": definition, "qs_tenant": "tenant1"},
+    )
+
+    resp = await h.test_slug(req)
+    body = json.loads(resp.body)
+
+    assert resp.status == 200
+    assert body["works"] is False
+    children_by_alias = {c["alias"]: c for c in body["children"]}
+    assert children_by_alias["a"]["exists"] is None
+    assert children_by_alias["a"]["error"] == "tenant_store_unavailable"
+    assert children_by_alias["b"]["exists"] is True
 
 
 @pytest.mark.asyncio

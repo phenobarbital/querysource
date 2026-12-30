@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-197 — Report a definition-store outage as an outage, not as a missing query
 **Spec**: `sdd/specs/interfaces-connections-fixes.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: S (< 2h)
 **Depends-on**: none
@@ -199,4 +199,15 @@ class _ScriptedRepo:
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+
+- Task: TASK-1029
+- Feature: interfaces-connections-fixes
+- Implementation SHA: 842d30ee05597c5b447f00f80130a5499a2ec336
+- Closed at (UTC): 2026-12-30T01:19:36+00:00
+- Fix commits: none
+
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| seat_summary | Seat: gpt-5.6-luna · Backend: codex · Model: gpt-5.6-luna · Attempts: 1 · Duration: 598s · Tokens: n/a |
