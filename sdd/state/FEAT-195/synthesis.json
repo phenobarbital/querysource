@@ -621,8 +621,8 @@
         "also `in` lists",
         "reuse the row_filters shape"
       ],
-      "ask_user": false,
-      "user_answer": null
+      "ask_user": true,
+      "user_answer": "Option (b): bool or expression of boolean literals, ==/!= on user_attributes, `in` with lists, and/or/not; evaluated with Python ast over a node whitelist; fail-closed; security: stays inside the model"
     },
     {
       "id": "U6",
@@ -654,7 +654,7 @@
   ],
   "recommended_next_command": {
     "command": "sdd-spec",
-    "rationale": "Localization is high-confidence and every fork, the dialect scope and the deployed-usage question were decided by the owner; only the access grammar is left for the spec."
+    "rationale": "Localization is high-confidence and every fork, the dialect scope, deployed usage and the access grammar were decided by the owner; no open question is left."
   },
   "overall_confidence": "medium",
   "meta": {

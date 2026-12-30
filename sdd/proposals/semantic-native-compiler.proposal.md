@@ -168,6 +168,7 @@ extra (F008, F010).
 - **Minimal `security.access` evaluator** — evaluates a boolean access expression against
   `user_attributes`, fail-closed, with no template engine. *If not built*: models that restrict
   access would be served unrestricted or rejected outright (the owner chose to keep the capability).
+  Grammar: see §5.
 - **Golden SQL tests for postgres and bigquery** — pin compiled SQL on the two dialects in scope
   (owner decision). *If not built*: nothing guards SQL correctness, because the current tests are
   skipped and assert substrings only.
@@ -250,7 +251,7 @@ extra (F008, F010).
 | C7 | The ported core adapts to QuerySource's request contract with a moderate translation layer | F001, F005 | medium | both contracts read; no prototype built |
 | C8 | The ported AST compiles correctly on postgres and bigquery, the two dialects in scope | F004, F005 | medium | ai-parrot has golden SQL for both; the QuerySource translation layer is not built yet |
 | C9 | Dropping `format: sidemantic` breaks no QuerySource deployment | F003, F004 | high | owner statement (2026-12-30): the semantic layer is not in use; the repo cannot confirm it |
-| C10 | A minimal boolean `access` evaluator can replace sidemantic `security:` | F003, F004 | medium | tests pin only `access: true`; no existing expressions constrain the grammar |
+| C10 | A minimal boolean `access` evaluator can replace sidemantic `security:` | F003, F004 | medium | grammar fixed by the owner (option b); the evaluator is not built yet |
 
 Distribution: **7** high, **3** medium, **0** low.
 
@@ -280,21 +281,26 @@ mysql, tsql, oracle, sqlite and ansi are out of scope and carry no claim here.
 - [x] **Do deployed slugs use joins, derived metrics or Jinja in `security:` today?** —
   *Resolved*: "actualmente no usamos capa semántica en querysource, no hay nada que inventariar".
   *Resolves claims*: C9
+- [x] **Which expression grammar does the minimal `access` evaluator accept, and where does
+  `security:` live in the native format?** — *Resolved*: option (b), approved by the owner.
+  `security:` stays inside each model with one `access` key, as today. `access` is a bool or an
+  expression made of boolean literals, `==` / `!=` comparisons on `user_attributes`, `in` with
+  lists, and `and` / `or` / `not`; no calls, no templates, no nested attribute access. It is
+  evaluated with Python `ast` over a whitelist of nodes. A model with `security:` and no
+  principal is 403; an invalid expression or a missing attribute denies (403), never allows.
+  `user_attributes` stays `QSPrincipal.to_userinfo()` plus `tenant_id`. *Resolves claims*: C10
 
 ### Unresolved (defer to spec / implementation)
 
-- [ ] **Which expression grammar does the minimal `access` evaluator accept, and where does
-  `security:` live in the native format?** — *Owner*: tbd. *Blocks claims*: C10.
-  *Plausible answers*: a) boolean literals and comparisons on `user_attributes` with and/or/not ·
-  b) the same plus `in` lists · c) reuse the `row_filters` shape
+None.
 
 ---
 
 ## 6. Recommended Next Step
 
 **`/sdd-spec FEAT-195`** — *Rationale*: localization is high-confidence and the four architectural
-forks, the dialect scope and the deployed-usage question were decided by the owner; only the
-`access` grammar is left for the spec.
+forks, the dialect scope, the deployed-usage question and the `access` grammar were decided by
+the owner; no open question is left.
 
 ### Alternatives
 

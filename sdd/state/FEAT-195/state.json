@@ -105,8 +105,8 @@
     },
     "qa": {
       "status": "completed",
-      "questions_total": 6,
-      "questions_answered": 6,
+      "questions_total": 7,
+      "questions_answered": 7,
       "skipped_reason": null
     },
     "output": {
@@ -114,7 +114,7 @@
       "proposal_path": "sdd/proposals/semantic-native-compiler.proposal.md",
       "commit_sha": "89d34718",
       "next_command_recommended": "sdd-spec",
-      "next_command_rationale": "Localization is high-confidence and every fork, the dialect scope and the deployed-usage question were decided by the owner; only the access grammar is left for the spec."
+      "next_command_rationale": "Localization is high-confidence and every fork, the dialect scope, deployed usage and the access grammar were decided by the owner; no open question is left."
     }
   },
   "resume_hint": {
