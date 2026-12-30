@@ -51,6 +51,10 @@ cometido de la API *describe*. Sin `slug:view` la respuesta es 404.
 
 > `effect` debe ir en **minúsculas** (`allow` / `deny`).
 
+> **Políticas que no cargan (FEAT-196)**: si una política declarada en el directorio
+> no se puede cargar (por ejemplo, un recurso que no es texto como `5` o `null`),
+> QuerySource rechaza el directorio al arrancar en vez de continuar sin ella.
+
 > **Exclusiones con `!` (FEAT-196)**: un recurso que empieza por `!` (por ejemplo `"!slug:secret"`)
 > **no está soportado**. QuerySource rechaza el directorio de políticas al arrancar
 > (`PBAC bootstrap failed ...`, y con `QS_PBAC_STRICT_BOOT` el servicio no inicia).

@@ -13,9 +13,12 @@ See FEAT-091 (pbac-support) spec §2 for the bootstrap design.
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
+import yaml
 from aiohttp import web
 
 from querysource.auth.credentials import CredentialResolver
@@ -79,6 +82,27 @@ def _refuse_negated_resources(policy: Any) -> None:
                 f"'{rtype}:{entry.pattern}': '!' is not supported in YAML policies; "
                 "write a separate deny policy with a higher priority"
             )
+
+
+def _check_all_loaded(policies: list, policy_path: Path) -> None:
+    """Refuse a directory with a declared policy that the loader did not return.
+
+    Args:
+        policies: The policies read by navigator-auth's ``PolicyLoader``.
+        policy_path: The directory they were read from.
+
+    Raises:
+        ValueError: At least one declared policy was not loaded.
+    """
+    # SECURITY (FEAT-196): PolicyLoader logs and skips a policy it cannot read,
+    # so a DENY could disappear while the service still boots.
+    declared: Counter[str] = Counter()
+    for path in (*policy_path.glob("*.yaml"), *policy_path.glob("*.yml")):
+        for entry in yaml.safe_load(path.read_text()).get("policies", []):
+            declared[str(entry.get("name"))] += 1
+    missing = declared - Counter(str(policy.name) for policy in policies)
+    if missing:
+        raise ValueError(f"Policies declared in {policy_path} were not loaded: {', '.join(sorted(missing))}")
 
 
 def _check_policies(policies: list, adapter: Any) -> None:
@@ -158,7 +182,6 @@ def setup_pbac(
 
     # ── Load policies from YAML directory ─────────────────────────────────
     try:
-        from pathlib import Path
         policy_path = Path(policy_dir)
         if not policy_path.is_dir():
             raise FileNotFoundError(f"Missing policy directory: {policy_path}")
@@ -178,6 +201,7 @@ def setup_pbac(
         # ``policies=``: the PDP keeps those across reload_policies() on top of
         # what storage reloads, which would index each YAML policy twice and keep
         # a removed grant active. The two checks ``policies=`` made stay here.
+        _check_all_loaded(policies, policy_path)
         _check_policies(policies, PolicyAdapter)
         pdp = PDP(storage=storage)
 
