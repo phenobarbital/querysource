@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-188 — QuerySource OData v4 endpoint for Power BI
 **Spec**: `sdd/specs/querysource-powerbi.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: S (< 2h)
 **Depends-on**: TASK-1019, TASK-993 (both done)
@@ -205,4 +205,17 @@ Datasource and driver policies
 
 ## Completion Note
 
-*(Agent fills this in when done)*
+
+- Task: TASK-1024
+- Feature: querysource-powerbi
+- Implementation SHA: 120c0843eddc02b0e43f662dd615edd5523b1fca
+- Closed at (UTC): 2026-12-30T00:33:37+00:00
+- Fix commits: none
+
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| notes | Blueprint step 1 was stale (that test passes without the stub _provider because its definition declares columns); the new cache test failed before the fix. Diff-scoped lint/format pass NOT performed: black missing (exit 127); ruff check passed. |
+| reuse | Reuse AbstractHandler._enforce_source_use and QS.get_source() (R2 + R6); no new helper. Residual risk: a datasource whose driver is reconfigured keeps its cached schema until TTL or a new revision. |
+| seat_summary | Seat: sonnet · Backend: native · Model: sonnet · Attempts: 1 · Duration: 104s · Tokens: 79474 total |

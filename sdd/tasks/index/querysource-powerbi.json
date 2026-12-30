@@ -499,7 +499,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "S",
       "depends_on": [
@@ -510,8 +510,9 @@
       "parallelism_notes": "Edits querysource/handlers/odata.py and tests/handlers/test_odata_service.py after TASK-1019, and CHANGES.rst after TASK-993 (both done). Only calls querysource/odata/schema.py from TASK-984.",
       "assigned_to": null,
       "started_at": "2026-12-30T00:30:16+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1024-odata-source-use-and-schema-cache.md"
+      "completed_at": "2026-12-30T00:33:37+00:00",
+      "file": "sdd/tasks/completed/TASK-1024-odata-source-use-and-schema-cache.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-1025",
