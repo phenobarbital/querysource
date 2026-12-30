@@ -183,6 +183,24 @@ async def test_store_outages_are_translated(method: str, error_factory: Any, acq
     assert 'relation "secret"' not in str(raised.value)
 
 
+@pytest.mark.parametrize("operation", ["get_attributes", "fetch"])
+@pytest.mark.parametrize("wrapped", [False, True])
+async def test_prepared_statement_connection_loss(operation: str, wrapped: bool) -> None:
+    """Distinguish a closed connection from using a statement after releasing its connection."""
+    prefix = f"cannot call PreparedStatement.{operation}(): the underlying connection "
+    closed = asyncpg.InterfaceError(prefix + "is closed")
+    error = _wrapped_error(Exception, closed) if wrapped else closed
+    with pytest.raises(TenantError) as raised:
+        await _repository(_FailingConn(error)).odata_enabled(STORE)
+    assert raised.value.code == 503
+
+    released = asyncpg.InterfaceError(prefix + "has been released back to the pool")
+    error = _wrapped_error(Exception, released) if wrapped else released
+    with pytest.raises(type(error)) as original:
+        await _repository(_FailingConn(error)).odata_enabled(STORE)
+    assert original.value is error
+
+
 @pytest.mark.parametrize("method", ["odata_enabled", "get", "program_rows"])
 @pytest.mark.parametrize("wrapped", [False, True])
 @pytest.mark.parametrize(

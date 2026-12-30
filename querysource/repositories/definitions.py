@@ -83,6 +83,8 @@ def _is_store_outage(err: BaseException | None) -> bool:
             "connection is closed",
             "pool is closed",
             "pool is closing",
+            "cannot call PreparedStatement.get_attributes(): the underlying connection is closed",
+            "cannot call PreparedStatement.fetch(): the underlying connection is closed",
         ):
             return True
         err = err.__cause__
