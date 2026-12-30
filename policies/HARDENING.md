@@ -345,8 +345,9 @@ La aplicación de `app.py` añade `navigator_auth.backends.APIKeyAuth` a los
 backends configurados. Al integrar QS en otra aplicación, habilita ese
 backend y mantén las rutas de consultas fuera de las exclusiones de auth.
 Envía la clave en la cabecera `X-API-KEY` en cada GET o POST a
-`/api/v1/service/queries/{slug}`. Esta ruta reserva el segmento literal
-`service` y usa el almacén por defecto. Para un tenant llamado `service`,
+`/api/v1/service/queries/{slug}` o, para un MultiQuery guardado con
+`provider: multi`, a `/api/v3/queries/{slug}`. Ambas rutas usan el almacén
+por defecto. La primera reserva el segmento literal `service`. Para un tenant llamado `service`,
 usa `/api/v1/queries/service/{slug}` con sesión o bearer.
 
 La clave no crea sesión. QS evalúa `slug:execute`, `datasource:use`,
@@ -358,6 +359,35 @@ con clave si existe una concesión explícita (ver «MultiQuery guardado con cla
 API»). Las sesiones y bearer conservan sus controles habituales.
 
 ### MultiQuery guardado con clave API
+
+#### Informes desde Power BI
+
+Para `GET` o `POST /api/v3/queries/sales_report`, instala `navigator-auth`
+1.1.3 o posterior con `navigator_auth.rs_pep.SOURCE_NETWORKS_V1` activo.
+Configura el proceso que ejecuta `AuthHandler` y reinicia sus workers.
+
+```dotenv
+ABAC_POWERBI_ENABLED=true
+POWERBI_SERVICE_TAGS=PowerBI
+QS_PBAC_ENABLED=true
+```
+
+Adapta [powerbi_multiquery.yaml](../docs/powerbi_multiquery.yaml) y copia
+el archivo a `QS_POLICY_PATH` junto a `apikeys.yaml`. Sustituye el slug, el
+`user_id` y el `device_id` por los del informe y la clave. La regla de prioridad
+201 permite `slug:execute` al grupo `powerbi_users` desde la red de Power BI.
+La de prioridad 200 deniega las demás claves para ese slug, incluso si hay
+permisos generales de menor prioridad. La de prioridad 600 concede
+`slug:multi_execute` al dispositivo registrado. El propietario necesita además
+los permisos de cada hija, datasource y driver. Estas reglas se aplican
+también al mismo slug por la ruta de servicio v1.
+
+Si hay un proxy inverso, configura solo sus direcciones en
+`ALLOWED_IP_TRUSTED_PROXIES` y comprueba la IP de salida del gateway.
+Para exigir siempre la clave, evita habilitar `powerbi` o `authz_powerbi`
+en `AUTHORIZATION_BACKENDS`, ya que permiten acceso por IP sin sesión.
+
+#### Permisos y límites de las claves
 
 1. **Acciones concedibles.** En la fase 1, una concesión puede incluir estas
    cuatro acciones, siempre sobre el slug padre exacto:

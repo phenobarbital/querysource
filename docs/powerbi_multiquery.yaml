@@ -1,0 +1,39 @@
+# Copy into QS_POLICY_PATH alongside apikeys.yaml after replacing the slug,
+# owner and device. Keep ordinary child, datasource and driver grants separate.
+version: "1.0"
+policies:
+  - name: sales_report_powerbi_keys
+    effect: allow
+    priority: 201
+    enforcing: true
+    resources: ["slug:sales_report"]
+    actions: ["slug:execute"]
+    subjects:
+      auth_methods: [apikey]
+      groups: [powerbi_users]
+    conditions:
+      environment:
+        source_networks: [powerbi]
+
+  # Keep broader grants from admitting other API keys on this slug.
+  - name: sales_report_other_keys
+    effect: deny
+    priority: 200
+    enforcing: true
+    resources: ["slug:sales_report"]
+    actions: ["slug:execute"]
+    subjects:
+      auth_methods: [apikey]
+
+  # Only this device can run the stored pipeline after the slug check.
+  - name: sales_report_powerbi_device
+    effect: allow
+    priority: 600
+    enforcing: true
+    resources: ["slug:sales_report"]
+    actions: ["slug:multi_execute"]
+    subjects:
+      auth_methods: [apikey]
+      api_keys:
+        - user_id: 7
+          device_id: "0b6f2c1e-0000-4000-8000-000000000001"

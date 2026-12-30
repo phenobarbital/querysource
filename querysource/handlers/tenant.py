@@ -280,12 +280,9 @@ class TenantQueryHandler(AbstractHandler):
         }
         return self.json_response(response, headers=headers)
 
-    @allow_apikeys()
-    async def service_query(self, request: web.Request) -> web.StreamResponse:
-        """Allow verified API keys and TrocTokens for stored queries of the default store.
-
-        A stored MultiQuery needs explicit grants with an API key and is closed to TrocTokens.
-        """
+    @staticmethod
+    def _bind_service_identity(request: web.Request) -> None:
+        """Bind verified service credentials to the request before checking the stored slug."""
         mechanism = request.get(AUTH_MECHANISM_KEY)
         keyed = mechanism == AUTH_MECHANISM_APIKEY
         partner = mechanism == AUTH_MECHANISM_PARTNER
@@ -313,7 +310,34 @@ class TenantQueryHandler(AbstractHandler):
             # Only QS reads this request-local mapping. Never load a cookie session
             # or create a navigator-session for a key or a TrocToken, even if a cookie was sent.
             seed_user_session(request, claims)
+
+    @allow_apikeys()
+    async def service_query(self, request: web.Request) -> web.StreamResponse:
+        """Allow verified API keys and TrocTokens for stored queries of the default store.
+
+        A stored MultiQuery needs explicit grants with an API key and is closed to TrocTokens.
+        """
+        self._bind_service_identity(request)
         return await self.query(request)
+
+    @allow_apikeys()
+    async def stored_multi_query(self, request: web.Request) -> web.StreamResponse:
+        """Authorize a keyed v3 pipeline against the same definition MultiQS will run."""
+        from .multi import QueryHandler
+
+        if request.get(AUTH_MECHANISM_KEY) == AUTH_MECHANISM_APIKEY or "X-API-KEY" in request.headers:
+            self._bind_service_identity(request)
+            # The legacy v3 route also matches arbitrary trailing path segments.
+            if request.match_info.get("meta") or "/" in request.match_info["slug"]:
+                raise web.HTTPBadRequest()
+            try:
+                definition, is_multi = await self._prepare(request)
+            except TenantError as err:
+                return self.error(response={"message": str(err)}, status=err.code)
+            slug = request.match_info["slug"].split(":", 1)[0]
+            if not is_multi or definition.identity.slug != slug:
+                raise web.HTTPNotFound()
+        return await QueryHandler().query(request)
 
     async def query(self, request: web.Request) -> web.StreamResponse:
         """Execute a stored definition (kind-aware) or an inline multi under URL owner."""

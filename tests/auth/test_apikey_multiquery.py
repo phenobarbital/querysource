@@ -401,6 +401,7 @@ async def test_exact_grants_set_capabilities(
 
 
 _PATH = "/api/v1/service/queries/report"
+_V3 = "/api/v3/queries/report"
 _OWNER = """
   - name: owner
     effect: allow
@@ -431,7 +432,8 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
     """Serve the production routes with the real evaluator; fake only what leaves the process.
 
     Yields a factory: it loads the given policy entries beside the shipped files and serves
-    ``pipeline`` as the stored definition of ``report``. Children run through the real
+    ``pipeline`` as the stored definition of ``report`` (or ``sales_report`` for Power BI).
+    Children run through the real
     ``ThreadQuery`` join with their local executor replaced.
     """
     clients: list = []
@@ -445,6 +447,8 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         outer: tuple = (),
         pbac: bool = True,
         real_path: bool = False,
+        powerbi: bool = False,
+        device: str = _DEVICE,
     ) -> SimpleNamespace:
         for name in ("defaults.yaml", "apikeys.yaml"):
             shutil.copy(_POLICIES / name, tmp_path / name)
@@ -456,6 +460,14 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         monkeypatch.setattr("querysource.template.parser.BASE_DIR", tmp_path)
         (tmp_path / "templates").mkdir(exist_ok=True)
         app = web.Application()
+        if powerbi:
+            networks = pytest.importorskip("navigator_auth.abac.networks")
+            from navigator_auth.authorizations import SubnetAuthzHandler
+
+            shutil.copy(_POLICIES.parent / "docs" / "powerbi_multiquery.yaml", tmp_path)
+            app[networks.SOURCE_NETWORKS] = {
+                "powerbi": SubnetAuthzHandler(allowed=["192.0.2.0/24"], proxies=["127.0.0.1"])
+            }
         QuerySource(lazy=True).setup(app)
         app.on_startup.clear()
         app.on_shutdown.clear()
@@ -496,10 +508,10 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
                 revision="r",
             )
 
-        parent = stored("report", provider="multi", query_raw=json.dumps(pipeline))
+        parent = stored("sales_report" if powerbi else "report", provider="multi", query_raw=json.dumps(pipeline))
 
         async def get(identity: QueryIdentity) -> SimpleNamespace:
-            return parent if identity.slug == "report" else stored(identity.slug, provider="db")
+            return parent if identity.slug == parent.identity.slug else stored(identity.slug, provider="db")
 
         repo = SimpleNamespace(registry=registry, get=AsyncMock(side_effect=get))
         app["qs_definition_repository"] = repo
@@ -512,7 +524,7 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         claims = {"user_id": 7, "username": "reader", "groups": list(groups), "roles": []}
 
         async def authorize(request: web.Request, *args: Any, **kwargs: Any) -> dict:
-            request[conf.AUTH_API_KEY_IDENTITY_KEY] = (7, _DEVICE)
+            request[conf.AUTH_API_KEY_IDENTITY_KEY] = (7, device)
             return {conf.AUTH_SESSION_OBJECT: claims, backend.session_key_property: "id"}
 
         backend.authorize = AsyncMock(side_effect=authorize)
@@ -613,27 +625,32 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         await client.close()
 
 
-async def _call(run: SimpleNamespace, method: str = "GET", **kwargs: Any) -> int:
-    """Call the service route with the key and return the status."""
-    response = await run.client.request(method, _PATH, headers=run.headers, **kwargs)
+async def _call(run: SimpleNamespace, method: str = "GET", path: str = _PATH, **kwargs: Any) -> int:
+    """Call a stored route with the key and return the status."""
+    response = await run.client.request(method, path, headers=run.headers, **kwargs)
     return response.status
 
 
 @pytest.mark.asyncio
-async def test_key_without_grant_is_denied_for_a_superuser_owner(keyed: Callable) -> None:
+@pytest.mark.parametrize("path", [_PATH, _V3])
+async def test_key_without_grant_is_denied_for_a_superuser_owner(keyed: Callable, path: str) -> None:
     """The shipped deny outranks the owner's full access: nothing starts."""
     run = await keyed(groups=("superuser",))
-    assert await _call(run) == 404
+    assert await _call(run, path=path) == 404
     assert run.started == []
     assert run.audit.await_args.args[1] == "ERROR"
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("method", ["GET", "POST"])
-async def test_granted_key_runs_stored_multi(keyed: Callable, method: str) -> None:
+@pytest.mark.parametrize("path", [_PATH, _V3, _V3 + ":csv"])
+async def test_granted_key_runs_stored_multi(keyed: Callable, method: str, path: str) -> None:
     """A device-pinned grant runs every child as the owner principal."""
     run = await keyed(_grant("slug:multi_execute"))
-    assert await _call(run, method) == 200
+    assert await _call(run, method, path) == 200
+    if path.startswith(_V3):
+        run.audit.assert_awaited_once()
+        assert "querysource.operation=multi" in run.audit.await_args.args[0].response
     assert sorted(child.name for child in run.started) == ["a", "b"]
     assert {child.principal.user_id for child in run.started} == {"7"}
     # Row rules need the verified claims the principal does not carry.
@@ -643,6 +660,44 @@ async def test_granted_key_runs_stored_multi(keyed: Callable, method: str) -> No
     assert kwargs["query"] is None
     assert kwargs["authorize"] is not None
     run.output.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "member,device,status",
+    [(True, _DEVICE, 200), (False, _DEVICE, 404), (True, "0b6f2c1e-0000-4000-8000-000000000002", 404)],
+)
+async def test_v3_powerbi_key_requires_group_network_and_device(
+    keyed: Callable, member: bool, device: str, status: int
+) -> None:
+    """The example restricts even owners with a general grant on the parent."""
+    path = "/api/v3/queries/sales_report"
+    run = await keyed(
+        powerbi=True,
+        device=device,
+        owner=("sales_report", *_CHILDREN),
+        groups=("readers", "powerbi_users") if member else ("readers",),
+    )
+    run.headers["X-Forwarded-For"] = "192.0.2.15"
+    assert await _call(run, path=path) == status
+    assert len(run.started) == (2 if status == 200 else 0)
+    run.started.clear()
+    run.headers["X-Forwarded-For"] = "203.0.113.8"
+    assert await _call(run, "POST", path) == 404
+    assert run.started == []
+
+
+@pytest.mark.asyncio
+async def test_v3_key_restrictions(keyed: Callable) -> None:
+    """A key cannot replace the pipeline, change the route or execute without PBAC."""
+    run = await keyed(_grant("slug:multi_execute"))
+    assert await _call(run, "POST", _V3, json=_PIPELINE) == 400
+    assert await _call(run, path=_V3 + "/extra") == 400
+    assert await _call(run, path=_V3 + ":csv:json") == 400
+    assert run.started == []
+    run = await keyed(_grant("slug:multi_execute"), pbac=False)
+    assert await _call(run, path=_V3) == 403
+    assert run.started == []
 
 
 @pytest.mark.asyncio
@@ -795,7 +850,8 @@ async def test_session_row_filter_denial_is_403(keyed: Callable) -> None:
 
 
 @pytest.mark.asyncio
-async def test_key_specific_deny_on_child_applies(keyed: Callable) -> None:
+@pytest.mark.parametrize("path", [_PATH, _V3])
+async def test_key_specific_deny_on_child_applies(keyed: Callable, path: str) -> None:
     """A deny on API keys for one child beats the owner's permission."""
     deny = _grant(
         "slug:execute",
@@ -806,7 +862,7 @@ async def test_key_specific_deny_on_child_applies(keyed: Callable) -> None:
         priority=700,
     )
     run = await keyed(_grant("slug:multi_execute"), deny)
-    assert await _call(run) == 404
+    assert await _call(run, path=path) == 404
     assert run.started == []
 
 

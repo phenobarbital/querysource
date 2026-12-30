@@ -292,15 +292,17 @@ class QuerySource(metaclass=Singleton):
         routes.append(r)
 
         ## Multi-Query:
+        from .handlers import TenantQueryHandler
+        th = TenantQueryHandler()
         mq = QueryHandler()
         r = self.app.router.add_post(
             r'/api/v3/queries/{slug}{meta:\:?.*}',
-            mq.query
+            th.stored_multi_query
         )
         routes.append(r)
         r = self.app.router.add_get(
             r'/api/v3/queries/{slug}{meta:\:?.*}',
-            mq.query,
+            th.stored_multi_query,
             allow_head=False
         )
         routes.append(r)
@@ -421,8 +423,6 @@ class QuerySource(metaclass=Singleton):
         # reserved literal first segment like "management"/"datasources"/
         # "qs" (AC-4 "legacy routes take precedence" /
         # "reserve management tenant routing... against raw routes").
-        from .handlers import TenantQueryHandler
-        th = TenantQueryHandler()
         # Reserve the literal service route before the generic tenant dispatcher.
         routes.append(self.app.router.add_get("/api/v1/service/queries/{slug}", th.service_query, allow_head=False))
         routes.append(self.app.router.add_post("/api/v1/service/queries/{slug}", th.service_query))
@@ -484,6 +484,7 @@ class QuerySource(metaclass=Singleton):
             qsurl.query: "qsurl",
             executor.query: "executor",
             executor.dry_run: "dry_run",
+            th.stored_multi_query: "multi",
             mq.query: "multi",
         }))
 
