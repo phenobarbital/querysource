@@ -131,6 +131,9 @@ async def test_revision_matches_get_for_the_same_row() -> None:
     "error_factory, acquire",
     [
         (lambda: UninitializedError("database password=secret"), True),
+        (lambda: asyncpg.InterfaceError("pool is closed"), True),
+        (lambda: asyncpg.InterfaceError("pool is closing"), True),
+        (lambda: _wrapped_error(ProviderError, asyncpg.InterfaceError("connection is closed")), False),
         (
             lambda: _wrapped_error(Exception, ConnectionResetError("connection reset password=secret")),
             False,
@@ -147,10 +150,18 @@ async def test_revision_matches_get_for_the_same_row() -> None:
             False,
         ),
     ],
-    ids=["acquire-uninitialized", "fetch-reset", "fetch-provider-lost", "fetch-missing-table"],
+    ids=[
+        "acquire-uninitialized",
+        "closed-pool",
+        "closing-pool",
+        "closed-connection",
+        "fetch-reset",
+        "fetch-provider-lost",
+        "fetch-missing-table",
+    ],
 )
 async def test_store_outages_are_translated(method: str, error_factory: Any, acquire: bool) -> None:
-    """Both definition reads expose a generic 503 for store outages."""
+    """All definition reads expose a generic 503 for store outages."""
     error = error_factory()
     if acquire:
 
@@ -170,6 +181,26 @@ async def test_store_outages_are_translated(method: str, error_factory: Any, acq
     assert raised.value.code == 503
     assert "password=secret" not in str(raised.value)
     assert 'relation "secret"' not in str(raised.value)
+
+
+@pytest.mark.parametrize("method", ["odata_enabled", "get", "program_rows"])
+@pytest.mark.parametrize("wrapped", [False, True])
+@pytest.mark.parametrize(
+    "error_type",
+    [
+        asyncpg.exceptions.ClientConfigurationError,
+        asyncpg.exceptions.UnsupportedClientFeatureError,
+        asyncpg.InterfaceError,
+    ],
+)
+async def test_client_errors_are_not_outages(method: str, wrapped: bool, error_type: type[Exception]) -> None:
+    """Preserve both direct and wrapped client errors on all read paths."""
+    cause = error_type("invalid client operation")
+    error = _wrapped_error(ProviderError, cause) if wrapped else cause
+    with pytest.raises(type(error)) as raised:
+        await _read(_repository(_FailingConn(error)), method)
+
+    assert raised.value is error
 
 
 @pytest.mark.parametrize("method", ["odata_enabled", "get", "program_rows"])

@@ -61,7 +61,6 @@ _logger = logging.getLogger(__name__)
 _OUTAGE_ERRORS: tuple[type[BaseException], ...] = (
     OSError,
     asyncpg.PostgresConnectionError,
-    asyncpg.InterfaceError,
     asyncpg.exceptions.CannotConnectNowError,
     asyncpg.exceptions.AdminShutdownError,
     asyncpg.exceptions.CrashShutdownError,
@@ -78,6 +77,9 @@ def _is_store_outage(err: BaseException | None) -> bool:
     """Return whether an error, or one it was raised from, means the store cannot be read."""
     while err is not None:
         if isinstance(err, _OUTAGE_ERRORS):
+            return True
+        # asyncpg uses the same base exception for closed resources and client misuse.
+        if type(err) is asyncpg.InterfaceError and str(err) in ("connection is closed", "pool is closed", "pool is closing"):
             return True
         err = err.__cause__
     return False

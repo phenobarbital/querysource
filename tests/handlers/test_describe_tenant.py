@@ -451,4 +451,3 @@ async def test_tenant_detail_store_outage_is_503(test_client, fake_qs_connection
 
     assert resp.status == 503
     assert "Definition store" not in await resp.text()
-
