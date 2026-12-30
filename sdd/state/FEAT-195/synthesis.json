@@ -355,14 +355,9 @@
         "if_not_built": "models that restrict access would be served unrestricted or rejected outright (owner chose to keep the capability)"
       },
       {
-        "item": "migration guide and `format: sidemantic` → `format: native` converter",
-        "role": "documents and automates the hand migration of stored slugs for the single-table subset our docs describe",
-        "if_not_built": "the strict removal leaves operators with failing slugs and no path forward"
-      },
-      {
-        "item": "per-dialect golden SQL tests",
-        "role": "pins compiled SQL per documented dialect, replacing the skipped sidemantic tests",
-        "if_not_built": "nothing guards SQL correctness on dialects other than postgres"
+        "item": "golden SQL tests for postgres and bigquery",
+        "role": "pin compiled SQL on the two dialects in scope",
+        "if_not_built": "nothing guards SQL correctness; current tests are skipped and assert substrings only"
       }
     ],
     "modified": [
@@ -441,7 +436,9 @@
       "provider, catalog handler and Python API call sites",
       "Deferred: Rust/SemaFlow engine — justified only if compile time becomes a measured bottleneck",
       "Deferred: shared package below both repos — justified once the two copies diverge or a third consumer appears",
-      "Deferred: Ossie 0.2 profile and Ossie relationships — justified when a deployment needs them"
+      "Deferred: Ossie 0.2 profile and Ossie relationships — justified when a deployment needs them",
+      "Deferred: golden SQL and support statement for mysql, tsql, oracle, sqlite and ansi — follow-up feature (owner decision)",
+      "Deferred: `format: sidemantic` to `format: native` converter — no semantic slugs in use; justified only if an external user of the published extra asks"
     ],
     "evidence": [
       "F001",
@@ -525,23 +522,23 @@
     },
     {
       "id": "C8",
-      "statement": "sqlglot transpilation of the ported AST gives correct SQL on mysql, tsql, oracle and sqlite.",
+      "statement": "The ported AST compiles correctly on postgres and bigquery, the two dialects in scope",
       "evidence": [
         "F004",
         "F005"
       ],
-      "confidence": "low",
-      "reasoning": "no golden SQL exists for those dialects in either repo"
+      "confidence": "medium",
+      "reasoning": "ai-parrot has golden SQL for both; the QuerySource translation layer is not built yet"
     },
     {
       "id": "C9",
-      "statement": "Dropping `format: sidemantic` breaks only slugs that someone must migrate by hand; how many exist and which features they use is unknown.",
+      "statement": "Dropping `format: sidemantic` breaks no QuerySource deployment",
       "evidence": [
         "F003",
         "F004"
       ],
-      "confidence": "low",
-      "reasoning": "the repo holds no deployment data; the document was passed to sidemantic unvalidated"
+      "confidence": "high",
+      "reasoning": "owner statement 2026-12-30: the semantic layer is not in use; the repo cannot confirm it"
     },
     {
       "id": "C10",
@@ -637,8 +634,8 @@
         "all seven documented",
         "postgres, bigquery, mysql first; others marked experimental"
       ],
-      "ask_user": false,
-      "user_answer": null
+      "ask_user": true,
+      "user_answer": "por ahora foco en bigquery y postgres, el resto en follow up"
     },
     {
       "id": "U7",
@@ -651,13 +648,13 @@
         "no: only single-table models",
         "yes: inventory needed before release"
       ],
-      "ask_user": false,
-      "user_answer": null
+      "ask_user": true,
+      "user_answer": "actualmente no usamos capa semántica en querysource, no hay nada que inventariar"
     }
   ],
   "recommended_next_command": {
     "command": "sdd-spec",
-    "rationale": "Localization is high-confidence and the four architectural forks were decided by the owner; the low-confidence claims (dialects, deployed usage) become spec acceptance criteria and open questions."
+    "rationale": "Localization is high-confidence and every fork, the dialect scope and the deployed-usage question were decided by the owner; only the access grammar is left for the spec."
   },
   "overall_confidence": "medium",
   "meta": {

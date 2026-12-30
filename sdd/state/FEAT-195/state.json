@@ -96,17 +96,17 @@
       "thinking_path": null,
       "overall_confidence": "medium",
       "claims_total": 10,
-      "claims_high_conf": 6,
-      "claims_medium_conf": 2,
-      "claims_low_conf": 2,
+      "claims_high_conf": 7,
+      "claims_medium_conf": 3,
+      "claims_low_conf": 0,
       "unknowns_count": 4,
       "lint_passed": true,
       "lint_iterations": 1
     },
     "qa": {
       "status": "completed",
-      "questions_total": 4,
-      "questions_answered": 4,
+      "questions_total": 6,
+      "questions_answered": 6,
       "skipped_reason": null
     },
     "output": {
@@ -114,7 +114,7 @@
       "proposal_path": "sdd/proposals/semantic-native-compiler.proposal.md",
       "commit_sha": "89d34718",
       "next_command_recommended": "sdd-spec",
-      "next_command_rationale": "Localization is high-confidence and the four architectural forks were decided by the owner; the low-confidence claims (dialects, deployed usage) become spec acceptance criteria and open questions."
+      "next_command_rationale": "Localization is high-confidence and every fork, the dialect scope and the deployed-usage question were decided by the owner; only the access grammar is left for the spec."
     }
   },
   "resume_hint": {

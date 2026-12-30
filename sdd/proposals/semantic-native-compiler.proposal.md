@@ -168,11 +168,9 @@ extra (F008, F010).
 - **Minimal `security.access` evaluator** — evaluates a boolean access expression against
   `user_attributes`, fail-closed, with no template engine. *If not built*: models that restrict
   access would be served unrestricted or rejected outright (the owner chose to keep the capability).
-- **Migration guide and a `format: sidemantic` → `format: native` converter** — covers the
-  single-table subset our docs describe. *If not built*: the strict removal leaves operators with
-  failing slugs and no path forward.
-- **Per-dialect golden SQL tests** — pin compiled SQL per documented dialect. *If not built*:
-  nothing guards SQL correctness on dialects other than postgres.
+- **Golden SQL tests for postgres and bigquery** — pin compiled SQL on the two dialects in scope
+  (owner decision). *If not built*: nothing guards SQL correctness, because the current tests are
+  skipped and assert substrings only.
 
 ### What Changes
 
@@ -192,7 +190,8 @@ extra (F008, F010).
 - **`tests/semantic/`** and the other six test modules — fixtures rewritten in the native format,
   the `sidemantic_available` skip removed, golden SQL added. *Evidence*: F001, F003
 - **`docs/SEMANTIC_LAYER.md`** — document the native format, the minimal `security:` and the
-  migration; remove the AGPL note; add a `CHANGES.rst` entry flagged as breaking.
+  migration note; state that only postgres and bigquery are verified; remove the AGPL note; add a
+  `CHANGES.rst` entry flagged as breaking.
   *Evidence*: F004, F010
 
 ### What's Untouched (Non-Goals)
@@ -203,6 +202,11 @@ extra (F008, F010).
 - Deferred: Rust/SemaFlow engine — justified only if compile time becomes a measured bottleneck.
 - Deferred: a shared package below both repos — justified once the two copies diverge or a third
   consumer appears.
+- Deferred: golden SQL and support statement for mysql, tsql, oracle, sqlite and ansi — follow-up
+  feature (owner decision); until then the docs list them as not verified.
+- Deferred: a `format: sidemantic` → `format: native` converter — the owner confirmed QuerySource
+  has no semantic slugs in use, so a short migration note in the docs is enough; justified only if
+  an external user of the published extra asks for it.
 - Deferred: Ossie 0.2 profile and Ossie relationships — justified when a deployment needs them.
 
 ### Patterns to Follow
@@ -218,15 +222,16 @@ extra (F008, F010).
 ### Integration Risks
 
 - **Breaking change for stored slugs**: `format: sidemantic` and `compiler: sidemantic` stop
-  working by decision. Impact is unknown because the repo holds no deployment data; mitigate with
-  the converter, a precise error message and a breaking-change note. *Evidence*: F003, F004
+  working by decision. The owner confirmed QuerySource has no semantic slugs in use, so the only
+  exposure is an external user of the extra published in 5.2.6–5.4.0; mitigate with a precise
+  error message and a breaking-change note. *Evidence*: F003, F004
 - **Metric key trap**: in the old format `sql` is the aggregated column, in ai-parrot's format
-  `sql` is a derived expression over metrics. The converter must map it, and the parser must
-  reject an ambiguous document. *Evidence*: F005
+  `sql` is a derived expression over metrics. The migration note must call this out.
+  *Evidence*: F005
 - **`security:` is new security surface**: an own expression evaluator must be specified tightly
   and fail closed; the MultiQS remote-executor note in the docs depends on it. *Evidence*: F004
-- **Dialects without golden SQL**: mysql, tsql, oracle and sqlite output is unverified in both
-  repos. *Evidence*: F004, F005
+- **Dialects without golden SQL**: mysql, tsql, oracle, sqlite and ansi stay unverified until the
+  follow-up; the docs must say so instead of promising them. *Evidence*: F004, F005
 - **Two copies of the engine**: the port can drift from ai-parrot's. Mitigate by recording the
   source commit (`0e916003e8`) in the ported files. *Evidence*: F005
 
@@ -243,14 +248,13 @@ extra (F008, F010).
 | C5 | ai-parrot dev ships an MIT, sidemantic-free native compiler whose compile core imports only stdlib, pydantic, pyyaml, jsonschema and sqlglot | F005, F006 | high | checked on disk by two research lanes |
 | C6 | QuerySource cannot depend on `ai-parrot-semantic` without a cycle | F007 | high | read of three `pyproject.toml` files |
 | C7 | The ported core adapts to QuerySource's request contract with a moderate translation layer | F001, F005 | medium | both contracts read; no prototype built |
-| C8 | sqlglot transpilation of the ported AST is correct on mysql, tsql, oracle and sqlite | F004, F005 | low | no golden SQL for those dialects in either repo |
-| C9 | Dropping `format: sidemantic` breaks only slugs that can be migrated by hand | F003, F004 | low | no deployment data; documents were passed to sidemantic unvalidated |
-| C10 | A minimal boolean `access` evaluator can replace sidemantic `security:` | F003, F004 | medium | tests pin only `access: true`; real expressions in use are unknown |
+| C8 | The ported AST compiles correctly on postgres and bigquery, the two dialects in scope | F004, F005 | medium | ai-parrot has golden SQL for both; the QuerySource translation layer is not built yet |
+| C9 | Dropping `format: sidemantic` breaks no QuerySource deployment | F003, F004 | high | owner statement (2026-12-30): the semantic layer is not in use; the repo cannot confirm it |
+| C10 | A minimal boolean `access` evaluator can replace sidemantic `security:` | F003, F004 | medium | tests pin only `access: true`; no existing expressions constrain the grammar |
 
-Distribution: **6** high, **2** medium, **2** low.
+Distribution: **7** high, **3** medium, **0** low.
 
-The two low claims do not change the direction, which is fixed by the licence decision, but they
-set the size of the work: C8 and C9 must become acceptance criteria in the spec.
+mysql, tsql, oracle, sqlite and ansi are out of scope and carry no claim here.
 
 ---
 
@@ -271,33 +275,31 @@ set the size of the work: C8 and C9 must become acceptance criteria in the spec.
   the extra are removed; `compiler: sidemantic` becomes an error that forces a slug edit.
   *Resolves claims*: C4
 
+- [x] **Which dialects must have golden SQL before release?** — *Resolved*: "por ahora foco en
+  bigquery y postgres, el resto en follow up". *Resolves claims*: C8
+- [x] **Do deployed slugs use joins, derived metrics or Jinja in `security:` today?** —
+  *Resolved*: "actualmente no usamos capa semántica en querysource, no hay nada que inventariar".
+  *Resolves claims*: C9
+
 ### Unresolved (defer to spec / implementation)
 
 - [ ] **Which expression grammar does the minimal `access` evaluator accept, and where does
   `security:` live in the native format?** — *Owner*: tbd. *Blocks claims*: C10.
   *Plausible answers*: a) boolean literals and comparisons on `user_attributes` with and/or/not ·
   b) the same plus `in` lists · c) reuse the `row_filters` shape
-- [ ] **Which dialects must have golden SQL before release?** — *Owner*: tbd. *Blocks claims*: C8.
-  *Plausible answers*: a) all seven documented · b) postgres, bigquery and mysql first, the others
-  marked experimental
-- [ ] **Do deployed slugs use joins, derived metrics or Jinja in `security:` today?** — *Owner*:
-  tbd (needs a look at production slugs). *Blocks claims*: C9, C10.
-  *Plausible answers*: a) no, only single-table models · b) yes, inventory needed before release
 
 ---
 
 ## 6. Recommended Next Step
 
 **`/sdd-spec FEAT-195`** — *Rationale*: localization is high-confidence and the four architectural
-forks were decided by the owner; the low-confidence claims (dialects, deployed usage) become spec
-acceptance criteria and open questions.
+forks, the dialect scope and the deployed-usage question were decided by the owner; only the
+`access` grammar is left for the spec.
 
 ### Alternatives
 
 - **`/sdd-brainstorm FEAT-195`** — only if the port route is reopened (shared package or
   from-scratch compiler).
-- **Manual review** — to inventory production slugs first, which would settle C9 and C10 before
-  the spec is written.
 
 ---
 
@@ -324,7 +326,7 @@ acceptance criteria and open questions.
 **How the research ran**: three parallel lanes (codebase, git, wiki) produced 15 findings, merged
 to 9 by shared citation; F010 was added afterwards to confirm the provider call sites. All 84
 citations were probed inline (path exists, line range inside the file): none stale. The plan gate
-was not shown separately; the four owner decisions were taken after the synthesis summary. The
+was not shown separately; four owner decisions were taken after the synthesis summary and two more (dialect scope, no deployed usage) after the first draft. The
 optional expert consult was skipped because the request had no source document.
 
 **Mode determination**: `auto` → `enrichment` (replace and remove a dependency; no defect reported).
