@@ -83,6 +83,7 @@ def test_date_literals_dtype(schema: EntitySchema, literal: str, value: str, dty
         ("2024-07-15T12:00:00Z", "2024-07-15T08:00:00-04:00"),
         ("2024-03-10T07:30:00Z", "2024-03-10T03:30:00-04:00"),
         ("2024-01-15T12:00:00.250+02:00", "2024-01-15T05:00:00.250000-05:00"),
+        ("2024-01-15T12:00:00.0000001+02:00", "2024-01-15T05:00:00.0000001-05:00"),
     ],
 )
 def test_datetime_literal_in_slug_zone(schema: EntitySchema, literal: str, value: str) -> None:

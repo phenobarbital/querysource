@@ -15,6 +15,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 from urllib.parse import urlencode, urlsplit
 
+import pandas as pd
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import make_mocked_request
@@ -661,6 +662,20 @@ async def test_odata_local_datetime_filter(
     assert status == 200
     assert "filter" not in env.queries[-1].conditions
     assert [(row["sale_id"], row["created"]) for row in body["value"]] == [(1, "2024-01-15T12:00:00Z")]
+
+
+async def test_odata_submicrosecond_filter(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep distinct provider instants when the literal has a seventh fractional digit."""
+    columns = [*ODATA["columns"], {"name": "created", "type": "Edm.DateTimeOffset", "precision": 7}]
+    env = Env(monkeypatch, definition(odata={**ODATA, "columns": columns, "timezone": "America/New_York"}))
+    env.caps = CAPS - {"filter"}
+    env.rows = [
+        {**ROWS[0], "created": pd.Timestamp("2024-01-15T12:00:00.1234567Z")},
+        {**ROWS[1], "created": pd.Timestamp("2024-01-15T12:00:00.123456Z")},
+    ]
+    status, body = await env.read({"$filter": "created eq 2024-01-15T12:00:00.1234567Z"})
+    assert status == 200
+    assert [row["sale_id"] for row in body["value"]] == [1]
 
 
 async def test_odata_residual_and_errors(monkeypatch):

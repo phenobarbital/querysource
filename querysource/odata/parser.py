@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -152,6 +153,10 @@ class _ToIR(Transformer):
             case "DATETIMEOFFSET":
                 # A timestamp column without a zone retains only the local wall-clock digits.
                 moment = datetime.fromisoformat(text).astimezone(ZoneInfo(self.schema.timezone))
+                # Zone offsets change whole seconds only. datetime truncates finer provider precision.
+                if fraction := re.search(r"\.\d{7,}", text):
+                    rendered = moment.isoformat(timespec="microseconds")
+                    return rendered.replace(f".{moment.microsecond:06d}", fraction[0], 1), "datetime"
                 return moment.isoformat(), "datetime"
             case _:  # GUID
                 return text, None
