@@ -15,6 +15,14 @@ OData endpoint for Power BI
   and row filters of its user. These requests used to answer 404. Saved
   pipelines answer 403 to a TrocToken.
 
+Datasource and driver policies
+------------------------------
+
+- ``datasource:use`` and ``driver:use`` are now checked on the real datasource and
+  driver of a stored query, also for qsurl and OData. The driver used to be checked
+  as ``driver:db``. A policy that allows only ``driver:db`` starts to deny queries on
+  other drivers, such as ``pg`` or ``bigquery``: review ``driver:use`` rules before upgrading.
+
 5.4.0 (2026-12-27)
 ==================
 

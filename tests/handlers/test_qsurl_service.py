@@ -138,6 +138,35 @@ async def test_q_not_in_conditions():
     assert "q" not in captured["conditions"]
 
 
+@pytest.mark.parametrize(("provider", "driver"), [("pg", "pg"), ("warehouse", "bigquery")])
+async def test_denied_driver_is_404(provider, driver):
+    """A denial on the real driver of the slug stops the query before any output."""
+    h = _handler()
+    h.query_parameters = MagicMock(return_value={})
+    h.match_parameters = MagicMock(return_value={"path": "stores"})
+    h.json_data = AsyncMock(side_effect=TypeError)
+    h._enforce_slug_execute = AsyncMock()
+    h.resolve_capabilities = AsyncMock(return_value=(BASE_CAPS, True))
+    h._source_driver = AsyncMock(return_value=driver)
+
+    async def _enforce_pbac(_request, *, resource_type, resource_name, action):
+        if (action, resource_name) == ("driver:use", driver):
+            raise web.HTTPNotFound()
+
+    h._enforce_pbac = _enforce_pbac
+    query = MagicMock()
+    query._qs._definition.provider = provider
+    query.build_provider = AsyncMock()
+    query.close = AsyncMock()
+    h.get_source = AsyncMock(return_value=query)
+    with patch("querysource.handlers.qsurl.parse", return_value=_ir(slug="stores")):
+        with patch("querysource.handlers.qsurl.DataOutput") as output:
+            with pytest.raises(web.HTTPNotFound):
+                await h.query(_request({"security": object()}))
+    h._source_driver.assert_awaited_once_with(provider)
+    output.assert_not_called()
+
+
 async def test_unsupported_capability_is_400():
     h = _handler()
     h.query_parameters = MagicMock(return_value={})

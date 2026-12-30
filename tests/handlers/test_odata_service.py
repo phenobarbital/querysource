@@ -178,12 +178,13 @@ class Env:
         self.service.get_source = self._get_source
 
     def _probe(self, **kwargs: Any) -> SimpleNamespace:
+        source = SimpleNamespace(
+            _definition=SimpleNamespace(provider="warehouse"), capabilities=self.caps, residual_scan=True
+        )
         probe = SimpleNamespace(
             build_provider=AsyncMock(side_effect=self.probe_failure),
-            _qs=SimpleNamespace(
-                _definition=SimpleNamespace(provider="warehouse"), capabilities=self.caps, residual_scan=True
-            ),
-            _provider=SimpleNamespace(driver="pg"),
+            _qs=source,
+            get_source=lambda: source,
             close=AsyncMock(),
         )
         self.probes.append(probe)
@@ -318,17 +319,63 @@ async def test_one_definition_read_and_one_probe_per_page(monkeypatch):
 
 async def test_odata_execution_object_is_authorized(monkeypatch):
     env = Env(monkeypatch)
-    allowed = env.service._enforce_source_pbac
+    allowed = env.service._enforce_source_use
 
     async def deny_execution(request, query):
         if isinstance(query, FakeQuery):
             raise web.HTTPNotFound()
         return await allowed(request, query)
 
-    env.service._enforce_source_pbac = deny_execution
+    env.service._enforce_source_use = deny_execution
     status, body = await env.read()
     assert status == 404 and body["error"]["code"] == "not_found"
     env.queries[0].build_provider.assert_awaited_once()
+
+
+@pytest.mark.parametrize(("provider", "driver"), [("pg", "pg"), ("warehouse", "bigquery")])
+async def test_denied_driver_hides_the_entity_set(monkeypatch, provider, driver):
+    """A denial on the real driver of the slug answers 404 and never executes."""
+    env = Env(monkeypatch, definition(odata={key: value for key, value in ODATA.items() if key != "columns"}))
+    build_probe = env._probe
+
+    def probe(**kwargs: Any) -> SimpleNamespace:
+        built = build_probe(**kwargs)
+        built.get_source()._definition.provider = provider
+        return built
+
+    denied: list[tuple[str, str]] = []
+
+    async def enforce_pbac(request: web.Request, *, resource_type: Any, resource_name: str, action: str) -> None:
+        if denied and (action, resource_name) == denied[0]:
+            raise web.HTTPNotFound()
+
+    monkeypatch.setattr(odata_module, "QS", probe)
+    # Slug visibility is a separate check: allow it, so only the source checks decide.
+    monkeypatch.setattr(schema_module, "filter_visible", AsyncMock(return_value=["sales"]))
+    del env.service._enforce_sources  # use the real source and driver checks
+    env.service._enforce_pbac = enforce_pbac
+    env.service._source_driver = AsyncMock(return_value=driver)
+    env.app["security"] = object()
+
+    assert (await env.read())[0] == 200  # the schema is now cached for this user
+    assert await env.names() == ["Sales"]
+    executed = len(env.queries)
+    denied.append(("driver:use", driver))
+
+    status, body = await env.read()
+    assert status == 404 and body["error"]["code"] == "not_found"
+    assert len(env.queries) == executed
+    assert await env.names() == []
+
+
+async def test_prepared_schema_is_cached_per_user(monkeypatch):
+    """The second page of one user reuses the schema; another user prepares it again."""
+    env = Env(monkeypatch, definition(odata={key: value for key, value in ODATA.items() if key != "columns"}))
+    for _ in range(2):
+        assert (await env.read(user_id=1))[0] == 200
+    assert env.schema_probes == 1
+    assert (await env.read(user_id=2))[0] == 200
+    assert env.schema_probes == 2
 
 
 async def test_odata_entity_set_pushdown(monkeypatch):
