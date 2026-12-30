@@ -95,7 +95,7 @@ def odata(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr(handler.resolver, "resolve_definition", AsyncMock(return_value=definition))
     monkeypatch.setattr(handler.resolver, "get", AsyncMock(return_value=schema))
     monkeypatch.setattr(handler, "_provider_access", AsyncMock(return_value=SchemaAccess(True, capabilities=frozenset())))
-    monkeypatch.setattr(handler, "_enforce_source_pbac", AsyncMock(return_value=("warehouse", "pg")))
+    monkeypatch.setattr(handler, "_enforce_source_use", AsyncMock(return_value=("warehouse", None)))
     query = SimpleNamespace(build_provider=AsyncMock(), query=AsyncMock(return_value=([{"id": 1}], None)), close=AsyncMock())
     source = AsyncMock(return_value=query)
     monkeypatch.setattr(handler, "get_source", source)
