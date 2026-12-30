@@ -5,7 +5,7 @@ import pytest
 
 from querysource.qsurl import QSUrlError
 from querysource.qsurl import capabilities as caps
-from querysource.qsurl.translate import split
+from querysource.qsurl.translate import _literal_pushable, split
 
 BASE = frozenset({"select", "filter", "in_list", "null_check"})
 PG = BASE | {"alias", "sort", "limit", "offset", caps.TEXT_MATCH, caps.RANGE}
@@ -109,3 +109,10 @@ def test_unfiltered_query_passes_cost_guard(limit):
     assert "filter" not in conditions
     assert plan.filter is None
     assert conditions.get("_limit") == limit
+
+
+@pytest.mark.parametrize("expression", ["==", "contains"])
+def test_literal_with_a_brace_placeholder_stays_in_memory(expression: str) -> None:
+    """Braces are template syntax anywhere in a value, not only at its start."""
+    leaf = {"column": "a", "expression": expression, "value": "a {filter} b"}
+    assert _literal_pushable(leaf) is False

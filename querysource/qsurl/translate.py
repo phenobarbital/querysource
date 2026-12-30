@@ -85,6 +85,8 @@ def _is_reinterpreted(value: object) -> bool:
     word = " ".join(value.upper().split())
     return (
         value[0] in _SIGILS
+        or "{" in value  # a template placeholder anywhere in the text
+        or "}" in value
         or word in _SENTINELS
         or word in PG_CONSTANTS
         or word.startswith(("BETWEEN ", "NOT BETWEEN "))
@@ -96,8 +98,10 @@ def _literal_pushable(leaf: dict) -> bool:
     """True when the literals of ``leaf`` keep their meaning through the parsers."""
     expr = leaf["expression"]
     value = leaf.get("value")
-    if expr in ("is_null", "not_null") or expr in _TEXT_OPS:
+    if expr in ("is_null", "not_null"):
         return True
+    if expr in _TEXT_OPS:
+        return not (isinstance(value, str) and ("{" in value or "}" in value))
     if isinstance(value, list):
         if value and isinstance(value[0], str) and " ".join(value[0].upper().split()) in _LIST_OPERATORS:
             return False
