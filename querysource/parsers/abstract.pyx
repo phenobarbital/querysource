@@ -325,16 +325,43 @@ cdef class AbstractParser:
     cdef void _refuse_saved(self, object keys) except *:
         """Reject caller filters that target a slug's saved-filter column."""
         cdef object key
-        cdef str column
+        cdef object column
         if not self._saved_filter_keys or not isinstance(keys, dict):
             return
         for key in keys:
             if not isinstance(key, str):
                 continue
+            # SECURITY (FEAT-191): _process_element also strips a key prefix (``!org``, ``@org``).
+            comps = field_components(key)
+            for column in (base_key(key), base_key(comps[0][1]) if comps else key):
+                if column in self._saved_filter_keys:
+                    raise ParserError(
+                        f"filter on '{column}' conflicts with the saved filter of this query"
+                    )
+
+    cdef void _refuse_unfaithful(self, object entries) except *:
+        """Reject caller filters a template placeholder cannot express (FEAT-191)."""
+        cdef object key
+        cdef object val
+        cdef str column
+        if not isinstance(entries, dict):
+            return
+        fields = template_fields(self.query_raw or '')
+        for key, val in entries.items():
+            if not isinstance(key, str):
+                continue
             column = base_key(key)
-            if column in self._saved_filter_keys:
+            if column in fields and (
+                key != column
+                or isinstance(val, dict)
+                or (
+                    isinstance(val, list)
+                    and val
+                    and val[0] in ('<', '>', '>=', '<=', '<>', '!=', 'IS', 'IS NOT')
+                )
+            ):
                 raise ParserError(
-                    f"filter on '{column}' conflicts with the saved filter of this query"
+                    f"filter on '{column}' cannot be applied to a template placeholder"
                 )
 
     cdef void _query_filter_sync(self) except *:
@@ -509,6 +536,8 @@ cdef class AbstractParser:
                 params = {}
             self._refuse_saved(conditions)
             self._refuse_saved(params)
+            self._refuse_unfaithful(conditions)
+            self._refuse_unfaithful(params)
             conditions = {**def_conditions, **conditions, **params}
             await self._parser_conditions(
                 conditions=conditions
@@ -534,6 +563,7 @@ cdef class AbstractParser:
     cpdef str filtering_options(self, str sentence):
         """Add Filter Options."""
         self._refuse_saved(self.filter_options)
+        self._refuse_unfaithful(self.filter_options)
         if self.filter_options:
             self.filter = {**(self.filter or {}), **self.filter_options}
             if 'where_cond' not in sentence or 'filter' not in sentence:
@@ -622,20 +652,7 @@ cdef class AbstractParser:
         explicit = self.filter if isinstance(self.filter, dict) else {}
         template = self.query_raw or ''
         fields = template_fields(template)
-        for name, val in explicit.items():
-            base = base_key(name)
-            if base in fields and (
-                name != base
-                or isinstance(val, dict)
-                or (
-                    isinstance(val, list)
-                    and val
-                    and val[0] in ('<', '>', '>=', '<=', '<>', '!=', 'IS', 'IS NOT')
-                )
-            ):
-                raise ParserError(
-                    f"filter on '{base}' cannot be applied to a template placeholder"
-                )
+        self._refuse_unfaithful(explicit)
         for name, val in elements.items():
             base = base_key(name)
             if (

@@ -252,3 +252,40 @@ async def test_per_user_filter_still_overwrites_the_same_key(monkeypatch: pytest
     )
 
     assert parser.filter["org"] == "9"
+
+
+@pytest.mark.parametrize(
+    "conditions",
+    [{"filter": {"!org": "9"}}, {"filter": {"@org": "9"}}, {"!org": "9"}, {"conditions": {"!org": "9"}}],
+)
+async def test_prefixed_key_cannot_replace_saved_filter(conditions: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A key prefix is stripped later, so it must count as the saved column."""
+    with pytest.raises(ParserError, match="conflicts with the saved filter"):
+        await _parser(
+            BigQueryParser, bigquery, _definition(cond_definition={"org": "string"}), conditions, monkeypatch
+        )
+
+
+@pytest.mark.parametrize(
+    "conditions",
+    [
+        {"a": ["<", 5]},
+        {"a": {"<": 5}},
+        {"conditions": {"a": ["<", 5]}},
+        {"filter_options": {"a!": 1}},
+    ],
+)
+async def test_placeholder_rejects_unfaithful_values_on_every_route(
+    conditions: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The placeholder check is not limited to ``filter``."""
+    with pytest.raises(ParserError, match="filter on 'a' cannot be applied"):
+        parser = await _parser(
+            pgSQLParser,
+            pgsql,
+            _definition(filtering={}, cond_definition={"a": "text"}),
+            conditions,
+            monkeypatch,
+            query=PLACEHOLDER_SQL,
+        )
+        await parser.build_query()

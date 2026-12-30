@@ -84,6 +84,7 @@ cdef class AbstractParser:
     cdef void _filter_options_sync(self)
     cdef void _query_filter_sync(self) except *
     cdef void _refuse_saved(self, object keys) except *
+    cdef void _refuse_unfaithful(self, object entries) except *
     cdef void _qs_filters_sync(self)
     cpdef void _user_filter_sync(self) except *
     cdef void _col_definition_sync(self)
