@@ -360,7 +360,6 @@ async def test_not_found_is_not_retried(monkeypatch, error_code) -> None:
 async def test_store_outage_reaches_multiqs_caller(monkeypatch, with_principal) -> None:
     """MultiQS preserves a store outage with or without a principal."""
     import querysource.auth.enforcement as enforcement
-
     from querysource.auth.principal import QSPrincipal
     from querysource.exceptions import QueryAccessDenied
     from querysource.queries.multi import MultiQS
