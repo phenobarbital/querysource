@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-188 — QuerySource OData v4 endpoint for Power BI
 **Spec**: `sdd/specs/querysource-powerbi.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: low
 **Estimated effort**: S (< 2h)
 **Depends-on**: TASK-983, TASK-987, TASK-1019
@@ -160,10 +160,17 @@ Record semantic review and finalize with verified evidence using `parrot sdd tas
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-1027
+- Feature: querysource-powerbi
+- Implementation SHA: 27a25c8c74451a8458812248a5125e84c20a808d
+- Closed at (UTC): 2026-12-30T02:00:40+00:00
+- Fix commits: none
 
-**Deviations from spec**: none
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| notes | Missing datetime values and their virtual dates serialize to null without dropping valid rows. Tested full and virtual-only selection. |
+| reuse | Existing normalize_value and build_collection datetime branches, no runtime pandas import. |
+| tests | 50 passed, 0 skipped. Ruff passed on changed Python files. |
