@@ -43,10 +43,15 @@ def _tenant_store(schema: str = "tenant1") -> QueryStore:
 
 
 @pytest.mark.asyncio
-async def test_startup_order_before_scheduler() -> None:
+async def test_startup_order_before_scheduler(monkeypatch, tmp_path) -> None:
     """startup order before scheduler."""
     QuerySourceCls = _fresh_query_source_class()
     qs = QuerySourceCls(lazy=True)
+    # setup() compiles templates under the parser's BASE_DIR. The autouse
+    # redirect in tests/conftest.py misses this test, because the parser is
+    # only imported above, after that fixture has run.
+    (tmp_path / "templates").mkdir()
+    monkeypatch.setattr("querysource.template.parser.BASE_DIR", tmp_path)
 
     # AC-2: QuerySource.qs_start (registry/repository init) must be
     # registered after the metadata connection's own startup hook and
