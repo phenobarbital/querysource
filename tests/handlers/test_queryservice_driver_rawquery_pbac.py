@@ -101,7 +101,8 @@ async def env(tmp_path):
     _routes(app)
     get_source = AsyncMock(return_value=None)  # gate passed → "no provider" 400
     with patch(_PATCH_SESSION, side_effect=_fake_get_session), \
-            patch.object(QueryService, "get_source", get_source):
+            patch.object(QueryService, "get_source", get_source), \
+            patch("querysource.handlers.abstract.QueryConnection.get_datasource", AsyncMock(return_value=False)):
         client = TestClient(TestServer(app))
         await client.start_server()
         try:

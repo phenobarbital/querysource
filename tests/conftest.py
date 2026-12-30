@@ -1,9 +1,9 @@
 """Shared pytest fixtures for PBAC unit tests (TASK-641) and integration tests (TASK-642)."""
 import socket
 import sys
-import pytest
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
 
 # ---------------------------------------------------------------------------
 # Unit-test fixtures (TASK-641)
@@ -134,11 +134,12 @@ async def qs_app_pbac_on(policies_dir):
     Returns (app, client) — the client is already started.
     """
     from aiohttp import web
-    from aiohttp.test_utils import TestServer, TestClient
+    from aiohttp.test_utils import TestClient, TestServer
+
     from querysource.auth import setup_pbac
-    from querysource.handlers.service import QueryService
     from querysource.handlers.executor import QueryExecutor
     from querysource.handlers.multi import QueryHandler
+    from querysource.handlers.service import QueryService
 
     app = web.Application()
 
@@ -173,9 +174,10 @@ async def qs_app_pbac_on(policies_dir):
 async def qs_app_pbac_off():
     """aiohttp TestClient with a PBAC-disabled app (no app['security'])."""
     from aiohttp import web
-    from aiohttp.test_utils import TestServer, TestClient
-    from querysource.handlers.service import QueryService
+    from aiohttp.test_utils import TestClient, TestServer
+
     from querysource.handlers.executor import QueryExecutor
+    from querysource.handlers.service import QueryService
 
     app = web.Application()
     # No setup_pbac call — PBAC disabled.

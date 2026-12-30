@@ -1,0 +1,53 @@
+{
+  "feature": "queries-readonly-fixes",
+  "feature_id": "FEAT-193",
+  "spec": "sdd/specs/queries-readonly-fixes.spec.md",
+  "type": "feature",
+  "base_branch": "dev",
+  "created_at": "2026-12-29T20:10:53Z",
+  "completed_at": "2026-12-29T22:24:14+00:00",
+  "parallel_semantics": "exclusive",
+  "validation_contract": "required",
+  "test_contract": {
+    "schema": 2,
+    "runners": [
+      {
+        "kind": "pytest",
+        "targets": [
+          "tests/test_queries_readonly.py",
+          "tests/handlers/test_queryexecutor_readonly.py"
+        ],
+        "settings": {
+          "markers": ""
+        },
+        "tiers": [
+          "task",
+          "merge",
+          "feature"
+        ]
+      }
+    ],
+    "digest": "sha256:9f74da5b57311d19d73001a68af9fda8989eb368128db7a5e95f0dfe228ca1f7"
+  },
+  "tasks": [
+    {
+      "id": "TASK-1013",
+      "slug": "readonly-guard-fail-closed",
+      "title": "Fail closed for unmapped drivers and fix the guard's edge cases",
+      "feature_id": "FEAT-193",
+      "feature": "queries-readonly-fixes",
+      "spec": "sdd/specs/queries-readonly-fixes.spec.md",
+      "status": "done",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [],
+      "parallel": true,
+      "parallelism_notes": "no dependency; the only task of the feature",
+      "assigned_to": null,
+      "started_at": "2026-12-29T22:18:51+00:00",
+      "completed_at": "2026-12-29T22:24:14+00:00",
+      "file": "sdd/tasks/completed/TASK-1013-readonly-guard-fail-closed.md",
+      "verification": "verified"
+    }
+  ]
+}

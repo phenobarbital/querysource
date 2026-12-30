@@ -29,8 +29,10 @@ from querysource.auth.enforcement import build_eval_context, evaluate
 from querysource.exceptions import QueryAccessDenied
 from querysource.handlers import multi as handler_module
 from querysource.handlers.multi import QueryHandler
+from querysource.providers.db import dbProvider
 from querysource.queries.multi import MultiQS, pipeline_capabilities
 from querysource.queries.multi.sources.executors import LocalExecutor
+from querysource.semantic.exceptions import SemanticFieldDenied
 from querysource.services import QuerySource
 from querysource.tenants import QueryIdentity, TenantRegistry
 
@@ -362,6 +364,17 @@ async def test_effective_allow_requires_exact_grant(
 
 
 @pytest.mark.asyncio
+async def test_grant_with_extra_wildcard_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An exact child grant is refused when the same policy also lists a wildcard slug."""
+    handler, request = _handler_request(
+        tmp_path,
+        monkeypatch,
+        _grant("slug:multi_execute", resources=["slug:report", "slug:*"]),
+    )
+    await _refused(handler, request, web.HTTPForbidden)
+
+
+@pytest.mark.asyncio
 async def test_capability_denied_is_404(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Execute alone does not grant a write step."""
     handler, request = _handler_request(tmp_path, monkeypatch, _grant("slug:multi_execute"))
@@ -388,6 +401,7 @@ async def test_exact_grants_set_capabilities(
 
 
 _PATH = "/api/v1/service/queries/report"
+_V3 = "/api/v3/queries/report"
 _OWNER = """
   - name: owner
     effect: allow
@@ -418,7 +432,8 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
     """Serve the production routes with the real evaluator; fake only what leaves the process.
 
     Yields a factory: it loads the given policy entries beside the shipped files and serves
-    ``pipeline`` as the stored definition of ``report``. Children run through the real
+    ``pipeline`` as the stored definition of ``report`` (or ``sales_report`` for Power BI).
+    Children run through the real
     ``ThreadQuery`` join with their local executor replaced.
     """
     clients: list = []
@@ -430,6 +445,10 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         groups: tuple[str, ...] = ("readers",),
         denied: tuple[str, ...] = (),
         outer: tuple = (),
+        pbac: bool = True,
+        real_path: bool = False,
+        powerbi: bool = False,
+        device: str = _DEVICE,
     ) -> SimpleNamespace:
         for name in ("defaults.yaml", "apikeys.yaml"):
             shutil.copy(_POLICIES / name, tmp_path / name)
@@ -437,10 +456,18 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
             'version: "1.0"\ndefaults:\n  effect: deny\npolicies:\n' + "".join((_owner(*owner), *grants))
         )
         monkeypatch.setattr("querysource.services.QS_POLICY_PATH", str(tmp_path))
-        monkeypatch.setattr("querysource.services.QS_PBAC_ENABLED", True)
+        monkeypatch.setattr("querysource.services.QS_PBAC_ENABLED", pbac)
         monkeypatch.setattr("querysource.template.parser.BASE_DIR", tmp_path)
         (tmp_path / "templates").mkdir(exist_ok=True)
         app = web.Application()
+        if powerbi:
+            networks = pytest.importorskip("navigator_auth.abac.networks")
+            from navigator_auth.authorizations import SubnetAuthzHandler
+
+            shutil.copy(_POLICIES.parent / "docs" / "powerbi_multiquery.yaml", tmp_path)
+            app[networks.SOURCE_NETWORKS] = {
+                "powerbi": SubnetAuthzHandler(allowed=["192.0.2.0/24"], proxies=["127.0.0.1"])
+            }
         QuerySource(lazy=True).setup(app)
         app.on_startup.clear()
         app.on_shutdown.clear()
@@ -449,24 +476,55 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
 
         def stored(slug: str, **runtime: Any) -> SimpleNamespace:
             identity = QueryIdentity(store=registry.resolve(None), slug=slug)
-            return SimpleNamespace(identity=identity, runtime=SimpleNamespace(**runtime), revision="r")
+            if real_path and slug in _CHILDREN:
+                runtime.update(
+                    query_raw="SELECT * FROM child_rows {where_cond}",
+                    is_raw=False,
+                    user_filtering=True,
+                    user_filter_options={
+                        "rules": [{"column": "tenant_id", "attribute": "tenant_id"}],
+                    },
+                )
+            definition = {
+                "query_slug": slug,
+                "provider": "db",
+                "query_raw": "",
+                "attributes": {},
+                "conditions": {},
+                "cond_definition": {},
+                "filtering": {},
+                "fields": [],
+                "ordering": [],
+                "grouping": [],
+                "program_slug": "default",
+                "is_raw": False,
+                "is_cached": False,
+                "cache_timeout": 3600,
+                **runtime,
+            }
+            return SimpleNamespace(
+                identity=identity,
+                runtime=SimpleNamespace(**definition),
+                revision="r",
+            )
 
-        parent = stored("report", provider="multi", query_raw=json.dumps(pipeline))
+        parent = stored("sales_report" if powerbi else "report", provider="multi", query_raw=json.dumps(pipeline))
 
         async def get(identity: QueryIdentity) -> SimpleNamespace:
-            return parent if identity.slug == "report" else stored(identity.slug, provider="db")
+            return parent if identity.slug == parent.identity.slug else stored(identity.slug, provider="db")
 
         repo = SimpleNamespace(registry=registry, get=AsyncMock(side_effect=get))
         app["qs_definition_repository"] = repo
         monkeypatch.setattr(MultiQS, "get_definition_repository", AsyncMock(return_value=repo))
         audit = AsyncMock()
-        monkeypatch.setattr(app["abac"]._auditlog, "log", audit)
+        if pbac:
+            monkeypatch.setattr(app["abac"]._auditlog, "log", audit)
 
         backend = APIKeyAuth(user_model=MagicMock())
         claims = {"user_id": 7, "username": "reader", "groups": list(groups), "roles": []}
 
         async def authorize(request: web.Request, *args: Any, **kwargs: Any) -> dict:
-            request[conf.AUTH_API_KEY_IDENTITY_KEY] = (7, _DEVICE)
+            request[conf.AUTH_API_KEY_IDENTITY_KEY] = (7, device)
             return {conf.AUTH_SESSION_OBJECT: claims, backend.session_key_property: "id"}
 
         backend.authorize = AsyncMock(side_effect=authorize)
@@ -492,6 +550,7 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         monkeypatch.setattr("navigator_auth.abac.guardian.get_session", get_session)
 
         started: list = []
+        db_calls: list = []
 
         async def execute(self: LocalExecutor, name: str, query: dict, queue: Any, request: Any, **kwargs: Any) -> None:
             started.append(
@@ -503,7 +562,31 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
                 raise QueryAccessDenied()
             await queue.put({name: pd.DataFrame({"value": [1]})})
 
-        monkeypatch.setattr(LocalExecutor, "execute", execute)
+        if not real_path:
+            monkeypatch.setattr(LocalExecutor, "execute", execute)
+        else:
+            class _FakeConnection:
+                async def __aenter__(self) -> "_FakeConnection":
+                    return self
+
+                async def __aexit__(self, exc_type: Any, exc_value: Any, traceback: Any) -> None:
+                    return None
+
+                async def query(self, _statement: str) -> tuple[None, None]:
+                    return None, None
+
+            class _FakeDatabase:
+                async def connection(self) -> _FakeConnection:
+                    return _FakeConnection()
+
+            def fake_default_connection(self: Any, driver: str = "pg", dsn: str | None = None, params: dict | None = None) -> _FakeDatabase:
+                db_calls.append((driver, dsn, params))
+                return _FakeDatabase()
+
+            monkeypatch.setattr(
+                "querysource.interfaces.connections.Connection.default_connection",
+                fake_default_connection,
+            )
 
         built: list = []
 
@@ -528,6 +611,7 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         return SimpleNamespace(
             client=client,
             started=started,
+            db_calls=db_calls,
             built=built,
             output=output,
             transform=transform,
@@ -541,27 +625,32 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         await client.close()
 
 
-async def _call(run: SimpleNamespace, method: str = "GET", **kwargs: Any) -> int:
-    """Call the service route with the key and return the status."""
-    response = await run.client.request(method, _PATH, headers=run.headers, **kwargs)
+async def _call(run: SimpleNamespace, method: str = "GET", path: str = _PATH, **kwargs: Any) -> int:
+    """Call a stored route with the key and return the status."""
+    response = await run.client.request(method, path, headers=run.headers, **kwargs)
     return response.status
 
 
 @pytest.mark.asyncio
-async def test_key_without_grant_is_denied_for_a_superuser_owner(keyed: Callable) -> None:
+@pytest.mark.parametrize("path", [_PATH, _V3])
+async def test_key_without_grant_is_denied_for_a_superuser_owner(keyed: Callable, path: str) -> None:
     """The shipped deny outranks the owner's full access: nothing starts."""
     run = await keyed(groups=("superuser",))
-    assert await _call(run) == 404
+    assert await _call(run, path=path) == 404
     assert run.started == []
     assert run.audit.await_args.args[1] == "ERROR"
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("method", ["GET", "POST"])
-async def test_granted_key_runs_stored_multi(keyed: Callable, method: str) -> None:
+@pytest.mark.parametrize("path", [_PATH, _V3, _V3 + ":csv"])
+async def test_granted_key_runs_stored_multi(keyed: Callable, method: str, path: str) -> None:
     """A device-pinned grant runs every child as the owner principal."""
     run = await keyed(_grant("slug:multi_execute"))
-    assert await _call(run, method) == 200
+    assert await _call(run, method, path) == 200
+    if path.startswith(_V3):
+        run.audit.assert_awaited_once()
+        assert "querysource.operation=multi" in run.audit.await_args.args[0].response
     assert sorted(child.name for child in run.started) == ["a", "b"]
     assert {child.principal.user_id for child in run.started} == {"7"}
     # Row rules need the verified claims the principal does not carry.
@@ -571,6 +660,44 @@ async def test_granted_key_runs_stored_multi(keyed: Callable, method: str) -> No
     assert kwargs["query"] is None
     assert kwargs["authorize"] is not None
     run.output.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "member,device,status",
+    [(True, _DEVICE, 200), (False, _DEVICE, 404), (True, "0b6f2c1e-0000-4000-8000-000000000002", 404)],
+)
+async def test_v3_powerbi_key_requires_group_network_and_device(
+    keyed: Callable, member: bool, device: str, status: int
+) -> None:
+    """The example restricts even owners with a general grant on the parent."""
+    path = "/api/v3/queries/sales_report"
+    run = await keyed(
+        powerbi=True,
+        device=device,
+        owner=("sales_report", *_CHILDREN),
+        groups=("readers", "powerbi_users") if member else ("readers",),
+    )
+    run.headers["X-Forwarded-For"] = "192.0.2.15"
+    assert await _call(run, path=path) == status
+    assert len(run.started) == (2 if status == 200 else 0)
+    run.started.clear()
+    run.headers["X-Forwarded-For"] = "203.0.113.8"
+    assert await _call(run, "POST", path) == 404
+    assert run.started == []
+
+
+@pytest.mark.asyncio
+async def test_v3_key_restrictions(keyed: Callable) -> None:
+    """A key cannot replace the pipeline, change the route or execute without PBAC."""
+    run = await keyed(_grant("slug:multi_execute"))
+    assert await _call(run, "POST", _V3, json=_PIPELINE) == 400
+    assert await _call(run, path=_V3 + "/extra") == 400
+    assert await _call(run, path=_V3 + ":csv:json") == 400
+    assert run.started == []
+    run = await keyed(_grant("slug:multi_execute"), pbac=False)
+    assert await _call(run, path=_V3) == 403
+    assert run.started == []
 
 
 @pytest.mark.asyncio
@@ -666,7 +793,65 @@ async def test_keyed_child_denial_returns_404(keyed: Callable) -> None:
 
 
 @pytest.mark.asyncio
-async def test_key_specific_deny_on_child_applies(keyed: Callable) -> None:
+async def test_keyed_row_filter_denial_is_404(keyed: Callable) -> None:
+    """A real QueryObject row-filter denial is hidden from a keyed caller."""
+    pipeline = {**_PIPELINE, "Transform": [{"tOrder": {}}], "Output": [{"Table": {}}]}
+    run = await keyed(
+        _grant("slug:multi_execute"),
+        _grant("slug:multi_write"),
+        pipeline=pipeline,
+        real_path=True,
+    )
+
+    assert await _call(run) == 404
+    assert run.db_calls
+    run.transform.assert_not_called()
+    run.destination.assert_not_called()
+    run.output.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_keyed_semantic_field_denial_is_404(keyed: Callable, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A semantic field denial inside a real child is hidden from a keyed caller."""
+    prepare = AsyncMock(side_effect=SemanticFieldDenied("revenue"))
+    monkeypatch.setattr(dbProvider, "prepare_connection", prepare)
+    pipeline = {**_PIPELINE, "Transform": [{"tOrder": {}}], "Output": [{"Table": {}}]}
+    run = await keyed(
+        _grant("slug:multi_execute"),
+        _grant("slug:multi_write"),
+        pipeline=pipeline,
+        real_path=True,
+    )
+
+    assert await _call(run) == 404
+    prepare.assert_awaited()
+
+
+@pytest.mark.asyncio
+async def test_session_semantic_field_denial_is_403(keyed: Callable, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A session caller keeps the 403 of a semantic field denial."""
+    monkeypatch.setattr(dbProvider, "prepare_connection", AsyncMock(side_effect=SemanticFieldDenied("revenue")))
+    run = await keyed(real_path=True)
+
+    response = await run.client.post(_PATH, json={"a": {}})
+
+    assert response.status == 403
+
+
+@pytest.mark.asyncio
+async def test_session_row_filter_denial_is_403(keyed: Callable) -> None:
+    """A real QueryObject row-filter denial keeps 403 for a session caller."""
+    run = await keyed(real_path=True)
+
+    response = await run.client.post(_PATH, json={"a": {}})
+
+    assert response.status == 403
+    assert run.db_calls
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", [_PATH, _V3])
+async def test_key_specific_deny_on_child_applies(keyed: Callable, path: str) -> None:
     """A deny on API keys for one child beats the owner's permission."""
     deny = _grant(
         "slug:execute",
@@ -677,7 +862,7 @@ async def test_key_specific_deny_on_child_applies(keyed: Callable) -> None:
         priority=700,
     )
     run = await keyed(_grant("slug:multi_execute"), deny)
-    assert await _call(run) == 404
+    assert await _call(run, path=path) == 404
     assert run.started == []
 
 
@@ -700,7 +885,7 @@ async def test_owner_principal_denial_returns_404(keyed: Callable, monkeypatch: 
 
 @pytest.mark.asyncio
 async def test_session_caller_skips_key_decision(keyed: Callable, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A session run has no key decision, principal, validator or keyed status mapping."""
+    """A session run has no key decision, validator or keyed status mapping."""
     decide = AsyncMock()
     monkeypatch.setattr(QueryHandler, "_authorize_key", decide)
     run = await keyed()
@@ -708,7 +893,8 @@ async def test_session_caller_skips_key_decision(keyed: Callable, monkeypatch: p
     response = await run.client.post(_PATH, json=body)
     assert response.status == 200
     decide.assert_not_awaited()
-    assert {child.principal for child in run.started} == {None}
+    # Children run as the session user; MultiQS itself gets no principal.
+    assert {child.principal.user_id for child in run.started} == {"7"}
     kwargs = run.built[0]
     assert kwargs["principal"] is None
     assert kwargs["keyed_body_validator"] is None
@@ -717,6 +903,23 @@ async def test_session_caller_skips_key_decision(keyed: Callable, monkeypatch: p
     # Without the key, QueryAccessDenied keeps the generic query error it had before.
     monkeypatch.setattr(MultiQS, "query", AsyncMock(side_effect=QueryAccessDenied()))
     assert (await run.client.get(_PATH)).status == 400
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("pbac", [True, False])
+async def test_handler_passes_credential_context(keyed: Callable, pbac: bool) -> None:
+    """MultiQS gets the app and session that pick database credentials, with or without PBAC."""
+    run = await keyed(pbac=pbac)
+    app = run.client.server.app
+    assert (app.get("security") is not None) is pbac
+
+    assert (await run.client.get(_PATH)).status == 200
+
+    context_app, context_session = run.built[0]["credential_context"]
+    assert context_app is app
+    assert context_session is run.built[0]["user_session"]
+    assert context_session[conf.AUTH_SESSION_OBJECT]["user_id"] == 7
+    assert {child.principal.user_id for child in run.started} == {"7"}
 
 
 @pytest.mark.asyncio
@@ -752,6 +955,24 @@ async def test_key_specific_deny_on_child_datasource_or_driver(keyed: Callable, 
     assert await _call(run) == 404
     assert run.started == []
     assert (await run.client.get(_PATH)).status == 200
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("resource, action", [("datasource", "datasource:use"), ("driver", "driver:use")])
+async def test_session_child_source_deny_starts_nothing(keyed: Callable, resource: str, action: str) -> None:
+    """Session callers also need source grants before any stored child starts."""
+    deny = _grant(
+        action,
+        name=f"no_session_{resource}",
+        effect="deny",
+        resources=[f"{resource}:*"],
+        subjects={"groups": ["readers"]},
+        priority=700,
+    )
+    run = await keyed(_grant("slug:multi_execute"), deny)
+
+    assert (await run.client.get(_PATH)).status == 404
+    assert run.started == []
 
 
 @pytest.mark.asyncio

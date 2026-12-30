@@ -28,7 +28,7 @@ defaults:
 policies:
   - name: reports
     effect: allow
-    resources: ["slug:report", "driver:pg", "datasource:db"]
+    resources: ["slug:report", "driver:db", "datasource:db", "datasource:http"]
     actions: ["slug:execute", "driver:use", "datasource:use"]
     subjects:
       groups: ["readers"]
@@ -62,7 +62,11 @@ async def service(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncItera
     app.middlewares.append(backend.auth_middleware)
     cookie = AsyncMock(return_value=None)
     monkeypatch.setattr("querysource.handlers.abstract.get_session", cookie)
-    query = SimpleNamespace(accepts=lambda: None, build_provider=AsyncMock(), _provider=SimpleNamespace(driver="pg"))
+    query = SimpleNamespace(
+        accepts=lambda: None,
+        build_provider=AsyncMock(),
+        _qs=SimpleNamespace(_definition=SimpleNamespace(provider="db")),
+    )
     source = AsyncMock(return_value=query)
     monkeypatch.setattr(QueryService, "get_source", source)
     output = MagicMock()
@@ -113,19 +117,35 @@ async def test_key_uses_owner_and_no_session(service: SimpleNamespace, method: s
 
 @pytest.mark.asyncio
 async def test_key_restrictions(service: SimpleNamespace) -> None:
-    """Only GET and POST of service slugs have the backend opt-in marker."""
+    """Only GET and POST of stored service and v3 slugs opt in to API keys."""
     routes = service.client.server.app.router.routes()
     assert {(r.method, r.resource.canonical) for r in routes if getattr(r.handler, "__allow_apikeys__", False)} == {
-        (method, "/api/v1/service/queries/{slug}") for method in ("GET", "POST")
+        (method, path)
+        for path in ("/api/v1/service/queries/{slug}", "/api/v3/queries/{slug}{meta}")
+        for method in ("GET", "POST")
     }
     for path in (
-        "/api/v1/queries/run", "/api/v3/queries", "/api/v3/queries/report", "/api/v1/acme/queries/report",
+        "/api/v1/queries/run", "/api/v3/queries", "/api/v3/queries/report?apikey=x", "/api/v1/acme/queries/report",
         "/api/v1/queries/acme/report", "/api/v2/services/queries/report", "/api/v2/test/queries", _PATH + "?apikey=x",
     ):
         response = await service.client.post(path, headers=service.headers)
         assert response.status == 403, path
     service.backend.authorize.assert_not_awaited()
     service.repo.get.assert_not_awaited()
+    service.source.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_v3_requires_verified_key_and_multi_provider(service: SimpleNamespace) -> None:
+    """Reject unverified headers before lookup and never dispatch a single query via v3."""
+    path = "/api/v3/queries/report"
+    service.backend.verify_exceptions.return_value = True
+    assert (await service.client.get(path, headers=service.headers)).status == 401
+    service.repo.get.assert_not_awaited()
+    service.backend.verify_exceptions.return_value = False
+    assert (await service.client.get(path, headers=service.headers)).status == 404
+    service.repo.get.assert_awaited_once()
+    service.cookie.assert_not_awaited()
     service.source.assert_not_awaited()
 
 
@@ -153,7 +173,8 @@ async def test_key_enforces_policy_before_lookup_and_output(service: SimpleNames
     """Neither a valid key nor a valid slug implies a driver grant."""
     assert (await service.client.get(_PATH + "2", headers=service.headers)).status == 404
     service.repo.get.assert_not_awaited()
-    service.query._provider.driver = "forbidden"
+    # datasource:http is granted and driver:http is not.
+    service.query._qs._definition.provider = "http"
     assert (await service.client.get(_PATH, headers=service.headers)).status == 404
     service.output.assert_not_called()
 

@@ -235,14 +235,6 @@ QS_EVENT_CREDENTIALS = {
     "token": INFLUX_TOKEN
 }
 
-# RETHINKDB
-RT_DRIVER = config.get('RT_DRIVER', fallback='rethink')
-RT_HOST = config.get('RT_HOST', fallback='localhost')
-RT_PORT = config.get('RT_PORT', fallback=28015)
-RT_DATABASE = config.get('RT_DATABASE', fallback='navigator')
-RT_USER = config.get('RT_USER', fallback=None)
-RT_PASSWORD = config.get('RT_PWD', fallback=None)
-
 # MongoDB
 MONGO_DRIVER = config.get('MONGO_DRIVER', fallback='mongo')
 MONGO_HOST = config.get('MONGO_HOST', fallback='localhost')
@@ -383,6 +375,13 @@ CSV_DEFAULT_QUOTING = config.get('CSV_DEFAULT_QUOTING', fallback='string')
 ## QuerySource Model:
 QS_QUERIES_SCHEMA = config.get('QS_QUERIES_SCHEMA', fallback='public')
 QS_QUERIES_TABLE = config.get('QS_QUERIES_TABLE', fallback='queries')
+
+## Ad-hoc SQL (queries/run):
+# SQL drivers without a known dialect that queries/run accepts anyway. List one only when its
+# database user is read-only: the guard cannot prove that its statements only read.
+QS_READONLY_ANSI_DRIVERS = frozenset(
+    name.strip().lower() for name in config.getlist("QS_READONLY_ANSI_DRIVERS", fallback=[]) if name.strip()
+)
 
 ## Describe API (FEAT-148):
 # Max pre-filtered rows the describe list scans before ABAC + in-memory paging.

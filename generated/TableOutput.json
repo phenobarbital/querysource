@@ -1,7 +1,7 @@
 {
   "name": "TableOutput",
   "category": "Destinations",
-  "description": "Write a DataFrame to a database table. Supports PostgreSQL, MySQL, BigQuery, MongoDB, DocumentDB, and RethinkDB.",
+  "description": "Write a DataFrame to a database table. Supports PostgreSQL, MySQL, BigQuery, MongoDB, and DocumentDB.",
   "usage": "Use as a Destination step to persist a pipeline result into a relational or document database. Set ``flavor`` to pick the backend, ``schema`` + ``tablename`` to address the target, and ``if_exists`` to control append / replace behaviour. Provide ``pk`` for primary-key-aware upserts and ``jsonb_columns`` to preserve dict/list columns as JSONB on PostgreSQL.",
   "attributes": [
     {
@@ -9,7 +9,7 @@
       "type": "str",
       "default": "postgresql",
       "required": false,
-      "description": "Backend engine: ``postgresql`` (default), ``postgres``, ``mysql``, ``bigquery``, ``mongodb``, ``documentdb``, or ``rethink``."
+      "description": "Backend engine: ``postgresql`` (default), ``postgres``, ``mysql``, ``bigquery``, ``mongodb``, or ``documentdb``."
     },
     {
       "name": "schema",
@@ -82,8 +82,7 @@
           "mysql",
           "bigquery",
           "mongodb",
-          "documentdb",
-          "rethink"
+          "documentdb"
         ],
         "default": "postgresql"
       },

@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from urllib.parse import parse_qs, urlsplit
 
+import pandas as pd
 import pytest
 
 from querysource.odata import payload
@@ -58,6 +59,14 @@ def test_page_window():
     assert payload.page_window(None, 0, 0, 5) == (0, 5, 6)
     assert payload.page_window(7, 3, 5, 5) == (8, 2, 3)
     assert payload.page_window(0, 0, 0, 5) == (0, 0, 1)
+    assert payload.page_window(None, 2**63 - 1, 0, 5) == (2**63 - 1, 5, 6)
+    with pytest.raises(ODataError, match="requested window") as error:
+        payload.page_window(None, 2**63, 0, 5)
+    assert error.value.target == "$skip"
+
+    with pytest.raises(ODataError, match="requested window") as error:
+        payload.page_window(None, 2**63 - 1, 1, 5)
+    assert error.value.target == "$skip"
 
 
 def test_effective_order(schema):
@@ -93,6 +102,27 @@ def test_virtual_projection(schema):
         rows, schema, base_url="https://h.test/odata", select=["created_date", "__rowid"], first_rowid=7, next_link=None
     )
     assert body["value"] == [{"created_date": "2024-12-31", "__rowid": 7}, {"created_date": "2024-12-31", "__rowid": 8}]
+
+
+@pytest.mark.parametrize("select", [None, ["created_date"]])
+def test_missing_partition_timestamp(schema: EntitySchema, select: list[str] | None) -> None:
+    """A missing partition timestamp leaves both projections null without losing valid rows."""
+    props = (
+        EdmProperty(name="created", column="created", edm_type="Edm.DateTimeOffset"),
+        EdmProperty(name="created_date", column="created", edm_type="Edm.Date", virtual=True),
+    )
+    schema = schema.model_copy(
+        update={"properties": props, "partition_column": "created", "timezone": "America/New_York"}
+    )
+    rows = [{"created": pd.NaT}, {"created": pd.Timestamp("2025-01-01T02:00:00Z")}]
+    body = payload.build_collection(
+        rows, schema, base_url="https://h.test/odata", select=select, first_rowid=1, next_link=None
+    )
+    expected = [{"created_date": None}, {"created_date": "2024-12-31"}]
+    if select is None:
+        expected[0]["created"] = None
+        expected[1]["created"] = "2025-01-01T02:00:00Z"
+    assert body["value"] == expected
 
 
 def test_next_link_is_clean(schema):

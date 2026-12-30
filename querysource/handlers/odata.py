@@ -4,16 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 from aiohttp import web
 from navigator_auth.conf import AUTH_MECHANISM_APIKEY, AUTH_MECHANISM_KEY, AUTH_SESSION_OBJECT
 
 from .. import conf
-from ..auth import ResourceType
 from ..conf import QS_DESCRIBE_COLUMNS_TIMEOUT
-from ..exceptions import DataNotFound, QueryException
+from ..exceptions import DataNotFound, QueryAccessDenied, QueryException, UserFilterDenied
 from ..odata import payload
 from ..odata.credentials import (
     AUTH_MECHANISM_ENTRA,
@@ -31,6 +32,7 @@ from ..qsurl import capabilities as caps
 from ..qsurl.translate import split
 from ..queries.describe import extract_placeholders
 from ..queries.qs import QS
+from ..tenant_errors import TenantError
 from ..tenants import LoadedDefinition
 from .qsurl import QSUrlService
 
@@ -39,6 +41,41 @@ _NOT_FOUND = "Entity set not found."
 _FILTER_CAPABILITIES: frozenset[str] = frozenset(
     {caps.FILTER, caps.IN_LIST, caps.NULL_CHECK, caps.TEXT_MATCH, caps.RANGE}
 )
+_SQL_TOKENS = re.compile(
+    r"'(?:[^']|'')*'|\"[^\"]*\"|`[^`]*`|--[^\n]*|/\*.*?\*/|(?P<open>\()|(?P<close>\))|(?P<order>\border\s+by\b)",
+    re.IGNORECASE | re.DOTALL,
+)
+# What `SQLParser.order_by` sees: it skips single-quoted strings only, so comments and quoted identifiers count.
+_PARSER_TOKENS = re.compile(
+    r"'(?:[^']|'')*'|(?P<open>\()|(?P<close>\))|(?P<order>(?<![a-z0-9])order by(?![a-z0-9]))",
+    re.IGNORECASE,
+)
+_ORDER_CAPABILITIES: frozenset[str] = frozenset({caps.SORT, caps.LIMIT, caps.OFFSET})
+
+
+def _has_outer_order(sql: str, tokens: re.Pattern[str]) -> bool:
+    """Return whether ``tokens`` finds an ``ORDER BY`` outside every parenthesis."""
+    depth = 0
+    for token in tokens.finditer(sql):
+        if token["open"]:
+            depth += 1
+        elif token["close"]:
+            depth -= 1
+        elif token["order"] and depth == 0:
+            return True
+    return False
+
+
+def _has_own_order(runtime: Any) -> bool:
+    """Return whether the requested order cannot safely be pushed into the definition's query.
+
+    True when the definition orders its own result, or when the parser would take some other text
+    for an outer ``ORDER BY`` and extend it.
+    """
+    if (getattr(runtime, "conditions", None) or {}).get("order_by"):
+        return True
+    sql = str(getattr(runtime, "query_raw", "") or "")
+    return any(_has_outer_order(sql, tokens) for tokens in (_SQL_TOKENS, _PARSER_TOKENS))
 
 
 class ODataService(QSUrlService):
@@ -69,8 +106,13 @@ class ODataService(QSUrlService):
             return payload.error_response(err)
         if isinstance(err, QSUrlError):
             return payload.error_response(ODataError.from_qsurl(err))
-        if isinstance(err, web.HTTPNotFound):
+        if isinstance(err, (web.HTTPNotFound, QueryAccessDenied)):
             return payload.error_response(ODataError("not_found", _NOT_FOUND))
+        if isinstance(err, UserFilterDenied):
+            return payload.error_response(ODataError("forbidden", "Forbidden"))
+        if isinstance(err, TenantError) and err.code == 503:
+            self.logger.error("OData definition store unavailable: %s", err.error_code)
+            return payload.error_response(ODataError("unavailable", "Service Unavailable"))
         if isinstance(err, (web.HTTPUnauthorized, web.HTTPForbidden)):
             raise err
         self.logger.error("OData request failed: %s", type(err).__name__, exc_info=err)
@@ -131,41 +173,20 @@ class ODataService(QSUrlService):
         runtime = getattr(definition, "runtime", None)
         if getattr(runtime, "filtering", None) or getattr(runtime, "user_filtering", False):
             capabilities = capabilities - _FILTER_CAPABILITIES
+        if _has_own_order(runtime):
+            capabilities = capabilities - _ORDER_CAPABILITIES
         names, _ = extract_placeholders(str(getattr(runtime, "query_raw", "") or ""))
         columns = set(names or [])
         for attribute in ("conditions", "filter_options"):
             columns.update(getattr(runtime, attribute, None) or {})
         return capabilities, frozenset(columns)
 
-    async def _enforce_source_pbac(self, request: web.Request, query: QS) -> tuple[Any, Any]:
-        """Enforce ``datasource:use`` and ``driver:use`` on a built query.
-
-        Returns:
-            The datasource and driver names, when the query reports them.
-
-        Raises:
-            web.HTTPNotFound: The caller may not use the datasource or the driver.
-        """
-        datasource = getattr(getattr(getattr(query, "_qs", None), "_definition", None), "provider", None)
-        driver = getattr(getattr(query, "_provider", None), "driver", None)
-        await self._enforce_pbac(
-            request,
-            resource_type=ResourceType.DATASOURCE,
-            resource_name=datasource or "db",
-            action="datasource:use",
-        )
-        await self._enforce_pbac(
-            request,
-            resource_type=ResourceType.DRIVER,
-            resource_name=driver or "db",
-            action="driver:use",
-        )
-        return datasource, driver
-
     async def _provider_access(
         self, request: web.Request, definition: LoadedDefinition, identity: ODataIdentity
     ) -> SchemaAccess:
         """Resolve the definition's provider and enforce ``datasource:use`` and ``driver:use``.
+
+        A provider that cannot be built raises, after the probe is closed.
 
         Args:
             request: The current request.
@@ -173,7 +194,8 @@ class ODataService(QSUrlService):
             identity: The verified caller.
 
         Returns:
-            Whether access is allowed, and the cache scope when datasource and driver are known.
+            Whether access is allowed, the provider's capabilities, and the caller's
+            credential-scoped cache key when the datasource name is known.
         """
         query = QS(
             slug=definition.identity.slug,
@@ -186,18 +208,19 @@ class ODataService(QSUrlService):
         try:
             await asyncio.wait_for(query.build_provider(), QS_DESCRIBE_COLUMNS_TIMEOUT)
             try:
-                datasource, driver = await self._enforce_source_pbac(request, query)
+                datasource, _ = await self._enforce_source_use(request, query)
             except web.HTTPNotFound:
                 return SchemaAccess(False)
+            provider = query.get_source()
+            capabilities, residual_scan = provider.capabilities, provider.residual_scan
+            # Use the credential scope resolved by this probe, including driver overrides.
+            scope = query.result_cache_key(json.dumps([identity.user_id, datasource])) if datasource else None
         finally:
             try:
                 await query.close()
             except Exception:  # pylint: disable=W0703
                 self.logger.warning("Failed to close OData authorization probe for %r", definition.identity.slug)
-        scope = None
-        if datasource and driver:
-            scope = json.dumps([str(identity.user_id), str(datasource), str(driver)])
-        return SchemaAccess(True, scope)
+        return SchemaAccess(True, scope, capabilities, residual_scan)
 
     async def _visible_schemas(self, request: web.Request) -> list[EntitySchema]:
         """Return the schemas of the entity sets the caller may execute."""
@@ -265,15 +288,16 @@ class ODataService(QSUrlService):
             if emit:
                 ir["sort"] = [{"column": column, "order": "desc" if desc else "asc"} for column, desc in order]
                 ir["limit"], ir["offset"] = fetch, offset
-                capabilities, residual_scan = await self.resolve_capabilities(request, slug, None)
-                pushable, residual_columns = self._pushdown_limits(definition, capabilities)
+                pushable, residual_columns = self._pushdown_limits(definition, access.capabilities)
                 conditions, plan = split(
                     ir,
                     pushable,
-                    residual_scan=residual_scan,
+                    residual_scan=access.residual_scan,
                     strict_literals=True,
                     residual_columns=residual_columns,
                 )
+                if plan.filter is not None:
+                    plan = replace(plan, naive_timezone=schema.timezone)
                 self.logger.debug(
                     "OData slug=%s options=%s pushdown=%s residual=%s",
                     slug,
@@ -287,7 +311,7 @@ class ODataService(QSUrlService):
                 # Authorize the object that runs, not only the earlier probe (spec §2 step 5).
                 await query.build_provider()
                 try:
-                    await self._enforce_source_pbac(request, query)
+                    await self._enforce_source_use(request, query)
                 except web.HTTPNotFound as err:
                     raise ODataError("not_found", _NOT_FOUND) from err
                 rows = await self._rows(query)

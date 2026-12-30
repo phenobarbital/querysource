@@ -24,6 +24,7 @@ from ..interfaces.protected_tables import ProtectedTableError, ensure_sql_writab
 
 # Output
 from ..outputs import DataOutput
+from ..semantic.exceptions import SemanticFieldDenied
 from ..tenant_errors import TenantError
 from ..tenants import QueryIdentity
 from ..types import graph_ouputs, mime_supported
@@ -104,6 +105,16 @@ class QueryService(AbstractHandler):
             resource_name=driver,
             action="driver:use",
         )
+        # A driver option may also name a registered datasource, whose credentials the SQL then uses.
+        await self._enforce_named_datasource(request, driver)
+        if driver == "pg_admin":
+            # pg_admin connects with the full-access DB* credentials.
+            await self._enforce_pbac(
+                request,
+                resource_type=ResourceType.DATASOURCE,
+                resource_name="pg_admin",
+                action="datasource:use",
+            )
         if query := await self.get_source(
                 request,
                 slug=None,
@@ -333,7 +344,7 @@ class QueryService(AbstractHandler):
             ):
                 try:
                     await query.build_provider()
-                except UserFilterDenied as err:
+                except (UserFilterDenied, SemanticFieldDenied) as err:
                     # FEAT-184: generic 403, never naming the rule that failed.
                     raise self.Error(
                         message=str(err),
@@ -376,28 +387,7 @@ class QueryService(AbstractHandler):
                         exception=ex
                     ) from ex
                 # PBAC: enforce datasource:use and driver:use after provider is resolved.
-                _ds_name = getattr(
-                    getattr(getattr(query, '_qs', None), '_definition', None),
-                    'provider',
-                    'db'
-                ) or 'db'
-                _drv_name = getattr(
-                    getattr(query, '_provider', None),
-                    'driver',
-                    'db'
-                ) or 'db'
-                await self._enforce_pbac(
-                    request,
-                    resource_type=ResourceType.DATASOURCE,
-                    resource_name=_ds_name,
-                    action="datasource:use",
-                )
-                await self._enforce_pbac(
-                    request,
-                    resource_type=ResourceType.DRIVER,
-                    resource_name=_drv_name,
-                    action="driver:use",
-                )
+                await self._enforce_source_use(request, query)
                 # query columns
                 if not queryformat:
                     if ctype := query.accepts():
@@ -476,7 +466,7 @@ class QueryService(AbstractHandler):
             ):
                 try:
                     await query.build_provider()
-                except UserFilterDenied as err:
+                except (UserFilterDenied, SemanticFieldDenied) as err:
                     # FEAT-184: generic 403, never naming the rule that failed.
                     response_obj = {
                         'status': 'error',
@@ -508,6 +498,7 @@ class QueryService(AbstractHandler):
                         exception=err,
                         code=503
                     )
+                await self._enforce_source_use(request, query)
                 # query columns
                 try:
                     columns = await query.columns()
@@ -629,7 +620,7 @@ class QueryService(AbstractHandler):
             ):
                 try:
                     await query.build_provider()
-                except UserFilterDenied as err:
+                except (UserFilterDenied, SemanticFieldDenied) as err:
                     # FEAT-184: generic 403, never naming the rule that failed.
                     response_obj = {
                         'status': 'error',
@@ -661,6 +652,7 @@ class QueryService(AbstractHandler):
                         exception=err,
                         code=503
                     )
+                await self._enforce_source_use(request, query)
                 # query columns
                 try:
                     columns = await query.columns()
@@ -763,6 +755,8 @@ class QueryService(AbstractHandler):
                 request, slug, conditions, driver=args, tenant=tenant,
                 definition=request.get('qs_definition'),
             )
+            await query.build_provider()
+            await self._enforce_source_use(request, query)
             result, error = await query.dry_run()
             if error:
                 works = False
@@ -799,9 +793,11 @@ class QueryService(AbstractHandler):
                     content_type='text/plain'
                 )
 
+        except web.HTTPException:
+            raise
         except ProtectedTableError as err:
             raise self.Error(message=str(err), exception=err, code=403) from err
-        except UserFilterDenied as err:
+        except (UserFilterDenied, SemanticFieldDenied) as err:
             # FEAT-184: generic 403, never naming the rule that failed.
             raise self.Error(
                 message=str(err),

@@ -72,7 +72,7 @@ def normalize_value(value: Any, edm: str, *, tz: tzinfo = timezone.utc) -> Any:
         tz: Zone in which a naive datetime is interpreted.
 
     Returns:
-        None for None/NaN; ISO text for dates and times; Decimal in plain notation; JSON text for
+        None for None/NaN/NaT; ISO text for dates and times; Decimal in plain notation; JSON text for
         dict and list; base64url text for bytes; the value unchanged otherwise.
     """
     if edm == "Edm.DateTimeOffset":
@@ -82,6 +82,8 @@ def normalize_value(value: Any, edm: str, *, tz: tzinfo = timezone.utc) -> Any:
     if isinstance(value, float) and not math.isfinite(value):
         return None
     if isinstance(value, datetime):
+        if value != value:  # pandas NaT is a datetime that cannot be converted between zones.
+            return None
         if value.tzinfo is None or value.utcoffset() is None:
             value = value.replace(tzinfo=tz)
         return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")

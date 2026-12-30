@@ -29,6 +29,8 @@ from ...interfaces.source_hooks import (
     pop_hooks,
 )
 from ...ownership_logging import ownership_fields
+from ...semantic.exceptions import SemanticFieldDenied
+from ...semantic.governance import principal_from_session
 from ...tenant_errors import TenantError
 from ..base import BaseQuery
 from .operators.filter import Filter
@@ -69,6 +71,21 @@ _HOOKS_LOCATION_ERROR = "hooks are only supported on PostgreSQL 'queries' entrie
 def _declares_hooks(cfg: object) -> bool:
     """True when a source entry dict carries a ``pre-hook`` or ``post-hook`` key."""
     return isinstance(cfg, dict) and any(key in cfg for key in HOOK_KEYS)
+
+
+def _has_raw_child(queries: object) -> bool:
+    """Tell whether any pipeline entry carries inline SQL instead of a stored slug.
+
+    Args:
+        queries: The ``queries`` mapping of a pipeline; other types count as empty.
+
+    Returns:
+        True when at least one entry has ``query`` and no ``slug``.
+    """
+    return isinstance(queries, dict) and any(
+        isinstance(cfg, dict) and "query" in cfg and not cfg.get("slug")
+        for cfg in queries.values()
+    )
 
 
 #: Keys that decide which query runs, where and as whom. Only the pipeline entry may set them.
@@ -385,9 +402,10 @@ class MultiQS(BaseQuery):
             definition: "LoadedDefinition | None" = None,
             principal: "QSPrincipal | None" = None,
             identity_context: "SourceIdentityContext | None" = None,
+            credential_context: tuple | None = None,
             keyed_body_validator: "Callable[[Mapping[str, Any]], None] | None" = None,
             authorize: "Callable[[dict, dict, list, dict], Awaitable[None]] | None" = None,
-            authorize_children: "Callable[[Mapping[str, LoadedDefinition]], Awaitable[None]] | None" = None,
+            authorize_children: "Callable[[Mapping[str, LoadedDefinition], Mapping[str, Any]], Awaitable[None]] | None" = None,
             **kwargs
     ):
         super().__init__(
@@ -432,12 +450,14 @@ class MultiQS(BaseQuery):
         self._user_session = user_session
         # FEAT-159: delegated-credential context resolved by sources' prepare() on this loop.
         self._identity_context = identity_context
+        # Children carry no request: ``(app, session)`` picks their database credentials.
+        self._credential_context = credential_context
         # Awaited with the loaded (queries, files, sources, options) before any source starts;
         # it raises to refuse the whole run. The HTTP handler sets it for stored slugs.
         self._authorize = authorize
         # Keyed HTTP runs only: called with the loaded child mapping before any owner check.
         self._keyed_body_validator = keyed_body_validator
-        # Keyed HTTP runs only: awaited with the loaded child definitions before any source starts.
+        # HTTP runs: awaited with loaded child definitions and raw child configuration before any source starts.
         self._authorize_children = authorize_children
         # FEAT-101: track names of queries dispatched to remote qworker.
         self._remote_queries: list = []
@@ -576,6 +596,20 @@ class MultiQS(BaseQuery):
             return build_hooks(pre, post)
         except GuardedSQLError as err:
             raise DriverError(f"{name}: {err}") from err
+
+    def _child_claims(self, principal: "QSPrincipal | None") -> dict[str, Any]:
+        """Return the session claims of ``principal``, or ``{}`` when they describe somebody else.
+
+        Args:
+            principal: The identity a child runs as.
+
+        Returns:
+            The raw session userinfo when its ``user_id`` is the principal's, else ``{}``.
+        """
+        if principal is None or principal.is_authz:
+            return {}
+        claims = session_userinfo(self._user_session)
+        return claims if str(claims.get("user_id")) == str(principal.user_id) else {}
 
     async def _preflight_principal(self) -> None:
         """With a principal: enforce slug:execute for every stored child slug in self._queries,
@@ -849,7 +883,7 @@ class MultiQS(BaseQuery):
 
         if self._authorize_children is not None:
             # The definitions the children will execute: nothing is re-read after this check.
-            await self._authorize_children(child_definitions)
+            await self._authorize_children(child_definitions, self._queries or {})
 
         if self._queries:
             for name, query in self._queries.items():
@@ -910,7 +944,10 @@ class MultiQS(BaseQuery):
                         )
                     self._remote_queries.append(name)
                 # Row rules may read claims the principal does not carry.
-                claims = session_userinfo(self._user_session) if self._principal is not None else {}
+                # self._principal stays as it is: it switches the keyed-only preflight and
+                # error collapsing, which session callers do not get.
+                child_principal = self._principal or principal_from_session(self._user_session)
+                claims = self._child_claims(child_principal)
                 try:
                     t = ThreadQuery(
                         name, query, self._request, self._queue,
@@ -924,8 +961,13 @@ class MultiQS(BaseQuery):
                         store=resolved_stores.get(name),
                         definition=child_definitions.get(name),
                         hooks=hooks,
-                        principal=self._principal,
+                        principal=child_principal,
                         **({"userinfo": claims} if claims else {}),
+                        **(
+                            {"credential_context": self._credential_context}
+                            if self._credential_context
+                            else {}
+                        ),
                     )
                 except Exception as ex:
                     raise self.Error(
@@ -1050,6 +1092,9 @@ class MultiQS(BaseQuery):
                                 reason_code=t.exc.reason_code,
                                 slug=t.exc.slug,
                             ) from t.exc
+                        if isinstance(t.exc, SemanticFieldDenied):
+                            # Keep the type so the handler answers as the single route does.
+                            raise SemanticFieldDenied(t.exc.field) from t.exc
                         if self._keyed_body_validator is not None and isinstance(t.exc, QueryAccessDenied):
                             # Keyed runs keep the type so the handler answers 404.
                             raise QueryAccessDenied() from t.exc

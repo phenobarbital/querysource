@@ -1,0 +1,173 @@
+{
+  "feature": "handlers-multi-tech-debt",
+  "feature_id": "FEAT-192",
+  "spec": "sdd/specs/handlers-multi-tech-debt.spec.md",
+  "type": "feature",
+  "base_branch": "dev",
+  "created_at": "2026-12-29T20:11:03Z",
+  "completed_at": "2026-12-30T00:08:56+00:00",
+  "parallel_semantics": "exclusive",
+  "validation_contract": "required",
+  "test_contract": {
+    "schema": 2,
+    "runners": [
+      {
+        "kind": "pytest",
+        "targets": [
+          "tests/datasources/test_pg_params_for.py",
+          "tests/datasources/test_driver_factory_session.py",
+          "tests/interfaces/test_credential_override.py",
+          "tests/interfaces/test_db_role_wiring.py",
+          "tests/auth/test_credentials.py",
+          "tests/tenants/test_tenant_result_cache.py",
+          "tests/handlers/test_source_use_checks.py",
+          "tests/handlers/test_queryservice_pbac_smoke.py",
+          "tests/handlers/test_multiquery_pbac_smoke.py",
+          "tests/handlers/test_multiquery_stored_preflight.py",
+          "tests/auth/test_apikey_multiquery.py",
+          "tests/multi/test_multiqs_principal.py",
+          "tests/test_multiqs_principal_propagation.py",
+          "tests/providers/test_semantic_provider.py",
+          "tests/qsurl/test_qs_residual.py",
+          "tests/auth/test_service_apikey.py",
+          "tests/auth/test_service_troctoken.py"
+        ],
+        "settings": {
+          "markers": ""
+        },
+        "tiers": [
+          "task",
+          "merge",
+          "feature"
+        ]
+      }
+    ],
+    "digest": "sha256:2a812c9e01442c264898439103a67c5b8c1af82edc353d3dcf7bdfb8901b9411"
+  },
+  "tasks": [
+    {
+      "id": "TASK-1007",
+      "slug": "credential-override-dsn",
+      "title": "Connect with the resolved per-user credentials",
+      "feature_id": "FEAT-192",
+      "feature": "handlers-multi-tech-debt",
+      "spec": "sdd/specs/handlers-multi-tech-debt.spec.md",
+      "status": "done",
+      "priority": "high",
+      "effort": "L",
+      "depends_on": [],
+      "parallel": true,
+      "parallelism_notes": "no dependency",
+      "assigned_to": null,
+      "started_at": "2026-12-29T22:18:54+00:00",
+      "completed_at": "2026-12-29T22:44:26+00:00",
+      "file": "sdd/tasks/completed/TASK-1007-credential-override-dsn.md",
+      "verification": "verified"
+    },
+    {
+      "id": "TASK-1008",
+      "slug": "credential-scope-in-cache-key",
+      "title": "Isolate cached results by credential override",
+      "feature_id": "FEAT-192",
+      "feature": "handlers-multi-tech-debt",
+      "spec": "sdd/specs/handlers-multi-tech-debt.spec.md",
+      "status": "done",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [
+        "TASK-1007"
+      ],
+      "parallel": true,
+      "parallelism_notes": "TASK-1007: calls Connection.credential_scope, which it creates (querysource/interfaces/connections.py)",
+      "assigned_to": null,
+      "started_at": "2026-12-29T22:18:54+00:00",
+      "completed_at": "2026-12-29T22:56:14+00:00",
+      "file": "sdd/tasks/completed/TASK-1008-credential-scope-in-cache-key.md",
+      "verification": "verified"
+    },
+    {
+      "id": "TASK-1009",
+      "slug": "shared-source-use-checks",
+      "title": "One helper for datasource:use and driver:use",
+      "feature_id": "FEAT-192",
+      "feature": "handlers-multi-tech-debt",
+      "spec": "sdd/specs/handlers-multi-tech-debt.spec.md",
+      "status": "done",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [],
+      "parallel": true,
+      "parallelism_notes": "no dependency",
+      "assigned_to": null,
+      "started_at": "2026-12-29T22:18:54+00:00",
+      "completed_at": "2026-12-29T22:44:31+00:00",
+      "file": "sdd/tasks/completed/TASK-1009-shared-source-use-checks.md",
+      "verification": "verified"
+    },
+    {
+      "id": "TASK-1010",
+      "slug": "multiquery-child-authorization",
+      "title": "Check sources for every MultiQuery child and tighten grants",
+      "feature_id": "FEAT-192",
+      "feature": "handlers-multi-tech-debt",
+      "spec": "sdd/specs/handlers-multi-tech-debt.spec.md",
+      "status": "done",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [
+        "TASK-1009"
+      ],
+      "parallel": true,
+      "parallelism_notes": "TASK-1009: calls AbstractHandler._enforce_sources, which it creates (querysource/handlers/abstract.py)",
+      "assigned_to": null,
+      "started_at": "2026-12-29T22:18:54+00:00",
+      "completed_at": "2026-12-29T23:04:21+00:00",
+      "file": "sdd/tasks/completed/TASK-1010-multiquery-child-authorization.md",
+      "verification": "verified"
+    },
+    {
+      "id": "TASK-1011",
+      "slug": "child-identity-and-credentials",
+      "title": "Give MultiQuery children the caller's identity and credentials",
+      "feature_id": "FEAT-192",
+      "feature": "handlers-multi-tech-debt",
+      "spec": "sdd/specs/handlers-multi-tech-debt.spec.md",
+      "status": "done",
+      "priority": "high",
+      "effort": "L",
+      "depends_on": [
+        "TASK-1007",
+        "TASK-1008",
+        "TASK-1010"
+      ],
+      "parallel": true,
+      "parallelism_notes": "TASK-1007: needs override_for (querysource/datasources/drivers/pg.py); TASK-1008: both modify querysource/providers/semantic.py; TASK-1010: both modify querysource/handlers/multi.py and querysource/queries/multi/__init__.py",
+      "assigned_to": null,
+      "started_at": "2026-12-29T22:18:54+00:00",
+      "completed_at": "2026-12-29T23:15:29+00:00",
+      "file": "sdd/tasks/completed/TASK-1011-child-identity-and-credentials.md",
+      "verification": "verified"
+    },
+    {
+      "id": "TASK-1012",
+      "slug": "keyed-denial-404-and-docs",
+      "title": "Answer 404 for real keyed child denials; document the new rules",
+      "feature_id": "FEAT-192",
+      "feature": "handlers-multi-tech-debt",
+      "spec": "sdd/specs/handlers-multi-tech-debt.spec.md",
+      "status": "done",
+      "priority": "medium",
+      "effort": "M",
+      "depends_on": [
+        "TASK-1011"
+      ],
+      "parallel": false,
+      "parallelism_notes": "TASK-1011: both modify querysource/handlers/multi.py. Exclusive: edits tests/conftest.py, which every other test loads",
+      "assigned_to": null,
+      "started_at": "2026-12-29T22:18:54+00:00",
+      "completed_at": "2026-12-29T23:30:10+00:00",
+      "file": "sdd/tasks/completed/TASK-1012-keyed-denial-404-and-docs.md",
+      "verification": "verified"
+    }
+  ]
+}

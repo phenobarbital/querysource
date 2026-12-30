@@ -1,6 +1,8 @@
-"""Unit tests for pgDriver.params_for() and credential_prefix (TASK-636)."""
-import pytest
+"""Unit tests for pgDriver.override_for() and credential_prefix (TASK-636)."""
 from unittest.mock import MagicMock
+
+import pytest
+
 from querysource.auth.credentials import ResolvedCredentials
 from querysource.datasources.drivers.pg import pgDriver
 
@@ -14,67 +16,47 @@ def driver():
     return d
 
 
-class TestParamsFor:
-    def test_no_app_falls_back_to_params(self, driver):
-        """params_for(app=None) returns same dict as params()."""
-        assert driver.params_for(session={"username": "x"}, app=None) == driver.params()
+class TestOverrideFor:
+    def test_no_app_is_no_override(self, driver):
+        """override_for(app=None) keeps the datasource's own credentials."""
+        assert driver.override_for({"username": "x"}, None) is None
 
-    def test_no_resolver_falls_back(self, driver):
-        """params_for with app dict but no credential_resolver falls back."""
-        app = {}  # no 'credential_resolver'
-        assert driver.params_for(session={"username": "x"}, app=app) == driver.params()
-
-    def test_resolver_none_falls_back(self, driver):
-        """When resolver.resolve() returns None, fall back to params()."""
-        resolver = MagicMock()
-        resolver.resolve = MagicMock(return_value=None)
-        app = {"credential_resolver": resolver}
-        assert driver.params_for(session={"username": "x"}, app=app) == driver.params()
-        resolver.resolve.assert_called_once_with(
-            prefix="PG", session={"username": "x"}, credential_profile=None,
-        )
+    def test_no_resolver_is_no_override(self, driver):
+        """An app without 'credential_resolver' gives no override."""
+        assert driver.override_for({"username": "x"}, {}) is None
 
     def test_resolver_returns_creds(self, driver):
-        """When resolver returns ResolvedCredentials, map to params() shape."""
-        resolver = MagicMock()
-        resolver.resolve = MagicMock(return_value=ResolvedCredentials(
+        """A user override is returned as resolved."""
+        resolved = ResolvedCredentials(
             host="resolved-host", port=6543, user="ru", password="rp",
             database="rd", source="user-override",
-        ))
-        app = {"credential_resolver": resolver}
-        result = driver.params_for(session={"username": "x"}, app=app)
-        assert result == {
-            "host": "resolved-host", "port": 6543,
-            "username": "ru", "password": "rp", "database": "rd",
-        }
-
-    def test_resolver_exception_falls_back(self, driver):
-        """resolver.resolve() raising must not propagate — fall back to params()."""
+        )
         resolver = MagicMock()
-        resolver.resolve = MagicMock(side_effect=RuntimeError("boom"))
-        app = {"credential_resolver": resolver}
-        # Should fall back, not raise:
-        assert driver.params_for(session={"username": "x"}, app=app) == driver.params()
+        resolver.resolve.return_value = resolved
+        assert driver.override_for({"username": "x"}, {"credential_resolver": resolver}) is resolved
+
+    def test_default_tier_is_excluded(self, driver):
+        """Default-tier credentials are never an override."""
+        resolver = MagicMock()
+        resolver.resolve.return_value = ResolvedCredentials(
+            host="h2", port=1, user="u2", password="p2", database="d2", source="default:PG",
+        )
+        assert driver.override_for({"username": "x"}, {"credential_resolver": resolver}) is None
+
+    def test_resolver_exception_is_no_override(self, driver):
+        """resolver.resolve() raising must not propagate."""
+        resolver = MagicMock()
+        resolver.resolve.side_effect = RuntimeError("boom")
+        assert driver.override_for({"username": "x"}, {"credential_resolver": resolver}) is None
 
     def test_credential_profile_extracted_from_userinfo(self, driver):
         """credential_profile is pulled from session userinfo and forwarded."""
         resolver = MagicMock()
-        resolver.resolve = MagicMock(return_value=None)
-        app = {"credential_resolver": resolver}
+        resolver.resolve.return_value = None
         session = {"user": {"credential_profile": "analytics-readonly"}}
-        driver.params_for(session=session, app=app)
+        driver.override_for(session, {"credential_resolver": resolver})
         resolver.resolve.assert_called_once_with(
             prefix="PG", session=session, credential_profile="analytics-readonly",
-        )
-
-    def test_session_none_safe(self, driver):
-        """params_for(session=None) does not raise even with a resolver present."""
-        resolver = MagicMock()
-        resolver.resolve = MagicMock(return_value=None)
-        app = {"credential_resolver": resolver}
-        assert driver.params_for(session=None, app=app) == driver.params()
-        resolver.resolve.assert_called_once_with(
-            prefix="PG", session=None, credential_profile=None,
         )
 
 

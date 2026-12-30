@@ -11,6 +11,7 @@ from functools import partial
 from datamodel.typedefs import NullDefault, SafeDict
 from ..exceptions import EmptySentence
 from ..types.validators import Entity, field_components
+from .filter_values import has_between_prefix, is_canonical_between
 from .sql cimport SQLParser
 
 # Try to import Rust extension for accelerated parsing
@@ -112,11 +113,9 @@ cdef class CQLParser(SQLParser):
                             where_cond.append(f"{key} IN ({val})")
                 elif isinstance(value, (str, int)):
                     str_value = str(value)
-                    if "BETWEEN" in str_value:
-                        # SECURITY: Reject BETWEEN clauses with injection markers
-                        upper_val = str_value.upper()
-                        if ('--' in str_value or '/*' in str_value or ';' in str_value
-                                or 'UNION' in upper_val or 'SELECT' in upper_val):
+                    if has_between_prefix(str_value):
+                        # SECURITY (FEAT-191): splice only the canonical form parse_between emits.
+                        if not is_canonical_between(str_value):
                             continue
                         where_cond.append(f"({key} {str_value})")
                     elif value in ('null', 'NULL'):

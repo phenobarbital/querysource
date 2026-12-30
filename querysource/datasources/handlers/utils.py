@@ -5,7 +5,7 @@ from navigator.views import BaseHandler
 
 from ...exceptions import DriverException
 from ..drivers import SUPPORTED
-from .datasource import _mask_text, _redact_value
+from .datasource import _mask_text, _redact_value, _secret_values
 
 
 class DatasourceDrivers(BaseHandler):
@@ -45,7 +45,7 @@ class DatasourceDrivers(BaseHandler):
         except (TypeError, DriverError) as err:
             return self.error(
                 request,
-                str(err),
+                _mask_text(str(err)),
                 state=400
             )
         headers = {
@@ -60,7 +60,7 @@ class DatasourceDrivers(BaseHandler):
         except (TypeError, DriverError) as err:
             return self.error(
                 request,
-                str(err),
+                _mask_text(str(err)),
                 state=400
             )
         # get connection parameters from data:
@@ -95,7 +95,7 @@ class DatasourceDrivers(BaseHandler):
         except (TypeError, DriverError) as err:
             return self.error(
                 request,
-                str(err),
+                _mask_text(str(err)),
                 state=400
             )
         # get connection parameters from data:
@@ -112,6 +112,7 @@ class DatasourceDrivers(BaseHandler):
                 f'Connection params are invalid for this driver: {driver}',
                 state=401
             )
+        secrets = _secret_values(params)
         result = None
         errors = None
         state = False
@@ -130,7 +131,7 @@ class DatasourceDrivers(BaseHandler):
                 )
             except (RuntimeError, TypeError) as ex:
                 return self.critical(
-                    response=f"Error loading AsyncDB driver {cls.driver}: {ex}",
+                    response=f"Error loading AsyncDB driver {cls.driver}: {_mask_text(str(ex), secrets)}",
                     state=500
                 )
             except (ProviderError, DriverError) as ex:
@@ -138,7 +139,7 @@ class DatasourceDrivers(BaseHandler):
                     "driver": cls.driver,
                     "params": _redact_value(cls.get_parameters()),
                     "connected": state,
-                    "errors": _mask_text(str(ex))
+                    "errors": _mask_text(str(ex), secrets)
                 }
                 return self.error(
                     response=response,
@@ -159,7 +160,7 @@ class DatasourceDrivers(BaseHandler):
                     "driver": cls.driver,
                     "params": _redact_value(cls.get_parameters()),
                     "connected": state,
-                    "errors": _mask_text(str(ex))
+                    "errors": _mask_text(str(ex), secrets)
                 }
                 return self.error(
                     response=response,
@@ -170,7 +171,7 @@ class DatasourceDrivers(BaseHandler):
                     "driver": cls.driver,
                     "params": _redact_value(cls.get_parameters()),
                     "connected": state,
-                    "errors": _mask_text(str(ex))
+                    "errors": _mask_text(str(ex), secrets)
                 }
                 return self.error(
                     response=response,
@@ -180,7 +181,7 @@ class DatasourceDrivers(BaseHandler):
             "driver": cls.driver,
             "params": _redact_value(cls.get_parameters()),
             "connected": state,
-            "errors": _mask_text(str(errors)) if errors else errors
+            "errors": _mask_text(str(errors), secrets) if errors else errors
         }
         headers = {
             'X-STATUS': 'OK',

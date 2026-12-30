@@ -21,6 +21,7 @@ from .schema import ROWID, EntitySchema
 ODATA_JSON: str = "application/json;odata.metadata=minimal;charset=utf-8"
 ODATA_HEADERS: dict[str, str] = {"OData-Version": "4.0"}
 LINK_OPTIONS: tuple[str, ...] = ("$select", "$filter", "$orderby", "$top", "$skip", "$count", "$format")
+MAX_OFFSET: int = 2**63 - 1
 
 
 def context_url(base_url: str, schema: EntitySchema, select: Sequence[str] | None) -> str:
@@ -46,6 +47,8 @@ def effective_order(schema: EntitySchema, sort: Sequence[tuple[str, bool]]) -> l
 
 def page_window(top: int | None, skip: int, returned: int, page_size: int) -> tuple[int, int, int]:
     """Return offset, maximum emitted rows, and fetch size including lookahead."""
+    if skip + returned > MAX_OFFSET:
+        raise ODataError("parse", "The requested window is out of range.", target="$skip")
     emit = page_size if top is None else min(page_size, max(0, top - returned))
     return skip + returned, emit, emit + 1
 
@@ -76,7 +79,7 @@ def decode_skiptoken(
         if (
             type(offset) is not int
             or offset <= 0
-            or offset > 2**63 - 1
+            or offset > MAX_OFFSET
             or value["f"] != _fingerprint(schema, query, order)
             or ("$top" in query and offset >= int(query["$top"]))
         ):
@@ -115,7 +118,8 @@ def build_collection(
                 value = first_rowid + index
             elif prop.virtual and schema.partition_column and prop.name == f"{schema.partition_column}_date":
                 value = parse_timestamp(row.get(prop.column))
-                if isinstance(value, datetime):
+                # Leave NaT for normalize_value to serialize as null.
+                if isinstance(value, datetime) and value == value:
                     if value.tzinfo is None or value.utcoffset() is None:
                         value = value.replace(tzinfo=zone)
                     value = value.astimezone(zone).date()

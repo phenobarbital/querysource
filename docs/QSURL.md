@@ -216,6 +216,26 @@ any provider — phase 1 answers `400 unsupported` naming the capability:
 {"kind": "unsupported", "offset": 0, "message": "capability `functions` is not supported by any provider in this release", "found": null, "expected": [], "pointer": ""}
 ```
 
+### Literals evaluated in memory
+
+A string literal is data, but the dialect parsers read some text as syntax.
+Such a condition is not pushed down; it goes to the `ResidualPlan` instead:
+
+- text starting with one of ``! @ | & < > $ ~ ^ ? * # ( [ {`` or a quote
+  (`'!x'`, `'@today'`, `'{x}'`);
+- the words `null`, `none`, `true`, `false`, `CURRENT_DATE` and
+  `CURRENT_TIMESTAMP`, in any case;
+- text starting with `BETWEEN ` or `NOT BETWEEN `, and function keywords such
+  as `TODAY`;
+- a list holding any of the above or date-like text (`YYYY-MM-DD...`), or headed
+  by an operator word such as `is not`.
+
+For example, `s?note='null'` compares `note` with the text `null` in memory; it
+is not an `IS NULL` check. Other values (`'O''Brien'`, `'12345'`, `!='x'`) are
+still pushed down, and the text operators and null checks are not affected. On a
+`residual_scan=False` provider, a query left with nothing pushed down fails with
+the `cost` error described below.
+
 ## Cost guard
 
 Two independent guards keep a qsurl query from becoming an unbounded scan:
@@ -231,6 +251,11 @@ Two independent guards keep a qsurl query from becoming an unbounded scan:
 ```json
 {"kind": "cost", "offset": 0, "message": "residual-only filter on a provider that forbids scans (residual_scan=False); push down at least one condition", "found": null, "expected": [], "pointer": ""}
 ```
+
+A query with no filter at all is not rejected, even with `residual_scan=False`:
+nothing would be read only to be discarded in memory, and the slug's own `WHERE`,
+which the guard cannot see, may already bound the read. Add `:top(n)` to limit
+the number of rows such a query returns.
 
 ## Errors
 

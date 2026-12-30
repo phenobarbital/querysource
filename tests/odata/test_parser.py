@@ -62,14 +62,43 @@ def test_tolower_text_ops(schema: EntitySchema) -> None:
 
 
 @pytest.mark.parametrize(
-    ("literal", "dtype"),
-    [("2022-08-17", "date"), ("2022-08-17T05:10:00Z", "datetime"), ("2022-08-17T05:10:00+03:30", "datetime")],
+    ("literal", "value", "dtype"),
+    [
+        ("2022-08-17", "2022-08-17", "date"),
+        ("2022-08-17T05:10:00Z", "2022-08-17T05:10:00+00:00", "datetime"),
+        ("2022-08-17T05:10:00+03:30", "2022-08-17T01:40:00+00:00", "datetime"),
+    ],
 )
-def test_date_literals_dtype(schema: EntitySchema, literal: str, dtype: str) -> None:
-    """Keep the original ISO value with the dtype used by the residual evaluator."""
+def test_date_literals_dtype(schema: EntitySchema, literal: str, value: str, dtype: str) -> None:
+    """Keep date text; write a datetime as the same instant in the slug's zone (UTC here)."""
     assert parse_filter(schema, f"created_at eq {literal}") == {
-        "and": [{"column": "created_at", "expression": "==", "value": literal, "dtype": dtype}]
+        "and": [{"column": "created_at", "expression": "==", "value": value, "dtype": dtype}]
     }
+
+
+@pytest.mark.parametrize(
+    ("literal", "value"),
+    [
+        ("2024-01-15T12:00:00Z", "2024-01-15T07:00:00-05:00"),
+        ("2024-07-15T12:00:00Z", "2024-07-15T08:00:00-04:00"),
+        ("2024-03-10T07:30:00Z", "2024-03-10T03:30:00-04:00"),
+        ("2024-01-15T12:00:00.250+02:00", "2024-01-15T05:00:00.250000-05:00"),
+        ("2024-01-15T12:00:00.0000001+02:00", "2024-01-15T05:00:00.0000001-05:00"),
+    ],
+)
+def test_datetime_literal_in_slug_zone(schema: EntitySchema, literal: str, value: str) -> None:
+    """A datetime literal reaches the IR as local time of the slug's zone, across daylight saving."""
+    local = schema.model_copy(update={"timezone": "America/New_York"})
+    assert parse_filter(local, f"created_at ge {literal}") == {
+        "and": [{"column": "created_at", "expression": ">=", "value": value, "dtype": "datetime"}]
+    }
+    for condition in (
+        f"created_at in ({literal}, {literal})",
+        f"created_at eq {literal} or created_at eq {literal}",
+    ):
+        assert parse_filter(local, condition) == {
+            "and": [{"column": "created_at", "expression": "==", "value": [value, value], "dtype": "datetime"}]
+        }
 
 
 @pytest.mark.parametrize(

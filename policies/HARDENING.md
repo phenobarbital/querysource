@@ -51,6 +51,29 @@ cometido de la API *describe*. Sin `slug:view` la respuesta es 404.
 
 > `effect` debe ir en **minúsculas** (`allow` / `deny`).
 
+> **Políticas que no cargan (FEAT-196)**: si una política declarada en el directorio
+> no se puede cargar (por ejemplo, un recurso que no es texto como `5` o `null`),
+> QuerySource rechaza el directorio al arrancar en vez de continuar sin ella.
+
+> **Exclusiones con `!` (FEAT-196)**: un recurso que empieza por `!` (por ejemplo `"!slug:secret"`)
+> **no está soportado**. QuerySource rechaza el directorio de políticas al arrancar
+> (`PBAC bootstrap failed ...`, y con `QS_PBAC_STRICT_BOOT` el servicio no inicia).
+> Para excluir un recurso, escribe una política `deny` aparte con mayor `priority`
+> que el `allow`, con **las mismas `actions`** que este (las que no liste el `deny`
+> siguen concedidas) y con `enforcing: true` si el `allow` es `enforcing` (§1).
+
+```yaml
+# Excluye `secret` de un allow sobre `slug:*` con actions execute y list.
+- name: deny_secret_slug
+  effect: deny
+  resources: ["slug:secret"]
+  actions: ["slug:execute", "slug:list"]
+  subjects:
+    groups: ["*"]
+  priority: 110        # mayor que la del allow
+  enforcing: true      # necesario si el allow es enforcing
+```
+
 ### Escritura de datasources (FEAT-185)
 
 Las operaciones `PUT`, `POST` y `DELETE` sobre cualquier endpoint de
@@ -322,8 +345,9 @@ La aplicación de `app.py` añade `navigator_auth.backends.APIKeyAuth` a los
 backends configurados. Al integrar QS en otra aplicación, habilita ese
 backend y mantén las rutas de consultas fuera de las exclusiones de auth.
 Envía la clave en la cabecera `X-API-KEY` en cada GET o POST a
-`/api/v1/service/queries/{slug}`. Esta ruta reserva el segmento literal
-`service` y usa el almacén por defecto. Para un tenant llamado `service`,
+`/api/v1/service/queries/{slug}` o, para un MultiQuery guardado con
+`provider: multi`, a `/api/v3/queries/{slug}`. Ambas rutas usan el almacén
+por defecto. La primera reserva el segmento literal `service`. Para un tenant llamado `service`,
 usa `/api/v1/queries/service/{slug}` con sesión o bearer.
 
 La clave no crea sesión. QS evalúa `slug:execute`, `datasource:use`,
@@ -335,6 +359,35 @@ con clave si existe una concesión explícita (ver «MultiQuery guardado con cla
 API»). Las sesiones y bearer conservan sus controles habituales.
 
 ### MultiQuery guardado con clave API
+
+#### Informes desde Power BI
+
+Para `GET` o `POST /api/v3/queries/sales_report`, instala `navigator-auth`
+1.1.3 o posterior con `navigator_auth.rs_pep.SOURCE_NETWORKS_V1` activo.
+Configura el proceso que ejecuta `AuthHandler` y reinicia sus workers.
+
+```dotenv
+ABAC_POWERBI_ENABLED=true
+POWERBI_SERVICE_TAGS=PowerBI
+QS_PBAC_ENABLED=true
+```
+
+Adapta [powerbi_multiquery.yaml](../docs/powerbi_multiquery.yaml) y copia
+el archivo a `QS_POLICY_PATH` junto a `apikeys.yaml`. Sustituye el slug, el
+`user_id` y el `device_id` por los del informe y la clave. La regla de prioridad
+201 permite `slug:execute` al grupo `powerbi_users` desde la red de Power BI.
+La de prioridad 200 deniega las demás claves para ese slug, incluso si hay
+permisos generales de menor prioridad. La de prioridad 600 concede
+`slug:multi_execute` al dispositivo registrado. El propietario necesita además
+los permisos de cada hija, datasource y driver. Estas reglas se aplican
+también al mismo slug por la ruta de servicio v1.
+
+Si hay un proxy inverso, configura solo sus direcciones en
+`ALLOWED_IP_TRUSTED_PROXIES` y comprueba la IP de salida del gateway.
+Para exigir siempre la clave, evita habilitar `powerbi` o `authz_powerbi`
+en `AUTHORIZATION_BACKENDS`, ya que permiten acceso por IP sin sesión.
+
+#### Permisos y límites de las claves
 
 1. **Acciones concedibles.** En la fase 1, una concesión puede incluir estas
    cuatro acciones, siempre sobre el slug padre exacto:
@@ -389,12 +442,39 @@ API»). Las sesiones y bearer conservan sus controles habituales.
    #   enforcing: true
    ```
 
-   Además, igual que en una consulta guardada individual, la cuenta propietaria
-   necesita `datasource:use` sobre el datasource de cada consulta hija (`db` si
-   la definición no nombra otro) y `driver:use` sobre `driver:db`. Una
-   denegación para claves sobre cualquiera de esos recursos responde 404 antes
-   de iniciar los hijos. El nombre del driver es siempre `db`, también en la
-   ruta individual, así que una política sobre otro nombre de driver no aplica.
+   Además, igual que en una consulta guardada individual, cada llamada HTTP
+   necesita `datasource:use` y `driver:use` sobre cada consulta hija, incluidas
+   las hijas SQL en línea, antes de iniciar los hijos. Para resolver los nombres,
+   `db` usa `driver:db`; un datasource registrado usa su propio driver; cualquier
+   otro proveedor usa su propio nombre. En una solicitud con clave, una
+   denegación de estos recursos responde 404 en la comprobación previa. Una
+   denegación de filtro de filas durante la ejecución también responde 404 para
+   la clave, mientras que la misma denegación conserva 403 para una sesión o un
+   bearer; otros hijos y sus hooks concedidos pueden haber empezado ya.
+
+   Una hija semántica se comprueba con el datasource que nombra su recurso (o
+   `datasource:default` si no nombra ninguno) y el driver de ese datasource, no
+   con `semantic`. Ejecutar SQL libre con el driver `pg_admin`, como hija raw o
+   en las rutas de consulta individual, exige además `datasource:use` sobre
+   `pg_admin` (hoy `asyncdb` no incluye un backend `pg_admin`, así que esa
+   conexión falla antes de ejecutar SQL). En la ruta raw, un `driver` que nombra
+   un datasource registrado exige `datasource:use` sobre él. Las rutas qsurl,
+   OData, `test_slug`, de columnas y del executor comprueban el datasource y el
+   driver igual que la consulta individual.
+
+   Las variables `PG_<USER>_*` y `PG_<PROFILE>_*` ahora son efectivas. Un
+   datasource con nombre conserva su host, puerto y base de datos de destino;
+   el override solo puede cambiar las credenciales compatibles. El override de
+   usuario tiene prioridad sobre `QS_MULTIQUERY_USER`, por lo que ese usuario
+   debe ser de solo lectura. Los nombres de usuario y de perfil comparten
+   espacio de nombres: si colisionan, y también cuando las variantes `a.b`,
+   `a-b` y `a_b` se normalizan al mismo nombre, se seleccionan las mismas
+   credenciales.
+
+   Antes de actualizar, revise lo siguiente. Las definiciones con `provider: db` no reciben overrides. Los
+   hijos ejecutados en un worker remoto conectan con las credenciales del
+   worker. Una política que concede `driver:use` solo sobre `driver:db` deja de
+   cubrir las consultas que usan otros drivers.
 
 6. **Rotación.** Una clave rotada recibe un `device_id` nuevo y pierde las
    concesiones anteriores. Actualiza la política con el nuevo par
@@ -402,14 +482,18 @@ API»). Las sesiones y bearer conservan sus controles habituales.
    concesión del dispositivo anterior.
 
 7. **Respuestas de error.** Una solicitud con clave que no supera la validación
-   del cuerpo responde 400. Una evidencia de política ausente, insegura o
+   del cuerpo responde 400. La evidencia de política ausente, insegura o
    inconclusa, un componente no compatible o un permiso que no constituye una
    concesión exacta responde 403. Una denegación ordinaria de la política,
    incluida la denegación predeterminada de una clave sin concesión, responde
-   404. Los rechazos de la comprobación previa ocurren antes de iniciar los hijos. Si un
-   hijo es denegado durante su ejecución, también responde 404 y no se ejecutan
-   las transformaciones ni los destinos, pero otros hijos y sus hooks concedidos
-   pueden haberse ejecutado ya; la respuesta no revierte sus efectos.
+   404. Estos estados corresponden, respectivamente, a la validación del cuerpo,
+   a los rechazos inconclusos de `_authorize_key` y a sus denegaciones ordinarias;
+   una denegación de `UserFilterDenied` mantiene 403 para sesiones/bearer y se
+   transforma en 404 para una clave. Los rechazos de la comprobación previa
+   ocurren antes de iniciar los hijos. Si un hijo es denegado durante su
+   ejecución, las transformaciones y los destinos de esa ejecución no se
+   ejecutan, pero otros hijos y sus hooks concedidos pueden haberse ejecutado
+   ya; la respuesta no revierte sus efectos.
 
 8. **Cuenta de baja confianza.** Emite las claves de informes a un usuario
    dedicado y de privilegios mínimos, nunca a una cuenta personal o de

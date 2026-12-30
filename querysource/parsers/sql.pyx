@@ -33,7 +33,8 @@ COMPARISON_TOKENS = ('>=', '<=', '<>', '!=', '<', '>',)
 cdef Py_ssize_t _find_kw_at_depth(str sql, str keyword, int target_depth):
     """Locate ``keyword`` at the given parenthesis depth.
 
-    Skips content inside single-quoted string literals (with `''` escapes).
+    Skips content inside single-quoted string literals (with `''` escapes) and
+    double-quoted ones (with backslash escapes).
     Mirrors `find_keyword_at_depth` in rust/src/sql_parser.rs and is used to
     pick the *outer* GROUP BY in queries that contain CTEs or subqueries
     with their own GROUP BY clause. Returns -1 if no match is found.
@@ -42,21 +43,26 @@ cdef Py_ssize_t _find_kw_at_depth(str sql, str keyword, int target_depth):
     cdef Py_ssize_t n = len(sql)
     cdef Py_ssize_t kw_len = len(keyword)
     cdef int depth = 0
-    cdef bint in_string = False
+    cdef str quote = ''
     cdef str keyword_upper = keyword.upper()
     cdef str c
     while i < n:
         c = sql[i]
-        if in_string:
-            if c == "'":
-                if i + 1 < n and sql[i + 1] == "'":
+        if quote:
+            if quote == '"' and c == "\\":
+                # Backslash escapes the next character inside a double-quoted literal.
+                i += 2
+                continue
+            if c == quote:
+                # SQL standard: '' inside a string literal is an escaped quote
+                if quote == "'" and i + 1 < n and sql[i + 1] == "'":
                     i += 2
                     continue
-                in_string = False
+                quote = ''
             i += 1
             continue
-        if c == "'":
-            in_string = True
+        if c == "'" or c == '"':
+            quote = c
             i += 1
             continue
         if c == "(":

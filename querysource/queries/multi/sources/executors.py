@@ -76,6 +76,7 @@ class QueryExecutor(ABC):
         definition: LoadedDefinition | None = None,
         principal: "QSPrincipal | None" = None,
         userinfo: dict | None = None,
+        credential_context: tuple | None = None,
     ) -> None:
         """Put {alias: DataFrame}; route metadata never becomes SQL conditions."""
 
@@ -100,6 +101,7 @@ class LocalExecutor(QueryExecutor):
         definition: LoadedDefinition | None = None,
         principal: "QSPrincipal | None" = None,
         userinfo: dict | None = None,
+        credential_context: tuple | None = None,
     ) -> None:
         """Execute the query locally using QueryObject.
 
@@ -111,6 +113,10 @@ class LocalExecutor(QueryExecutor):
             store: Resolved QueryStore for the query.
             definition: Definition already loaded by MultiQS for this child; the
                 QueryObject reuses it instead of re-reading it.
+            principal: Identity the query runs as.
+            userinfo: Verified claims of the principal's caller, read by row filtering.
+            credential_context: ``(app, session)`` that picks database credentials
+                for a run with no request.
 
         Returns:
             None — QueryObject places the result in the queue directly.
@@ -119,6 +125,8 @@ class LocalExecutor(QueryExecutor):
         # LocalExecutor forwards resolved store into loop-local QueryObject
         tenant_selector = store.schema if store else None
         claims = {"userinfo": userinfo} if userinfo else {}
+        if credential_context:
+            claims["credential_context"] = credential_context
         query_obj = QueryObject(
             name,
             query,
@@ -184,6 +192,7 @@ class RemoteExecutor(QueryExecutor):
         definition: LoadedDefinition | None = None,
         principal: "QSPrincipal | None" = None,
         userinfo: dict | None = None,
+        credential_context: tuple | None = None,
     ) -> None:
         """Dispatch the query to a remote qworker and place the result in the queue.
 
@@ -213,6 +222,7 @@ class RemoteExecutor(QueryExecutor):
                 configured default dispatches through the unchanged
                 legacy handler; any other store dispatches through the
                 versioned handler with an owner envelope.
+            credential_context: Ignored: the qworker resolves its own credentials.
 
         Returns:
             None — the result is placed into the queue directly.

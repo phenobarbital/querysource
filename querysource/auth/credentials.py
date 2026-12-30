@@ -8,8 +8,8 @@ Implements a three-tier env-var lookup:
 
 Group-tier lookup is explicitly out of scope (FEAT-091 v1).
 """
-import os
 import logging
+import os
 from dataclasses import dataclass
 from typing import Optional
 
@@ -90,6 +90,14 @@ class CredentialResolver:
             username = session.get("username") or session.get("user_id")
             if username:
                 return str(username)
+            # Imported here to avoid an import cycle.
+            from querysource.auth.user_filter import session_userinfo
+
+            claims = session_userinfo(session)
+            if isinstance(claims, dict):
+                username = claims.get("username") or claims.get("user_id")
+                if username:
+                    return str(username)
         return None
 
     def _lookup(self, prefix: str, segment: Optional[str]) -> Optional[dict]:

@@ -3,11 +3,13 @@
 Verifies all-or-nothing pre-flight behavior: one denied slug rejects all;
 all allowed passes through; and MultiQS accepts the user_session kwarg.
 """
-import pytest
 from unittest.mock import AsyncMock, MagicMock
+
+import pytest
 from aiohttp import web
 
 from querysource.handlers.multi import QueryHandler
+from querysource.queries.multi import MultiQS
 
 
 class TestMultiQueryPreflight:
@@ -143,7 +145,44 @@ class TestMultiQSConstructor:
         assert instance._user_session == {"username": "alice"}
 
     def test_user_session_default_none(self):
-        from querysource.queries.multi import MultiQS
-
         instance = MultiQS(slug="s")
         assert getattr(instance, '_user_session', None) is None
+
+
+@pytest.mark.asyncio
+async def test_session_children_need_source_use() -> None:
+    """Stored and raw children are checked before any child can start."""
+    handler = QueryHandler.__new__(QueryHandler)
+    handler._enforce_sources = AsyncMock(side_effect=web.HTTPNotFound())
+    request = MagicMock(spec=web.Request)
+    definitions = {"stored": MagicMock(runtime=MagicMock(provider="sales"))}
+    queries = {
+        "stored": {"slug": "stored"},
+        "raw": {"query": "SELECT 1", "driver": "mysql"},
+    }
+
+    with pytest.raises(web.HTTPNotFound):
+        await handler._authorize_children(request, definitions, queries)
+
+    handler._enforce_sources.assert_awaited_once_with(
+        request, {"sales"}, {"mysql"}, set()
+    )
+
+
+@pytest.mark.asyncio
+async def test_raw_child_datasource_and_driver_are_forwarded() -> None:
+    """Raw datasource children use datasource resolution and driver-only children use driver checks."""
+    handler = QueryHandler.__new__(QueryHandler)
+    handler._enforce_sources = AsyncMock()
+    request = MagicMock(spec=web.Request)
+    queries = {
+        "raw_datasource": {"query": "SELECT 1", "datasource": "sales"},
+        "raw_driver": {"query": "SELECT 1", "driver": "mysql"},
+        "raw_default": {"query": "SELECT 1"},
+    }
+
+    await handler._authorize_children(request, {}, queries)
+
+    handler._enforce_sources.assert_awaited_once_with(
+        request, {"sales"}, {"mysql", "pg"}, set()
+    )

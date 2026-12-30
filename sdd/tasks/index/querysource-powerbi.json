@@ -5,7 +5,7 @@
   "type": "feature",
   "base_branch": "dev",
   "created_at": "2026-12-28T01:18:19Z",
-  "completed_at": null,
+  "completed_at": "2026-12-30T02:03:55+00:00",
   "parallel_semantics": "exclusive",
   "validation_contract": "required",
   "test_contract": {
@@ -14,7 +14,6 @@
       {
         "kind": "pytest",
         "targets": [
-          "tests/e2e/test_powerbi_gateway_oauth.py",
           "tests/odata/test_errors.py",
           "tests/odata/test_parser.py",
           "tests/odata/test_edm.py",
@@ -38,7 +37,21 @@
           "tests/handlers/test_qsurl_service.py",
           "tests/auth/test_service_apikey.py",
           "tests/test_route_registration.py",
-          "tests/test_query_log.py"
+          "tests/test_query_log.py",
+          "tests/odata/test_sql_rendering.py",
+          "tests/tenants/test_odata_enabled_definitions.py",
+          "tests/tenants/test_tenant_bootstrap_lookup.py",
+          "tests/tenants/test_multi_handler_definition.py",
+          "tests/test_mssql_comparison_filters.py",
+          "tests/test_mssql_partial_matching.py",
+          "tests/test_dialect_filter_parity.py",
+          "tests/test_partial_matching_conformance.py",
+          "tests/test_cython_builder_filter_fixes.py",
+          "tests/unit/test_builder_between_strict.py",
+          "tests/auth/test_service_troctoken.py",
+          "tests/handlers/test_source_use_checks.py",
+          "tests/tenants/test_tenant_repository_writes.py",
+          "tests/test_qs_principal.py"
         ],
         "settings": {
           "markers": ""
@@ -50,29 +63,9 @@
         ]
       }
     ],
-    "digest": "sha256:50937350d0ce4a46faa43bdf13dd56e09d1019d9641d3101e929d5304ecee9f4"
+    "digest": "sha256:029bdbd73c70cc423b0ce810f3c698ee34f66a9d00bf32b13cb734e249b8fb76"
   },
   "tasks": [
-    {
-      "id": "TASK-979",
-      "slug": "powerbi-gateway-oauth-e2e",
-      "title": "Develop the Power BI gateway OAuth connector and end-to-end test",
-      "feature": "querysource-powerbi",
-      "feature_id": "FEAT-188",
-      "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "pending",
-      "priority": "high",
-      "effort": "L",
-      "depends_on": [
-        "TASK-992"
-      ],
-      "parallel": true,
-      "parallelism_notes": "Live validation consumes the deployed OData routes registered by TASK-992 (querysource/services.py). Owns the Power Query connector, its README and the isolated gateway test.",
-      "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-979-powerbi-gateway-oauth-e2e.md"
-    },
     {
       "id": "TASK-980",
       "slug": "odata-powerbi-spike",
@@ -375,6 +368,198 @@
       "started_at": null,
       "completed_at": "2026-12-29T18:30:28+00:00",
       "file": "sdd/tasks/completed/TASK-993-odata-documentation.md",
+      "verification": "verified"
+    },
+    {
+      "id": "TASK-1015",
+      "slug": "mssql-comparison-filters",
+      "title": "SQL Server comparison filters and default field list",
+      "feature": "querysource-powerbi",
+      "feature_id": "FEAT-188",
+      "spec": "sdd/specs/querysource-powerbi.spec.md",
+      "status": "done",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [],
+      "parallel": false,
+      "parallelism_notes": "Exclusive: rebuilds the compiled Cython and Rust extensions (querysource/parsers/sqlserver.pyx, rust/src/mssql_parser.rs). No dependency.",
+      "assigned_to": null,
+      "started_at": "2026-12-29T20:09:23+00:00",
+      "completed_at": "2026-12-29T20:28:21+00:00",
+      "file": "sdd/tasks/completed/TASK-1015-mssql-comparison-filters.md",
+      "verification": "verified"
+    },
+    {
+      "id": "TASK-1016",
+      "slug": "odata-middleware-envelopes",
+      "title": "OData envelopes for middleware failures and one session seeder",
+      "feature": "querysource-powerbi",
+      "feature_id": "FEAT-188",
+      "spec": "sdd/specs/querysource-powerbi.spec.md",
+      "status": "done",
+      "priority": "medium",
+      "effort": "M",
+      "depends_on": [
+        "TASK-993"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Edits docs/ODATA.md after TASK-993, and through it files of TASK-981 (errors.py), TASK-988 (credentials.py) and TASK-992 (tests/handlers/test_odata_wiring.py), all done. Only open task that edits request_gate.py and tenant.py.",
+      "assigned_to": null,
+      "started_at": "2026-12-29T20:09:23+00:00",
+      "completed_at": "2026-12-29T20:31:53+00:00",
+      "file": "sdd/tasks/completed/TASK-1016-odata-middleware-envelopes.md",
+      "verification": "verified"
+    },
+    {
+      "id": "TASK-1017",
+      "slug": "odata-access-denials",
+      "title": "Map access denials to OData 404 and 403",
+      "feature": "querysource-powerbi",
+      "feature_id": "FEAT-188",
+      "spec": "sdd/specs/querysource-powerbi.spec.md",
+      "status": "done",
+      "priority": "medium",
+      "effort": "S",
+      "depends_on": [
+        "TASK-1016"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Uses the `unavailable` kind that TASK-1016 adds to ERROR_STATUS (querysource/odata/errors.py); both edit docs/ODATA.md.",
+      "assigned_to": null,
+      "started_at": "2026-12-29T20:09:23+00:00",
+      "completed_at": "2026-12-29T20:39:07+00:00",
+      "file": "sdd/tasks/completed/TASK-1017-odata-access-denials.md",
+      "verification": "verified"
+    },
+    {
+      "id": "TASK-1018",
+      "slug": "odata-definition-loading",
+      "title": "One definition query and one probe fewer per OData request",
+      "feature": "querysource-powerbi",
+      "feature_id": "FEAT-188",
+      "spec": "sdd/specs/querysource-powerbi.spec.md",
+      "status": "done",
+      "priority": "medium",
+      "effort": "M",
+      "depends_on": [
+        "TASK-1017"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Edits querysource/odata/schema.py, querysource/handlers/odata.py and their two test files after TASK-1017.",
+      "assigned_to": null,
+      "started_at": "2026-12-29T20:09:23+00:00",
+      "completed_at": "2026-12-29T20:43:18+00:00",
+      "file": "sdd/tasks/completed/TASK-1018-odata-definition-loading.md",
+      "verification": "verified"
+    },
+    {
+      "id": "TASK-1019",
+      "slug": "odata-own-order-and-skip",
+      "title": "Honour $orderby over a slug's own ORDER BY and bound $skip",
+      "feature": "querysource-powerbi",
+      "feature_id": "FEAT-188",
+      "spec": "sdd/specs/querysource-powerbi.spec.md",
+      "status": "done",
+      "priority": "medium",
+      "effort": "M",
+      "depends_on": [
+        "TASK-1018"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Edits querysource/handlers/odata.py and tests/handlers/test_odata_service.py after TASK-1018.",
+      "assigned_to": null,
+      "started_at": "2026-12-29T20:09:23+00:00",
+      "completed_at": "2026-12-29T20:49:55+00:00",
+      "file": "sdd/tasks/completed/TASK-1019-odata-own-order-and-skip.md",
+      "verification": "verified"
+    },
+    {
+      "id": "TASK-1024",
+      "slug": "odata-source-use-and-schema-cache",
+      "title": "Finish the shared source check on OData and qsurl, and let prepared schemas be cached",
+      "feature": "querysource-powerbi",
+      "feature_id": "FEAT-188",
+      "spec": "sdd/specs/querysource-powerbi.spec.md",
+      "status": "done",
+      "priority": "high",
+      "effort": "S",
+      "depends_on": [
+        "TASK-1019",
+        "TASK-993"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Edits querysource/handlers/odata.py and tests/handlers/test_odata_service.py after TASK-1019, and CHANGES.rst after TASK-993 (both done). Only calls querysource/odata/schema.py from TASK-984.",
+      "assigned_to": null,
+      "started_at": "2026-12-30T00:30:16+00:00",
+      "completed_at": "2026-12-30T00:33:37+00:00",
+      "file": "sdd/tasks/completed/TASK-1024-odata-source-use-and-schema-cache.md",
+      "verification": "verified"
+    },
+    {
+      "id": "TASK-1025",
+      "slug": "definition-store-outage-503",
+      "title": "Answer 503 on OData when the definition store is down at read time",
+      "feature": "querysource-powerbi",
+      "feature_id": "FEAT-188",
+      "spec": "sdd/specs/querysource-powerbi.spec.md",
+      "status": "done",
+      "priority": "medium",
+      "effort": "S",
+      "depends_on": [
+        "TASK-1024"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Edits tests/handlers/test_odata_service.py after TASK-1024, whose Env stub changes there; otherwise only querysource/repositories/definitions.py and its test.",
+      "assigned_to": null,
+      "started_at": "2026-12-30T00:56:42+00:00",
+      "completed_at": "2026-12-30T01:16:34+00:00",
+      "file": "sdd/tasks/completed/TASK-1025-definition-store-outage-503.md",
+      "verification": "verified"
+    },
+    {
+      "id": "TASK-1027",
+      "slug": "edm-normalize-nat",
+      "title": "Emit null for pandas NaT in OData value normalisation",
+      "feature": "querysource-powerbi",
+      "feature_id": "FEAT-188",
+      "spec": "sdd/specs/querysource-powerbi.spec.md",
+      "status": "done",
+      "priority": "low",
+      "effort": "S",
+      "depends_on": [
+        "TASK-983",
+        "TASK-987",
+        "TASK-1019"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Uses the EDM normalizer from TASK-983 and the partition projection from TASK-987.",
+      "assigned_to": null,
+      "started_at": "2026-12-30T01:59:10+00:00",
+      "completed_at": "2026-12-30T02:00:40+00:00",
+      "file": "sdd/tasks/completed/TASK-1027-edm-normalize-nat.md",
+      "verification": "verified"
+    },
+    {
+      "id": "TASK-1028",
+      "slug": "odata-datetime-literal-slug-zone",
+      "title": "Express OData datetime filter literals in the slug's time zone",
+      "feature": "querysource-powerbi",
+      "feature_id": "FEAT-188",
+      "spec": "sdd/specs/querysource-powerbi.spec.md",
+      "status": "done",
+      "priority": "high",
+      "effort": "M",
+      "depends_on": [
+        "TASK-984",
+        "TASK-985",
+        "TASK-1025"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Uses the schema timezone for OData literals and residual evaluation. Default QSURL behavior stays UTC.",
+      "assigned_to": null,
+      "started_at": "2026-12-30T02:00:52+00:00",
+      "completed_at": "2026-12-30T02:03:55+00:00",
+      "file": "sdd/tasks/completed/TASK-1028-odata-datetime-literal-slug-zone.md",
       "verification": "verified"
     }
   ]

@@ -1,0 +1,124 @@
+{
+  "schema_version": "1.0",
+  "feat_id": "FEAT-195",
+  "feature_slug": "semantic-native-compiler",
+  "started_at": "2026-12-30T00:05:23Z",
+  "updated_at": "2026-12-30T00:15:28Z",
+  "source": {
+    "kind": "inline",
+    "jira_key": null,
+    "jira_url": null,
+    "file_path": null,
+    "raw_path": "sdd/state/FEAT-195/source.md",
+    "fetched_at": "2026-12-30T00:05:23Z",
+    "summary_oneline": "Replace AGPL sidemantic in the semantic layer with an own sqlglot compiler and drop the extra"
+  },
+  "mode": "auto",
+  "detected_mode": "enrichment",
+  "phase": "committed",
+  "wiki_available": true,
+  "budget": {
+    "profile": "default",
+    "max_files_read": 40,
+    "max_grep_calls": 25,
+    "max_git_calls": 10,
+    "max_depth": 2,
+    "max_wall_seconds": 300
+  },
+  "consumed": {
+    "files_read": 29,
+    "grep_calls": 8,
+    "git_calls": 10,
+    "wall_seconds": 240
+  },
+  "errors": [],
+  "phases": {
+    "source": {
+      "status": "completed"
+    },
+    "plan": {
+      "status": "completed",
+      "queries_total": 15,
+      "approved_by_user": false,
+      "edited_by_user": false,
+      "plan_path": "sdd/state/FEAT-195/research_plan.json"
+    },
+    "research": {
+      "status": "completed",
+      "queries_executed": 16,
+      "queries_skipped": 0,
+      "depth_reached": 1,
+      "files_read": 29,
+      "grep_calls": 8,
+      "git_calls": 10,
+      "truncated": false,
+      "truncation_reason": null,
+      "parallel": {
+        "enabled": true,
+        "lanes": {
+          "codebase": {
+            "status": "completed",
+            "findings": 10,
+            "files_read": 22,
+            "grep_calls": 6,
+            "git_calls": 0,
+            "completed_at": "2026-12-30T00:15:28Z"
+          },
+          "git": {
+            "status": "completed",
+            "findings": 2,
+            "files_read": 5,
+            "grep_calls": 0,
+            "git_calls": 10,
+            "completed_at": "2026-12-30T00:15:28Z"
+          },
+          "wiki": {
+            "status": "completed",
+            "findings": 3,
+            "files_read": 1,
+            "grep_calls": 1,
+            "git_calls": 0,
+            "completed_at": "2026-12-30T00:15:28Z"
+          }
+        },
+        "merge": {
+          "input_count": 15,
+          "output_count": 9,
+          "merged_count": 6,
+          "audit_dir": "findings/.audit",
+          "completed_at": "2026-12-30T00:15:28Z"
+        }
+      }
+    },
+    "synthesis": {
+      "status": "completed",
+      "synthesis_path": "sdd/state/FEAT-195/synthesis.json",
+      "thinking_path": null,
+      "overall_confidence": "medium",
+      "claims_total": 10,
+      "claims_high_conf": 7,
+      "claims_medium_conf": 3,
+      "claims_low_conf": 0,
+      "unknowns_count": 4,
+      "lint_passed": true,
+      "lint_iterations": 1
+    },
+    "qa": {
+      "status": "completed",
+      "questions_total": 7,
+      "questions_answered": 7,
+      "skipped_reason": null
+    },
+    "output": {
+      "status": "completed",
+      "proposal_path": "sdd/proposals/semantic-native-compiler.proposal.md",
+      "commit_sha": "89d34718",
+      "next_command_recommended": "sdd-spec",
+      "next_command_rationale": "Localization is high-confidence and every fork, the dialect scope, deployed usage and the access grammar were decided by the owner; no open question is left."
+    }
+  },
+  "resume_hint": {
+    "next_phase": "done",
+    "next_action": "/sdd-spec FEAT-195"
+  }
+}

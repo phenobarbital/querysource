@@ -106,7 +106,7 @@ class influxProvider(BaseProvider):
     async def query(self):
         """
         query
-           get data from rethinkdb
+           get data from InfluxDB
            TODO: need to check datatypes
         """
         result = []

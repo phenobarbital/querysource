@@ -124,25 +124,31 @@ fn find_keyword_at_depth(sql: &str, keyword: &str, target_depth: i32) -> Option<
     let n = raw.len();
 
     let mut depth: i32 = 0;
-    let mut in_string = false;
+    // Track the delimiter so double-quoted identifiers/literals are skipped too.
+    let mut in_string: Option<u8> = None;
     let mut i = 0;
     while i < n {
         let c = raw[i];
-        if in_string {
-            if c == b'\'' {
+        if let Some(quote) = in_string {
+            if quote == b'"' && c == b'\\' {
+                // Backslash escapes the next byte inside a double-quoted literal.
+                i += if i + 1 < n { 2 } else { 1 };
+                continue;
+            }
+            if c == quote {
                 // SQL standard: '' inside a string literal is an escaped quote
-                if i + 1 < n && raw[i + 1] == b'\'' {
+                if quote == b'\'' && i + 1 < n && raw[i + 1] == b'\'' {
                     i += 2;
                     continue;
                 }
-                in_string = false;
+                in_string = None;
             }
             i += 1;
             continue;
         }
         match c {
-            b'\'' => {
-                in_string = true;
+            b'\'' | b'"' => {
+                in_string = Some(c);
                 i += 1;
                 continue;
             }
@@ -289,8 +295,7 @@ pub fn filter_conditions(
                         op_obj.extract()?,
                         v_obj
                             .extract::<String>()
-                            .or_else(|_| v_obj.str().map(|s| s.to_string()))
-                            .unwrap_or_default(),
+                            .or_else(|_| v_obj.str().map(|s| s.to_string()))?,
                     ))
                 })
                 .collect::<PyResult<Vec<_>>>()?;
@@ -344,7 +349,12 @@ pub fn filter_conditions(
             }
         } else if let Ok(bool_val) = value_obj.extract::<bool>() {
             // Boolean: TRUE/FALSE are safe SQL literals
-            where_cond.push(format!("{formatted_key} = {bool_val}"));
+            if end == "!" {
+                // SECURITY (FEAT-191): typed negated booleans use the base key.
+                where_cond.push(format!("{name} != {bool_val}"));
+            } else {
+                where_cond.push(format!("{formatted_key} = {bool_val}"));
+            }
         } else if let Ok(str_val) = value_obj.extract::<String>() {
             build_string_condition(
                 &formatted_key,
@@ -366,10 +376,15 @@ pub fn filter_conditions(
             // Fallback: extract as string and quote (always safe via quote_string)
             if let Ok(s) = value_obj.str() {
                 let s_str = s.to_string();
-                where_cond.push(format!(
-                    "{formatted_key}={}",
-                    quote_string(&s_str, true)
-                ));
+                if end == "!" {
+                    // SECURITY (FEAT-191): fallback values must retain negation safely.
+                    where_cond.push(format!("{name} != {}", quote_string(&s_str, true)));
+                } else {
+                    where_cond.push(format!(
+                        "{formatted_key}={}",
+                        quote_string(&s_str, true)
+                    ));
+                }
             }
         }
     }

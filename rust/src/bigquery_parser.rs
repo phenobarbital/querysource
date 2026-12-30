@@ -184,13 +184,25 @@ fn process_entry(entry: &FilterEntry) -> Option<String> {
 
     // Get field components for suffix detection
     let components = field_components(key);
-    let (name, end) = if !components.is_empty() {
+    let (raw_name, raw_end) = if !components.is_empty() {
         (components[0].1.clone(), components[0].2.clone())
     } else {
         (key.clone(), String::new())
     };
 
-    // Resolve JSON field expression
+    // `field_components` does not parse dotted JSON names, so resolve the base
+    // expression explicitly when a dotted key carries the negation suffix.
+    let is_negated = raw_end == "!" || key.ends_with('!');
+    let (name, end) = if is_negated {
+        let base_quoted = bq_safe_identifier_key(base_key(key))?;
+        let (base_expr, _) = resolve_json_field(&base_quoted, format_hint);
+        (base_expr, "!".to_string())
+    } else {
+        (raw_name, raw_end)
+    };
+
+    // Resolve JSON field expression. It keeps the `!`, so a branch that cannot
+    // negate renders invalid SQL instead of the opposite condition.
     let (field_expr, _is_json) = resolve_json_field(&quoted_key, format_hint);
 
     match value {
@@ -212,6 +224,10 @@ fn process_entry(entry: &FilterEntry) -> Option<String> {
         }
         FilterValue::Str(s) => {
             process_str_value(&field_expr, s, &name, &end)
+        }
+        FilterValue::Int(_) | FilterValue::Bool(_) | FilterValue::Float(_) if end == "!" => {
+            // SECURITY (FEAT-191): typed negated values use the base expression.
+            Some(format!("{} != {}", name, value.as_str()))
         }
         FilterValue::Int(i) => Some(format!("{} = {}", field_expr, i)),
         FilterValue::Bool(b) => Some(format!("{} = {}", field_expr, b)),
@@ -311,7 +327,20 @@ fn process_list_value(
 
     // Check if first item is a valid operator
     if VALID_OPERATORS.contains(&first_str.as_str()) && items.len() > 1 {
-        return Some(format!("{} {} {}", field_expr, first_str, items[1].as_str()));
+        // SECURITY (FEAT-191): the operand is data; IS / IS NOT accept only these keywords.
+        if first_str.starts_with("IS") {
+            let word = items[1].as_str().to_uppercase();
+            if !matches!(word.as_str(), "NULL" | "TRUE" | "FALSE") {
+                return None;
+            }
+            return Some(format!("{} {} {}", field_expr, first_str, word));
+        }
+        return Some(format!(
+            "{} {} {}",
+            field_expr,
+            first_str,
+            dict_operand(&items[1])
+        ));
     }
 
     // date/datetime BETWEEN
@@ -320,9 +349,19 @@ fn process_list_value(
             let v0 = items[0].as_str();
             let v1 = items[1].as_str();
             if end == "!" {
-                return Some(format!("{} NOT BETWEEN '{}' AND '{}'", name, v0, v1));
+                return Some(format!(
+                    "{} NOT BETWEEN {} AND {}",
+                    name,
+                    bq_quote_string(&v0),
+                    bq_quote_string(&v1)
+                ));
             } else {
-                return Some(format!("{} BETWEEN '{}' AND '{}'", name, v0, v1));
+                return Some(format!(
+                    "{} BETWEEN {} AND {}",
+                    name,
+                    bq_quote_string(&v0),
+                    bq_quote_string(&v1)
+                ));
             }
         }
     }
@@ -358,15 +397,26 @@ fn process_str_value(
         return Some(format!("({} {})", field_expr, value));
     }
     // NULL checks
+    // SECURITY (FEAT-191): a negated key inverts the null check.
+    let negated = end == "!";
     if value == "null" || value == "NULL" {
-        return Some(format!("{} IS NULL", field_expr));
+        return Some(if negated {
+            format!("{} IS NOT NULL", name)
+        } else {
+            format!("{} IS NULL", field_expr)
+        });
     }
     if value == "!null" || value == "!NULL" {
-        return Some(format!("{} IS NOT NULL", field_expr));
+        return Some(if negated {
+            format!("{} IS NULL", name)
+        } else {
+            format!("{} IS NOT NULL", field_expr)
+        });
     }
     // Negation with end marker
     if end == "!" {
-        return Some(format!("{} != {}", name, value));
+        // SECURITY (FEAT-191): a negated value is data, never raw SQL.
+        return Some(format!("{} != {}", name, bq_quote_string(value)));
     }
     // Negation with ! prefix
     if value.starts_with('!') {
@@ -402,7 +452,7 @@ pub fn bq_filter_conditions(
         .map(|(key_obj, value_obj)| {
             let key: String = key_obj.extract().unwrap_or_default();
             let format_hint: Option<String> = cond_definition
-                .get_item(&key)
+                .get_item(base_key(&key))
                 .ok()
                 .flatten()
                 .and_then(|v| v.extract().ok());
@@ -651,7 +701,7 @@ mod tests {
         };
         assert_eq!(
             process_entry(&entry),
-            Some("status != 'active'".to_string())
+            Some("status != \"active\"".to_string())
         );
     }
 
@@ -870,7 +920,7 @@ mod tests {
         };
         assert_eq!(
             process_entry(&entry),
-            Some("created_at BETWEEN '2024-01-01' AND '2024-12-31'".to_string())
+            Some("created_at BETWEEN \"2024-01-01\" AND \"2024-12-31\"".to_string())
         );
     }
 
