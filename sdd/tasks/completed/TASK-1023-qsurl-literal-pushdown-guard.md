@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-191 — SQL parser filter-value hardening
 **Spec**: `sdd/specs/parsers-abstract-fixes.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: S (< 2h)
 **Depends-on**: none
@@ -229,10 +229,15 @@ from querysource.qsurl.translate import split
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-1023
+- Feature: parsers-abstract-fixes
+- Implementation SHA: e60cc5028e9a64776fa02534a0b5438d41f32172
+- Closed at (UTC): 2026-12-30T00:09:41+00:00
+- Fix commits: none
 
-**Deviations from spec**:
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| seat_summary | Seat: sonnet · Backend: native · Model: sonnet · Attempts: 1 · Duration: 102s · Tokens: 71438 total |

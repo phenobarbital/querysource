@@ -5,7 +5,7 @@
   "type": "feature",
   "base_branch": "dev",
   "created_at": "2026-12-29T22:21:06Z",
-  "completed_at": null,
+  "completed_at": "2026-12-30T00:09:41+00:00",
   "parallel_semantics": "exclusive",
   "validation_contract": "required",
   "test_contract": {
@@ -111,7 +111,7 @@
       "feature_id": "FEAT-191",
       "feature": "parsers-abstract-fixes",
       "spec": "sdd/specs/parsers-abstract-fixes.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "S",
       "depends_on": [],
@@ -119,8 +119,9 @@
       "parallelism_notes": "Pure Python in querysource/qsurl/translate.py; shares no file or extension build with the other tasks.",
       "assigned_to": null,
       "started_at": "2026-12-29T22:38:40+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1023-qsurl-literal-pushdown-guard.md"
+      "completed_at": "2026-12-30T00:09:41+00:00",
+      "file": "sdd/tasks/completed/TASK-1023-qsurl-literal-pushdown-guard.md",
+      "verification": "verified"
     }
   ]
 }
