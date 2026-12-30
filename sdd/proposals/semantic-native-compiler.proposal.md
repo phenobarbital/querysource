@@ -119,7 +119,8 @@ extra and the `sidemantic` compiler name are removed strictly in the next minor 
   MIT notice (QuerySource is BSD-3-Clause). *Evidence*: F007, F005
 - **The Protocol stays as is.** The provider and the catalog handler only know
   `get_compiler(...).compile/catalog`. *Implication*: the native engine must satisfy
-  `compile(model, request, target)` and `catalog(model, target)` with no caller change.
+  `compile(model, request, target)` and `catalog(model, target)`. The catalog handler needs
+  one additional error mapping for legacy resources (§3).
   *Evidence*: F001, F010
 - **The request contract differs from ai-parrot's.** QuerySource keeps bare-name qualification,
   `time_grain`, `__grain` suffixes, SQL-string filters and `"field desc"` ordering.
@@ -163,7 +164,8 @@ extra (F008, F010).
   is removed.
 - **`querysource/semantic/graph.py` — typed model graph and document lowering** — parses
   `format: native` and Ossie 0.1.1 documents into a frozen pydantic graph and validates Ossie
-  against a vendored schema. *If not built*: models cannot be parsed or validated without
+  against a vendored schema. Apply `semantic.scope` before lowering as specified below.
+  *If not built*: models cannot be parsed or validated without
   sidemantic's loader.
 - **Minimal `security.access` evaluator** — evaluates a boolean access expression against
   `user_attributes`, fail-closed, with no template engine. *If not built*: models that restrict
@@ -179,9 +181,10 @@ extra (F008, F010).
   `"native"`; `"sidemantic"` raises a clear migration error. *Evidence*: F001, F010
 - **`querysource/semantic/compilers/sidemantic.py`** — deleted. *Evidence*: F001
 - **`querysource/semantic/models.py`::`SemanticDefinition`** — `format: Literal["native", "ossie"]`,
-  `compiler: Literal["native"]`; `SemanticModelRef` no longer needs a file path. *Evidence*: F001
+  `compiler: Literal["native"]`. Detect retired keys' values in `SemanticResource.from_yaml`
+  before literal validation. `SemanticModelRef` no longer needs a file path. *Evidence*: F001
 - **`querysource/semantic/loader.py`** — drop the suffix map and the temp-file materialisation;
-  cache the parsed graph. *Evidence*: F002
+  cache only the selected graph, with scope in the cache identity. *Evidence*: F002
 - **`querysource/semantic/filters.py`::`FilterValidator.render`** — hand sqlglot expressions to the
   compiler instead of strings to re-parse. *Evidence*: F002
 - **`querysource/semantic/exceptions.py`::`SemanticCompilerUnavailable`** — remove the
@@ -199,7 +202,7 @@ extra (F008, F010).
 
 - `SemanticCompiler` Protocol signatures.
 - PBAC and role `row_filters` governance.
-- Provider, catalog handler and Python API call sites.
+- Provider, Python API and catalog compiler calls. The catalog handler maps migration errors separately.
 - Deferred: Rust/SemaFlow engine — justified only if compile time becomes a measured bottleneck.
 - Deferred: a shared package below both repos — justified once the two copies diverge or a third
   consumer appears.
@@ -209,6 +212,26 @@ extra (F008, F010).
   has no semantic slugs in use, so a short migration note in the docs is enough; justified only if
   an external user of the published extra asks for it.
 - Deferred: Ossie 0.2 profile and Ossie relationships — justified when a deployment needs them.
+
+### Review corrections
+
+1. **Ossie scope** (`issue:e91c2bf78bcb`). Validate Ossie 0.1.1, then match the supplied
+   `semantic.scope` exactly against `semantic_model[].name`. Omitted or null scope requires
+   a single model. Blank, unknown, duplicate or ambiguous selections return 400. Only the
+   selected entry contributes fields to catalog, qualification, filters and SQL. Include the
+   selected scope in the graph cache key and model version. Test alternating two scopes
+   over identical bytes and revision, including attempts to use the other scope's fields.
+2. **Null claims** (`issue:0af4a7d8c745`). Validate the entire access expression and resolve
+   all referenced attributes before evaluating any boolean operator. An absent key or a
+   value of `None` denies with 403 even under `!=`, `not` or a short-circuited `or`.
+   Preserve `False` and empty role lists. An unreferenced null tenant does not deny access.
+   Evaluate per request, including graph cache hits.
+3. **Legacy YAML**. After safe parsing, inspect both `semantic.format` and
+   `semantic.compiler` for `sidemantic` before Pydantic literal checks. Raise a dedicated
+   `SemanticMigrationError` (400) with the affected keys and their replacements. For a
+   visible, authorized slug, catch it before the catalog's generic 404 handler. Keep
+   existing visibility checks and other malformed-resource responses. Test both keys
+   separately and together, with no model or compiler access and no raw YAML in errors.
 
 ### Patterns to Follow
 
@@ -287,7 +310,8 @@ mysql, tsql, oracle, sqlite and ansi are out of scope and carry no claim here.
   expression made of boolean literals, `==` / `!=` comparisons on `user_attributes`, `in` with
   lists, and `and` / `or` / `not`; no calls, no templates, no nested attribute access. It is
   evaluated with Python `ast` over a whitelist of nodes. A model with `security:` and no
-  principal is 403; an invalid expression or a missing attribute denies (403), never allows.
+  principal is 403. An invalid expression or any referenced missing or null attribute
+  denies (403) before boolean evaluation, as detailed in §3.
   `user_attributes` stays `QSPrincipal.to_userinfo()` plus `tenant_id`. *Resolves claims*: C10
 
 ### Unresolved (defer to spec / implementation)
