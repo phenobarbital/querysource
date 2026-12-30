@@ -426,3 +426,29 @@ async def test_tenant_evaluator_never_shares_app_cache(test_client, fake_qs_conn
     # The tenant request's decision was cached on a *copy* — the app's own
     # evaluator object must still have only its original, pre-existing entry.
     assert app_evaluator._cache == {"preexisting": "poison"}
+
+
+async def test_tenant_detail_store_outage_is_503(test_client, fake_qs_connection):
+    """A store that cannot be read by the loader answers 503, never 404."""
+    principal = Principal(kind=PrincipalKind.SUPERUSER)
+
+    store = QueryStore(
+        database_namespace="test_ns",
+        schema="acme",
+        table="queries",
+        has_program_slug=False,
+        columns=frozenset(["query_slug", "provider", "description", "updated_at"])
+    )
+    test_client.app["qs_tenant_registry"].resolve.return_value = store
+    fake_qs_connection.fetch_one_handler = lambda sql, *args: {"query_slug": "test_slug"}
+    repository = test_client.app["qs_definition_repository"]
+    repository.get = AsyncMock(
+        side_effect=TenantError("Definition store not available", error_code="tenant_store_unavailable")
+    )
+
+    with _patch_principal(principal):
+        resp = await test_client.get("/api/v1/acme/queries/test_slug/describe")
+
+    assert resp.status == 503
+    assert "Definition store" not in await resp.text()
+

@@ -287,6 +287,27 @@ class DefinitionRepository:
         async with self._reading(store) as conn:
             return await conn.fetch_one(sql, slug)
 
+    async def program_rows(
+        self, store: QueryStore, slugs: list[str], predicate_sql: str, args: tuple[Any, ...]
+    ) -> list[Mapping[str, Any]]:
+        """Return the slug and program of the given slugs that satisfy a program predicate.
+
+        Args:
+            store: The store to read.
+            slugs: Candidate slugs, bound as ``$1``.
+            predicate_sql: Trusted predicate from ``build_program_predicate``, numbered from ``$2``.
+            args: Bound values of ``predicate_sql``.
+
+        Raises:
+            TenantError: ``tenant_store_unavailable`` when the store cannot be read.
+        """
+        sql = (
+            f'SELECT "query_slug", "program_slug" FROM {self._qualified_table(store)} '
+            f'WHERE "query_slug" = ANY($1::text[]) AND ({predicate_sql})'
+        )
+        async with self._reading(store) as conn:
+            return list(await conn.fetch_all(sql, slugs, *args) or [])
+
     async def exists(self, store: QueryStore, slug: str) -> bool:
         """Return True when this store has a row for ``slug`` (cheap ``SELECT 1``)."""
         sql = f"SELECT 1 AS present FROM {self._qualified_table(store)} WHERE query_slug = $1"

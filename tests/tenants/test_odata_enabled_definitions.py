@@ -86,6 +86,8 @@ async def _read(repository: DefinitionRepository, method: str) -> Any:
     """Run one of the two reads under test."""
     if method == "get":
         return await repository.get(QueryIdentity(STORE, "a"))
+    if method == "program_rows":
+        return await repository.program_rows(STORE, ["a"], 'lower("program_slug") = ANY($2::text[])', (["sales"],))
     return await repository.odata_enabled(STORE)
 
 
@@ -124,7 +126,7 @@ async def test_revision_matches_get_for_the_same_row() -> None:
     assert listed.runtime.program_slug == single.runtime.program_slug == "sales"
 
 
-@pytest.mark.parametrize("method", ["odata_enabled", "get"])
+@pytest.mark.parametrize("method", ["odata_enabled", "get", "program_rows"])
 @pytest.mark.parametrize(
     "error_factory, acquire",
     [
@@ -170,7 +172,7 @@ async def test_store_outages_are_translated(method: str, error_factory: Any, acq
     assert "relation \"secret\"" not in str(raised.value)
 
 
-@pytest.mark.parametrize("method", ["odata_enabled", "get"])
+@pytest.mark.parametrize("method", ["odata_enabled", "get", "program_rows"])
 async def test_non_outage_statement_errors_propagate(method: str) -> None:
     """A missing column is not translated into a store outage."""
     error = _wrapped_error(StatementError, UndefinedColumnError('column "secret" does not exist'))

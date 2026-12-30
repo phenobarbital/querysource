@@ -88,6 +88,11 @@ class StubStore:
             if schema_module.odata_attributes(item.runtime.attributes) is not None
         )
 
+    async def program_rows(self, store: QueryStore, slugs: list[str], predicate_sql: str, args: tuple) -> list:
+        """Run the program predicate through the stub connection."""
+        sql = f'SELECT 1 WHERE "query_slug" = ANY($1::text[]) AND ({predicate_sql})'
+        return await self.fetch_all(sql, slugs, *args)
+
     async def connection_factory(self) -> Any:
         return self._connection()
 
@@ -718,8 +723,9 @@ async def test_tenant_store_unavailable_is_503_without_execution_error(monkeypat
     assert "secret" not in response.text and "qs_execution_error" not in request
 
 
+@pytest.mark.parametrize("failing_read", ["definitions", "program_filter"])
 @pytest.mark.parametrize("endpoint", ["service_document", "metadata", "entity_set"])
-async def test_store_outage_during_a_request_is_503(monkeypatch, endpoint):
+async def test_store_outage_during_a_request_is_503(monkeypatch, endpoint, failing_read):
     """A store that goes down after startup answers 503 through the real repository."""
     env = Env(monkeypatch)
 
@@ -727,6 +733,8 @@ async def test_store_outage_during_a_request_is_503(monkeypatch, endpoint):
         raise UninitializedError("database password=secret")
 
     repository = DefinitionRepository(registry=env.store, connection_factory=connection_factory)
+    if failing_read == "program_filter":
+        repository.odata_enabled = env.store.odata_enabled  # definitions load, the next read fails
     env.app["qs_connection"].get_definition_repository = AsyncMock(return_value=repository)
     paths = {
         "service_document": "/odata",

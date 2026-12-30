@@ -77,6 +77,11 @@ class StubStore:
             item for item in self.definitions.values() if odata_attributes(item.runtime.attributes) is not None
         )
 
+    async def program_rows(self, store: QueryStore, slugs: list[str], predicate_sql: str, args: tuple) -> list:
+        """Run the program predicate through the stub connection."""
+        sql = f'SELECT 1 WHERE "query_slug" = ANY($1::text[]) AND ({predicate_sql})'
+        return await self.fetch_all(sql, slugs, *args)
+
     async def connection_factory(self) -> AbstractAsyncContextManager[StubStore]:
         """Provide a stub metadata connection."""
         return self._connection()
