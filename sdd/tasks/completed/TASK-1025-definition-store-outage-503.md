@@ -259,3 +259,8 @@ Raw children have no error, so they still count as working.
 `auth/slug_visibility.py` loader: its error reaches `handlers/describe.py`, which answers 404 for any `TenantError`,
 so a store outage reads as "not found" there (`issue:efa07d442246`). The program-filter query in `odata/schema.py`
 also still answers 500 on an outage (`issue:0dd7e1c8be3e`).
+
+**Fixed (2026-12-30, owner approved).** Both gaps are fixed in `14d15fd9`: `handlers/describe.py` answers 503, and the
+program filter reads through `DefinitionRepository.program_rows`. These edits go beyond this task's file list. The new
+tests failed without the fix (9 failures) and pass with it; merge tier: 2388 passed, 3 skipped. Black pass not
+performed (`black` missing).
