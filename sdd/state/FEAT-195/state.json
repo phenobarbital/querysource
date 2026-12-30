@@ -15,7 +15,7 @@
   },
   "mode": "auto",
   "detected_mode": "enrichment",
-  "phase": "proposal_drafted",
+  "phase": "committed",
   "wiki_available": true,
   "budget": {
     "profile": "default",
@@ -110,15 +110,15 @@
       "skipped_reason": null
     },
     "output": {
-      "status": "running",
+      "status": "completed",
       "proposal_path": "sdd/proposals/semantic-native-compiler.proposal.md",
-      "commit_sha": null,
+      "commit_sha": "89d34718",
       "next_command_recommended": "sdd-spec",
       "next_command_rationale": "Localization is high-confidence and the four architectural forks were decided by the owner; the low-confidence claims (dialects, deployed usage) become spec acceptance criteria and open questions."
     }
   },
   "resume_hint": {
-    "next_phase": "proposal_drafted",
-    "next_action": "commit the proposal"
+    "next_phase": "done",
+    "next_action": "/sdd-spec FEAT-195"
   }
 }
