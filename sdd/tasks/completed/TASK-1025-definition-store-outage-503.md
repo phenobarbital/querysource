@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-188 — QuerySource OData v4 endpoint for Power BI
 **Spec**: `sdd/specs/querysource-powerbi.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: medium
 **Estimated effort**: S (< 2h)
 **Depends-on**: TASK-1024
@@ -239,27 +239,18 @@ Raw children have no error, so they still count as working.
 
 ## Completion Note
 
-**NOT IMPLEMENTED (2026-12-30): stopped under blueprint step 3. Needs an owner decision.**
 
-Raising `tenant_store_unavailable` from `_fetch_row` reaches callers of `get` that treat it as a missing query:
+- Task: TASK-1025
+- Feature: querysource-powerbi
+- Implementation SHA: 6fdf3ae8fdadcaa46ec16a718b71bbcaafb6325e
+- Closed at (UTC): 2026-12-30T01:16:34+00:00
+- Fix commits: 6fdf3ae8fdadcaa46ec16a718b71bbcaafb6325e
 
-- `interfaces/connections.py` `get_query_slug`: turns **any** `TenantError` into `SlugNotFound`. Blocking.
-- `handlers/multi.py` child inspection: sets `exists: False`, with the code in `error`.
-
-Other callers read; from the code, they do not report a 503 as "not found" or as permission:
-
-- `queries/qs.py`: re-raises (only `query_not_found` / `tenant_not_available` collapse to access denied).
-- `queries/multi/__init__.py` preflight: raises `self.Error` carrying the exception.
-- `queries/obj.py`, `auth/slug_visibility.py` loader: let it propagate.
-- `scheduler/scheduler.py`: logs "store unavailable" and returns `None`.
-- `handlers/manager.py`, `handlers/tenant.py`: by their `except TenantError` contract, other codes are raised or
-  answered as errors. `handlers/scheduler.py`: catches `TenantError` and reports it.
-
-Options for the owner:
-1. Widen the scope: `get_query_slug` re-raises a 503 `TenantError`, and `handlers/multi.py` reports `exists: None`.
-2. Narrow the change so only the OData reads translate outages.
-
-Owner decision (2026-12-30): option 1, see Scope.
-
-No code was changed in that run. Seats: gpt-5.6-terra failed to start (model not supported on this Codex account);
-gpt-5.6-luna stopped on this same finding.
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 1 |
+| callers | get callers read: get_query_slug and multi child inspection now handle 503; qs.py, queries/multi, obj.py, slug_visibility let it propagate; scheduler.py logs store unavailable; manager.py, tenant.py, handlers/scheduler.py raise or report it. |
+| merge_check | Per-task merge check skipped with owner approval (2026-12-30). Task tier had 110 passed, 1 failed: test_startup_order_before_scheduler, read-only templates/.compiled in the sandbox. Owner ran that file on the host: 4 passed. Merge tier on the feature branch: 2380 passed, 3 skipped. |
+| notes | Black pass NOT performed: black missing (exit 127). ruff check passed. |
+| seat_summary | Seat: gpt-5.6-luna · Backend: codex · Model: gpt-5.6-luna · Attempts: 2 · Duration: 716s · Tokens: n/a |
