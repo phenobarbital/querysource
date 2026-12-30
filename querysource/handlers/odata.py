@@ -193,8 +193,8 @@ class ODataService(QSUrlService):
             identity: The verified caller.
 
         Returns:
-            Whether access is allowed, the provider's capabilities, and the cache scope when
-            the datasource name is known.
+            Whether access is allowed, the provider's capabilities, and the caller's
+            credential-scoped cache key when the datasource name is known.
         """
         query = QS(
             slug=definition.identity.slug,
@@ -212,12 +212,13 @@ class ODataService(QSUrlService):
                 return SchemaAccess(False)
             provider = query.get_source()
             capabilities, residual_scan = provider.capabilities, provider.residual_scan
+            # Use the credential scope resolved by this probe, including driver overrides.
+            scope = query.result_cache_key(json.dumps([identity.user_id, datasource])) if datasource else None
         finally:
             try:
                 await query.close()
             except Exception:  # pylint: disable=W0703
                 self.logger.warning("Failed to close OData authorization probe for %r", definition.identity.slug)
-        scope = json.dumps([str(identity.user_id), str(datasource)]) if datasource else None
         return SchemaAccess(True, scope, capabilities, residual_scan)
 
     async def _visible_schemas(self, request: web.Request) -> list[EntitySchema]:

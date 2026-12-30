@@ -154,6 +154,12 @@ class FakeQuery:
         return QS._apply_residual(self, data), None
 
 
+class ProviderProbe(SimpleNamespace):
+    """Use the production cache key with the credentials resolved by the stub probe."""
+
+    result_cache_key = QS.result_cache_key
+
+
 class Env:
     """One handler over a stub store, with controllable PBAC and execution."""
 
@@ -172,6 +178,7 @@ class Env:
         self.queries: list[FakeQuery] = []
         self.probes: list[SimpleNamespace] = []
         self.schema_probes = 0
+        self.credential_scope: str | None = None
 
         PreparedProvider.prepares = 0
         monkeypatch.setattr(conf, "ODATA_BASE_URL", BASE_URL)
@@ -188,7 +195,10 @@ class Env:
         source = SimpleNamespace(
             _definition=SimpleNamespace(provider="warehouse"), capabilities=self.caps, residual_scan=True
         )
-        probe = SimpleNamespace(
+        probe = ProviderProbe(
+            _definition_identity=kwargs["definition"].identity,
+            _definition_revision=kwargs["definition"].revision,
+            _credential_scope=self.credential_scope,
             build_provider=AsyncMock(side_effect=self.probe_failure),
             _qs=source,
             get_source=lambda: source,
@@ -383,6 +393,15 @@ async def test_prepared_schema_is_cached_per_user(monkeypatch):
     assert env.schema_probes == 1
     assert (await env.read(user_id=2))[0] == 200
     assert env.schema_probes == 2
+
+
+async def test_prepared_schema_isolated_by_credential_scope(monkeypatch: pytest.MonkeyPatch) -> None:
+    """One user can switch database profiles and return to a cached profile."""
+    env = Env(monkeypatch, definition(odata={key: value for key, value in ODATA.items() if key != "columns"}))
+    for scope, expected in (("a", 1), ("b", 2), (None, 3), ("a", 3)):
+        env.credential_scope = scope
+        assert (await env.read(user_id=1))[0] == 200
+        assert env.schema_probes == expected
 
 
 async def test_odata_entity_set_pushdown(monkeypatch):
