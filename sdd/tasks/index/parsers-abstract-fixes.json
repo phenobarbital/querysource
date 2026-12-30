@@ -92,7 +92,7 @@
       "feature_id": "FEAT-191",
       "feature": "parsers-abstract-fixes",
       "spec": "sdd/specs/parsers-abstract-fixes.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [],
@@ -100,8 +100,9 @@
       "parallelism_notes": "Exclusive: changes abstract.pxd and rebuilds every Cython parser extension in place.",
       "assigned_to": null,
       "started_at": "2026-12-29T22:38:40+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1022-saved-filter-merge.md"
+      "completed_at": "2026-12-30T00:06:52+00:00",
+      "file": "sdd/tasks/completed/TASK-1022-saved-filter-merge.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-1023",

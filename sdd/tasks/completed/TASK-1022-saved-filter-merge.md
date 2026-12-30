@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-191 — SQL parser filter-value hardening
 **Spec**: `sdd/specs/parsers-abstract-fixes.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M (2-4h)
 **Depends-on**: none
@@ -231,10 +231,16 @@ def _definition(**over: object) -> QueryModel:
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-1022
+- Feature: parsers-abstract-fixes
+- Implementation SHA: 6926f242c518fdb0293c0f3cd1c05f2a8bbe7d56
+- Closed at (UTC): 2026-12-30T00:06:52+00:00
+- Fix commits: 6926f242c518fdb0293c0f3cd1c05f2a8bbe7d56
 
-**Deviations from spec**:
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 1 |
+| review_feedback | coder-feedback:60c89e5b454850fcc142163c - non-mapping saved filter now refused (test_non_mapping_saved_filter_is_refused) |
+| seat_summary | Seat: gpt-5.6-luna · Backend: codex · Model: gpt-5.6-luna · Attempts: 2 · Duration: 768s · Tokens: n/a |
