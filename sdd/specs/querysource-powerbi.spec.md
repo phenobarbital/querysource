@@ -851,6 +851,9 @@ tests:
 - tests/test_cython_builder_filter_fixes.py
 - tests/unit/test_builder_between_strict.py
 - tests/auth/test_service_troctoken.py
+- tests/handlers/test_source_use_checks.py
+- tests/tenants/test_tenant_repository_writes.py
+- tests/test_qs_principal.py
 markers: none
 
 ### Test Data / Fixtures

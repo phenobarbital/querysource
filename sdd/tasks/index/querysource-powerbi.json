@@ -47,7 +47,10 @@
           "tests/test_partial_matching_conformance.py",
           "tests/test_cython_builder_filter_fixes.py",
           "tests/unit/test_builder_between_strict.py",
-          "tests/auth/test_service_troctoken.py"
+          "tests/auth/test_service_troctoken.py",
+          "tests/handlers/test_source_use_checks.py",
+          "tests/tenants/test_tenant_repository_writes.py",
+          "tests/test_qs_principal.py"
         ],
         "settings": {
           "markers": ""
@@ -59,7 +62,7 @@
         ]
       }
     ],
-    "digest": "sha256:772685020ee2622ed7d589b6592ba9e9ea459f96faf3b46803e4ddf4118163ba"
+    "digest": "sha256:a96fbc4066cd096cde4266f858c100b739e10db5a8e5c5ac4158e9adbde15711"
   },
   "tasks": [
     {
@@ -488,6 +491,47 @@
       "completed_at": "2026-12-29T20:49:55+00:00",
       "file": "sdd/tasks/completed/TASK-1019-odata-own-order-and-skip.md",
       "verification": "verified"
+    },
+    {
+      "id": "TASK-1024",
+      "slug": "odata-source-use-and-schema-cache",
+      "title": "Finish the shared source check on OData and qsurl, and let prepared schemas be cached",
+      "feature": "querysource-powerbi",
+      "feature_id": "FEAT-188",
+      "spec": "sdd/specs/querysource-powerbi.spec.md",
+      "status": "pending",
+      "priority": "high",
+      "effort": "S",
+      "depends_on": [
+        "TASK-1019",
+        "TASK-993"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Edits querysource/handlers/odata.py and tests/handlers/test_odata_service.py after TASK-1019, and CHANGES.rst after TASK-993 (both done). Only calls querysource/odata/schema.py from TASK-984.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-1024-odata-source-use-and-schema-cache.md"
+    },
+    {
+      "id": "TASK-1025",
+      "slug": "definition-store-outage-503",
+      "title": "Answer 503 on OData when the definition store is down at read time",
+      "feature": "querysource-powerbi",
+      "feature_id": "FEAT-188",
+      "spec": "sdd/specs/querysource-powerbi.spec.md",
+      "status": "pending",
+      "priority": "medium",
+      "effort": "S",
+      "depends_on": [
+        "TASK-1024"
+      ],
+      "parallel": true,
+      "parallelism_notes": "Edits tests/handlers/test_odata_service.py after TASK-1024, whose Env stub changes there; otherwise only querysource/repositories/definitions.py and its test.",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "file": "sdd/tasks/active/TASK-1025-definition-store-outage-503.md"
     }
   ]
 }

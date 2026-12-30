@@ -1,0 +1,192 @@
+# TASK-1025: Answer 503 on OData when the definition store is down at read time
+
+**Feature**: FEAT-188 — QuerySource OData v4 endpoint for Power BI
+**Spec**: `sdd/specs/querysource-powerbi.spec.md`
+**Status**: pending
+**Priority**: medium
+**Estimated effort**: S (< 2h)
+**Depends-on**: TASK-1024
+**Assigned-to**: unassigned
+**Discovered-from**: `issue:b43d466668c2`
+
+---
+
+## Context
+
+`ODataService._fail` maps a `TenantError` of status 503 to an OData `unavailable` response, but only registry discovery
+raises one. `DefinitionRepository.odata_enabled` and `_fetch_row` let driver errors through, so a database that goes
+down after startup answers 500 and is recorded as an execution error. The current test calls `_fail` directly, so it
+does not show this.
+
+## Scope
+
+- Raise `TenantError(error_code="tenant_store_unavailable")` from `odata_enabled` and `_fetch_row` when the connection
+  is refused, lost, timed out or exhausted, or when the store table is missing.
+- Test it in the repository and through OData requests.
+
+**NOT in scope**: the other repository reads and every write path (`_translate_write_error` stays as it is); the
+program-predicate query in `querysource/odata/schema.py`; retries; changes in the callers of `get`.
+
+## Files to Create / Modify
+
+| File | Action | Description |
+|---|---|---|
+| `querysource/repositories/definitions.py` | MODIFY | translate outages in the two reads |
+| `tests/tenants/test_odata_enabled_definitions.py` | MODIFY | repository tests |
+| `tests/handlers/test_odata_service.py` | MODIFY | request-level test |
+
+## Codebase Contract (Anti-Hallucination)
+
+Verified at `3fdc2dde` (origin/dev), Python 3.11, asyncdb 2.16.6.
+
+### Verified Imports
+```python
+from contextlib import AbstractAsyncContextManager          # definitions.py; add asynccontextmanager
+from collections.abc import Awaitable, Callable, Mapping    # definitions.py; add AsyncIterator
+from asyncdb.drivers.pg import UndefinedColumnError, UndefinedTableError, pg    # definitions.py
+from asyncdb.exceptions import ConnectionMissing, ConnectionTimeout, TooManyConnections, UninitializedError
+import asyncpg      # asyncdb's pg driver is built on it
+from querysource.tenant_errors import TenantError           # definitions.py
+```
+
+### Existing Signatures to Use
+```python
+# querysource/repositories/definitions.py — DefinitionRepository
+async def _fetch_row(self, store: QueryStore, slug: str) -> Mapping[str, Any] | None      # line 233; used by get and two more
+async def odata_enabled(self, store: QueryStore) -> tuple[LoadedDefinition, ...]          # line 360
+self.connection_factory      # `async with await self.connection_factory() as conn:`
+# asyncdb.drivers.pg wraps every driver error and keeps the original as __cause__:
+#   acquire: TooManyConnections | ConnectionTimeout | UninitializedError | ProviderError
+#   fetch_one / fetch_all: StatementError (missing table or column) | ProviderError (PostgresError) |
+#                          plain Exception("Error on Fetch: ...") for anything else, e.g. OSError or InterfaceError
+# asyncpg.PostgresConnectionError covers ConnectionDoesNotExistError.
+# asyncpg.exceptions: CannotConnectNowError, AdminShutdownError, CrashShutdownError, TooManyConnectionsError, InterfaceError
+```
+
+### Does NOT Exist
+- ~~a typed asyncdb error for a connection lost during a fetch~~ — it is a plain `Exception`; inspect `__cause__`.
+- ~~`TenantError(code=503)`~~ — the status comes from `error_code` through `OWNERSHIP_STATUS`.
+
+## Complexity Contract
+
+```json
+{
+  "schema_version": 1,
+  "targets": [
+    {"path": "querysource/repositories/definitions.py", "action": "MODIFY"},
+    {"path": "tests/tenants/test_odata_enabled_definitions.py", "action": "MODIFY"},
+    {"path": "tests/handlers/test_odata_service.py", "action": "MODIFY"}
+  ],
+  "contract_symbols": [
+    "sym:querysource/repositories/definitions.py#DefinitionRepository._fetch_row",
+    "sym:querysource/repositories/definitions.py#DefinitionRepository.odata_enabled"
+  ]
+}
+```
+
+## Implementation Blueprint
+
+### Steps (in order)
+1. Add `_is_store_outage` beside the other module helpers — *why*: the driver hides the useful type in `__cause__`.
+2. Add `_reading` and use it in the two reads only — *why*: other reads have callers with their own error handling.
+3. Read each caller of `DefinitionRepository.get` and `_fetch_row` — *why*: none may start to treat an outage as
+   "query not found" or as permission. If one does, stop and report it; do not edit it here.
+
+### `querysource/repositories/definitions.py` (MODIFY)
+```python
+_OUTAGE_ERRORS: tuple[type[BaseException], ...] = (
+    OSError,  # connection refused or reset, and TimeoutError
+    asyncpg.PostgresConnectionError,
+    asyncpg.InterfaceError,
+    asyncpg.exceptions.CannotConnectNowError,
+    asyncpg.exceptions.AdminShutdownError,
+    asyncpg.exceptions.CrashShutdownError,
+    asyncpg.exceptions.TooManyConnectionsError,
+    UndefinedTableError,
+    ConnectionMissing,
+    ConnectionTimeout,
+    TooManyConnections,
+    UninitializedError,
+)
+
+
+def _is_store_outage(err: BaseException | None) -> bool:
+    """Return whether an error, or one it was raised from, means the store cannot be read."""
+    while err is not None:
+        if isinstance(err, _OUTAGE_ERRORS):
+            return True
+        err = err.__cause__
+    return False
+
+
+    # in DefinitionRepository, above `_fetch_row`
+    @asynccontextmanager
+    async def _reading(self, store: QueryStore) -> AsyncIterator[pg]:
+        """Yield a connection for one read.
+
+        Raises:
+            TenantError: ``tenant_store_unavailable`` when the store cannot be read.
+        """
+        try:
+            async with await self.connection_factory() as conn:
+                yield conn
+        except Exception as err:
+            if not _is_store_outage(err):
+                raise
+            _logger.error("Definition store %s.%s unavailable: %s", store.schema, store.table, type(err).__name__)
+            raise TenantError(
+                f"Definition store not available: {store.schema}.{store.table}",
+                error_code="tenant_store_unavailable",
+            ) from err
+```
+In `_fetch_row` (line 237) and `odata_enabled` (line 369), replace
+`async with await self.connection_factory() as conn:` with `async with self._reading(store) as conn:`. That line occurs
+14 times in the file: change only these two.
+
+**Why**: keep only the two fetches inside the block, so a validation error on a row is never reported as an outage. A
+syntax error, a missing column or a permission error is not an outage and must propagate unchanged. The message must
+not contain the driver's text, which can include the DSN. Read the module docstring first: no
+`from __future__ import annotations` here.
+
+### `tests/tenants/test_odata_enabled_definitions.py` (MODIFY)
+```python
+# FILL IN: parametrize over odata_enabled and get.
+#   Outages: UninitializedError on acquire; Exception("Error on Fetch") from ConnectionResetError during the fetch;
+#   ProviderError from asyncpg ConnectionDoesNotExistError; StatementError from UndefinedTableError.
+#   Bounded by: TenantError, error_code "tenant_store_unavailable", code 503, no driver text in the message.
+# FILL IN: StatementError from UndefinedColumnError propagates unchanged from both reads.
+```
+
+### `tests/handlers/test_odata_service.py` (MODIFY)
+```python
+@pytest.mark.parametrize("endpoint", ["service_document", "metadata", "entity_set"])
+async def test_store_outage_during_a_request_is_503(monkeypatch, endpoint):
+    """A store that goes down after startup answers 503 through the real repository."""
+    # FILL IN: make `get_definition_repository` return a real DefinitionRepository(registry=env.store,
+    # connection_factory=<raises UninitializedError("... password=secret")>) — bounded by: status 503, code
+    # `unavailable`, "secret" not in the body, "qs_execution_error" not in request.
+```
+Keep `test_tenant_store_unavailable_is_503_without_execution_error`.
+
+### FILL IN checklist
+- [ ] repository outage matrix and the non-outage case
+- [ ] request-level test on the three endpoints
+
+## Acceptance Criteria
+
+- [ ] Service document, `$metadata` and entity set answer 503 `unavailable` when the store connection fails during a request.
+- [ ] Errors that are not outages keep their type and still answer 500.
+- [ ] No driver text reaches the client, and the outage is not marked as a query execution error.
+- [ ] The Completion Note lists the callers of `get` that were read and what they do with a 503 `TenantError`.
+- [ ] `ruff check` passes on every touched Python file.
+
+## Validation Commands
+
+- `pytest tests/tenants/test_odata_enabled_definitions.py -q`
+- `pytest tests/handlers/test_odata_service.py -q`
+- `pytest tests/tenants/test_tenant_repository_writes.py -q`
+- `pytest tests/test_qs_principal.py -q`
+
+## Completion Note
+
+*(Agent fills this in when done)*
