@@ -79,7 +79,11 @@ def _is_store_outage(err: BaseException | None) -> bool:
         if isinstance(err, _OUTAGE_ERRORS):
             return True
         # asyncpg uses the same base exception for closed resources and client misuse.
-        if type(err) is asyncpg.InterfaceError and str(err) in ("connection is closed", "pool is closed", "pool is closing"):
+        if type(err) is asyncpg.InterfaceError and str(err) in (
+            "connection is closed",
+            "pool is closed",
+            "pool is closing",
+        ):
             return True
         err = err.__cause__
     return False
