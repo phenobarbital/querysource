@@ -51,6 +51,29 @@ cometido de la API *describe*. Sin `slug:view` la respuesta es 404.
 
 > `effect` debe ir en **minúsculas** (`allow` / `deny`).
 
+> **Políticas que no cargan (FEAT-196)**: si una política declarada en el directorio
+> no se puede cargar (por ejemplo, un recurso que no es texto como `5` o `null`),
+> QuerySource rechaza el directorio al arrancar en vez de continuar sin ella.
+
+> **Exclusiones con `!` (FEAT-196)**: un recurso que empieza por `!` (por ejemplo `"!slug:secret"`)
+> **no está soportado**. QuerySource rechaza el directorio de políticas al arrancar
+> (`PBAC bootstrap failed ...`, y con `QS_PBAC_STRICT_BOOT` el servicio no inicia).
+> Para excluir un recurso, escribe una política `deny` aparte con mayor `priority`
+> que el `allow`, con **las mismas `actions`** que este (las que no liste el `deny`
+> siguen concedidas) y con `enforcing: true` si el `allow` es `enforcing` (§1).
+
+```yaml
+# Excluye `secret` de un allow sobre `slug:*` con actions execute y list.
+- name: deny_secret_slug
+  effect: deny
+  resources: ["slug:secret"]
+  actions: ["slug:execute", "slug:list"]
+  subjects:
+    groups: ["*"]
+  priority: 110        # mayor que la del allow
+  enforcing: true      # necesario si el allow es enforcing
+```
+
 ### Escritura de datasources (FEAT-185)
 
 Las operaciones `PUT`, `POST` y `DELETE` sobre cualquier endpoint de

@@ -48,6 +48,11 @@ No policy under `policies/` uses `!` today, so no shipped grant changes.
   `QS_PBAC_STRICT_BOOT` (default on) stops the service.
 - G2: the log message names the policy and the entry, and says what to write instead.
 - G3: `policies/HARDENING.md` says that `!` is not supported and shows the supported alternative.
+- G4 (added at closeout, from code review — `issue:4a3f6424ee9d`): `setup_pbac` refuses a policy directory in
+  which a declared policy was not returned by navigator-auth's `PolicyLoader`, which logs and skips a policy it
+  cannot read (for example a resource entry `5` or `null`). A dropped DENY must not boot. The check is the
+  private `_check_all_loaded(policies, policy_path)` in `querysource/auth/pbac.py`; it reads the YAML files with
+  PyYAML, which `querysource/semantic/` already imports and `navconfig` installs.
 
 ### Non-Goals (explicitly out of scope)
 
@@ -187,7 +192,9 @@ markers: none
 - [ ] **AC7** `policies/HARDENING.md` says that a `!` entry stops the boot and shows the deny-policy alternative.
 - [ ] **AC8** The tests in §4 pass.
 - [ ] **AC9** No public symbol, file or dependency beyond §3 Interface Skeletons, §6 Edit Sites and §7 External
-      Dependencies.
+      Dependencies, except the private `_check_all_loaded` and its `yaml` import (G4).
+- [ ] **AC10** A policy directory with a declared policy the loader did not return does not boot, and the
+      logged error names the policy (`were not loaded: <name>`).
 
 ---
 

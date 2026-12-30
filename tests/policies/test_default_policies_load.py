@@ -118,16 +118,37 @@ def test_slugs_management_closed_by_default():
 
 @pytest.mark.skipif(not _navauth_available(), reason="navigator-auth not available or incompatible")
 def test_loader_parses_all_files():
-    """PolicyLoader must parse defaults.yaml without raising."""
+    """PolicyLoader must load every policy declared under policies/."""
     if not POLICY_DIR.exists():
         pytest.skip("policies/ not present")
+    import yaml
     from navigator_auth.abac.policies.evaluator import PolicyLoader
+
+    declared = [
+        pol["name"]
+        for path in POLICY_DIR.glob("*.yaml")
+        for pol in yaml.safe_load(path.read_text())["policies"]
+    ]
+    loaded = [policy.name for policy in PolicyLoader.load_from_directory(POLICY_DIR)]
+    assert sorted(loaded) == sorted(declared)
+
+
+@pytest.mark.skipif(not _navauth_available(), reason="navigator-auth not available or incompatible")
+def test_shipped_policies_boot():
+    """setup_pbac accepts the shipped policy directory."""
+    if not POLICY_DIR.exists():
+        pytest.skip("policies/ not present")
+    from aiohttp import web
+
+    from querysource.auth import setup_pbac
+    from querysource.auth.pbac import clear_pbac_runtime
+
+    app = web.Application()
     try:
-        policies = PolicyLoader().load_from_directory(str(POLICY_DIR))
-        # defaults.yaml has 1 policy (admin_full_access)
-        assert len(policies) >= 1
-    except Exception as exc:
-        pytest.xfail(f"PolicyLoader not fully compatible yet: {exc}")
+        pdp, evaluator, guardian = setup_pbac(app, policy_dir=str(POLICY_DIR))
+        assert pdp is not None and evaluator is not None and guardian is not None
+    finally:
+        clear_pbac_runtime()
 
 
 def test_defaults_admin_policy_grants_describe_actions():

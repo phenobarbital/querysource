@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-196 — Refuse `!` resource exclusions in YAML PBAC policies at boot
 **Spec**: `sdd/specs/auth-pbac-fixes.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: S (< 2h)
 **Depends-on**: none
@@ -341,10 +341,15 @@ When you pick up this task:
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**: <session or agent ID>
-**Date**: YYYY-MM-DD
-**Notes**: What was implemented, any deviations from scope, issues encountered.
+- Task: TASK-1026
+- Feature: auth-pbac-fixes
+- Implementation SHA: a8c986fce84e5fc142b4bf041cad9f42217f36b6
+- Closed at (UTC): 2026-12-30T00:51:53+00:00
+- Fix commits: none
 
-**Deviations from spec**: none | describe if any
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| seat_summary | Seat: gpt-5.6-luna · Backend: codex · Model: gpt-5.6-luna · Attempts: 2 · Duration: 374.6s · Tokens: n/a |
