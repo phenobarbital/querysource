@@ -11,14 +11,16 @@ Cython ``datamodel`` validator breaks on both when constructing
 """
 import json
 import logging
-from collections.abc import Awaitable, Callable, Mapping
-from contextlib import AbstractAsyncContextManager
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
 from asyncdb.drivers.pg import UndefinedColumnError, UndefinedTableError, pg
+from asyncdb.exceptions import ConnectionMissing, ConnectionTimeout, TooManyConnections, UninitializedError
 from datamodel.exceptions import ValidationError
+import asyncpg
 
 from querysource.cache_identity import definition_revision
 from querysource.models import QueryModel
@@ -55,6 +57,30 @@ _TENANT_COLUMNS: frozenset = frozenset(
 RUN_AS_COLUMN: str = "scheduler_run_as_user_id"
 _RUN_AS_FALLBACK_WARNED: set = set()
 _logger = logging.getLogger(__name__)
+
+_OUTAGE_ERRORS: tuple[type[BaseException], ...] = (
+    OSError,
+    asyncpg.PostgresConnectionError,
+    asyncpg.InterfaceError,
+    asyncpg.exceptions.CannotConnectNowError,
+    asyncpg.exceptions.AdminShutdownError,
+    asyncpg.exceptions.CrashShutdownError,
+    asyncpg.exceptions.TooManyConnectionsError,
+    UndefinedTableError,
+    ConnectionMissing,
+    ConnectionTimeout,
+    TooManyConnections,
+    UninitializedError,
+)
+
+
+def _is_store_outage(err: BaseException | None) -> bool:
+    """Return whether an error, or one it was raised from, means the store cannot be read."""
+    while err is not None:
+        if isinstance(err, _OUTAGE_ERRORS):
+            return True
+        err = err.__cause__
+    return False
 
 
 @dataclass(frozen=True)
@@ -230,11 +256,35 @@ class DefinitionRepository:
         program_slug = legacy_program_slug if store.has_program_slug else store.schema
         return QueryModel(**persisted, program_slug=program_slug)
 
+    @asynccontextmanager
+    async def _reading(self, store: QueryStore) -> AsyncIterator[pg]:
+        """Yield a connection for one read.
+
+        Raises:
+            TenantError: ``tenant_store_unavailable`` when the store cannot be read.
+        """
+        try:
+            async with await self.connection_factory() as conn:
+                yield conn
+        except Exception as err:
+            if not _is_store_outage(err):
+                raise
+            _logger.error(
+                "Definition store %s.%s unavailable: %s",
+                store.schema,
+                store.table,
+                type(err).__name__,
+            )
+            raise TenantError(
+                f"Definition store not available: {store.schema}.{store.table}",
+                error_code="tenant_store_unavailable",
+            ) from err
+
     async def _fetch_row(self, store: QueryStore, slug: str) -> Mapping[str, Any] | None:
         """Read exactly one persisted row for this store/slug, or None."""
         table = self._qualified_table(store)
         sql = f"SELECT * FROM {table} WHERE query_slug = $1 LIMIT 1"
-        async with await self.connection_factory() as conn:
+        async with self._reading(store) as conn:
             return await conn.fetch_one(sql, slug)
 
     async def exists(self, store: QueryStore, slug: str) -> bool:
@@ -366,7 +416,7 @@ class DefinitionRepository:
             f"SELECT * FROM {self._qualified_table(store)} "
             """WHERE "attributes"->'odata'->'enabled' = to_jsonb($1::boolean) ORDER BY "query_slug" """
         )
-        async with await self.connection_factory() as conn:
+        async with self._reading(store) as conn:
             rows = await conn.fetch_all(sql, True)
         loaded = []
         for row in rows or []:

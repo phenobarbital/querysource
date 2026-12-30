@@ -137,12 +137,15 @@ async def test_lazy_lookup_without_request() -> None:
             return store
 
     class FakeRepo:
-        def __init__(self):
+        def __init__(self, outage_slugs=()):
             self.registry = FakeRegistry()
             self.calls = 0
+            self.outage_slugs = set(outage_slugs)
 
         async def get(self, ident):
             self.calls += 1
+            if ident.slug in self.outage_slugs:
+                raise TenantError("database password=secret", error_code="tenant_store_unavailable")
             if ident.slug == "missing":
                 raise TenantError(f"Query not found: {ident.slug!r}", error_code="query_not_found")
             runtime_sentinel = object()
@@ -178,6 +181,18 @@ async def test_lazy_lookup_without_request() -> None:
     # ignored it entirely).
     result = await conn.get_slug("test_query", program="some_program", tenant="tenant1")
     assert result is not None
+
+    outage_conn = Connection()
+    outage_repo = FakeRepo(outage_slugs={"outage"})
+
+    async def outage_get_definition_repository():
+        return outage_repo
+
+    outage_conn.get_definition_repository = outage_get_definition_repository
+    with pytest.raises(TenantError) as outage:
+        await outage_conn.get_query_slug("outage")
+    assert outage.value.error_code == "tenant_store_unavailable"
+    assert outage_repo.calls == 1
 
 
 @pytest.mark.asyncio

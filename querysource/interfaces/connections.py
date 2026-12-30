@@ -631,6 +631,8 @@ class Connection:
                     self._definition_revision = loaded.revision
                 return loaded.runtime
             except TenantError as ex:
+                if ex.code == 503:
+                    raise  # the store cannot be read: not the same as a missing query
                 # Owner resolution/lookup failure (unknown tenant, missing
                 # slug): an expected 404-style condition for this
                 # compatibility layer, never a fallback query.

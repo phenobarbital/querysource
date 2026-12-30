@@ -580,7 +580,8 @@ class QueryHandler(AbstractHandler):
             try:
                 await repo.get(identity)
             except TenantError as terr:
-                exists = False
+                # 503: the store could not be read, so existence is unknown.
+                exists = None if terr.code == 503 else False
                 error = terr.error_code
             allowed = None
             if security is not None:
@@ -602,7 +603,10 @@ class QueryHandler(AbstractHandler):
                 'error': error,
             })
 
-        works = all(c['exists'] is not False and c['allowed'] is not False for c in children)
+        works = all(
+            c['exists'] is not False and c['allowed'] is not False and not c.get('error')
+            for c in children
+        )
 
         sources: list = []
         for entry in MultiQS._normalize_sources(payload.get('sources', [])):

@@ -17,6 +17,7 @@ from urllib.parse import urlencode, urlsplit
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import make_mocked_request
+from asyncdb.exceptions import UninitializedError
 from navigator_auth.conf import (
     AUTH_MECHANISM_APIKEY,
     AUTH_MECHANISM_BEARER,
@@ -33,6 +34,7 @@ from querysource.models import QueryModel, QueryObject
 from querysource.odata import schema as schema_module
 from querysource.parsers.sql import SQLParser
 from querysource.queries.qs import QS
+from querysource.repositories.definitions import DefinitionRepository
 from querysource.tenant_errors import TenantError
 from querysource.tenants import LoadedDefinition, QueryIdentity, QueryStore
 
@@ -714,6 +716,32 @@ async def test_tenant_store_unavailable_is_503_without_execution_error(monkeypat
         "error": {"code": "unavailable", "message": "Service Unavailable"}
     }
     assert "secret" not in response.text and "qs_execution_error" not in request
+
+
+@pytest.mark.parametrize("endpoint", ["service_document", "metadata", "entity_set"])
+async def test_store_outage_during_a_request_is_503(monkeypatch, endpoint):
+    """A store that goes down after startup answers 503 through the real repository."""
+    env = Env(monkeypatch)
+
+    async def connection_factory():
+        raise UninitializedError("database password=secret")
+
+    repository = DefinitionRepository(registry=env.store, connection_factory=connection_factory)
+    env.app["qs_connection"].get_definition_repository = AsyncMock(return_value=repository)
+    paths = {
+        "service_document": "/odata",
+        "metadata": "/odata/$metadata",
+        "entity_set": "/odata/Sales",
+    }
+    request = env.request(paths[endpoint])
+    response = await getattr(env.service, endpoint)(request)
+
+    assert response.status == 503
+    assert json.loads(response.text) == {
+        "error": {"code": "unavailable", "message": "Service Unavailable"}
+    }
+    assert "secret" not in response.text
+    assert "qs_execution_error" not in request
 
 
 @pytest.mark.parametrize("empty", ["raised", "returned", "rows"])
