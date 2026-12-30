@@ -19,6 +19,7 @@ class ResidualPlan:
         offset: rows to skip.
         limit: rows to keep.
         rename: ``(column, alias)`` pairs, applied last.
+        naive_timezone: source zone for naive datetime comparisons. QSURL defaults to UTC.
     """
 
     filter: dict | None = None
@@ -28,6 +29,7 @@ class ResidualPlan:
     offset: int | None = None
     limit: int | None = None
     rename: tuple[tuple[str, str], ...] = ()
+    naive_timezone: str | None = None
 
     def is_empty(self) -> bool:
         """Return True when every field is at its default (nothing to apply)."""

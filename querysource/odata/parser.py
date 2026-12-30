@@ -129,7 +129,7 @@ class _ToIR(Transformer):
         return operand[0], True
 
     def literal(self, children: list[Token]) -> _Literal:
-        """Convert literal tokens while preserving ISO values and temporal types."""
+        """Convert literal tokens and express datetimes in the slug's zone."""
         token = children[0]
         text = str(token)
         match token.type:
@@ -150,8 +150,9 @@ class _ToIR(Transformer):
                 date.fromisoformat(text)
                 return text, "date"
             case "DATETIMEOFFSET":
-                datetime.fromisoformat(text)
-                return text, "datetime"
+                # A timestamp column without a zone retains only the local wall-clock digits.
+                moment = datetime.fromisoformat(text).astimezone(ZoneInfo(self.schema.timezone))
+                return moment.isoformat(), "datetime"
             case _:  # GUID
                 return text, None
 

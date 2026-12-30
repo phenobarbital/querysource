@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import operator
 import re
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 
@@ -98,25 +99,55 @@ def _utc(value: str) -> pd.Timestamp:
     return ts.tz_localize("UTC") if ts.tzinfo is None else ts.tz_convert("UTC")
 
 
-def _leaf_mask(df: pd.DataFrame, leaf: dict) -> pd.Series:
+def _utc_column(col: pd.Series, naive_timezone: str | None) -> pd.Series:
+    """Convert timestamps to UTC, interpreting only naive values in the source zone."""
+    if naive_timezone is None:
+        return pd.to_datetime(col, utc=True, errors="coerce")
+    if naive_timezone == "UTC" or isinstance(col.dtype, pd.DatetimeTZDtype):
+        return pd.to_datetime(col, format="mixed", utc=True, errors="coerce")
+
+    zone = ZoneInfo(naive_timezone)
+    if pd.api.types.is_datetime64_dtype(col):
+        try:
+            return col.dt.tz_localize(zone).dt.tz_convert("UTC")
+        except ValueError:
+            # At DST gaps and overlaps use the same wall-clock rule as OData serialization.
+            pass
+
+    def as_utc(value: object) -> pd.Timestamp:
+        """Handle mixed cached ISO strings and provider timestamps one value at a time."""
+        try:
+            ts = pd.Timestamp(value)
+            if ts is pd.NaT:
+                return pd.NaT
+            if ts.tzinfo is None:
+                ts = ts.replace(tzinfo=zone)
+            return ts.tz_convert("UTC")
+        except (ValueError, TypeError, OverflowError):
+            return pd.NaT
+
+    return pd.to_datetime(col.map(as_utc), utc=True, errors="coerce")
+
+
+def _leaf_mask(df: pd.DataFrame, leaf: dict, naive_timezone: str | None = None) -> pd.Series:
     """Boolean mask for one IR leaf (see the table in TASK-772)."""
     col = _column(df, leaf["column"])
     expr = leaf["expression"]
     value = leaf.get("value")
     dtype = leaf.get("dtype")
+    if dtype in ("date", "datetime") and expr in _OPS:
+        col = _utc_column(col, naive_timezone if dtype == "datetime" else None)
 
     if expr in ("==", "!=") and isinstance(value, list):
         if dtype in ("date", "datetime"):
-            mask = pd.to_datetime(col, utc=True, errors="coerce").isin([_utc(item) for item in value])
+            mask = col.isin([_utc(item) for item in value])
         else:
             mask = col.isin(value)
         return mask if expr == "==" else ~mask
 
     if expr in _OPS:
         if dtype in ("date", "datetime"):
-            left = pd.to_datetime(col, utc=True, errors="coerce")
-            right = _utc(value)
-            return _OPS[expr](left, right)
+            return _OPS[expr](col, _utc(value))
         return _OPS[expr](col, value)
 
     if expr == "is_null":
@@ -146,21 +177,21 @@ def _leaf_mask(df: pd.DataFrame, leaf: dict) -> pd.Series:
     raise QSUrlError("lower", f"unsupported expression `{expr}`")
 
 
-def evaluate(df: pd.DataFrame, node: dict) -> pd.Series:
+def evaluate(df: pd.DataFrame, node: dict, naive_timezone: str | None = None) -> pd.Series:
     """Boolean mask for an IR filter node or leaf over ``df`` (recursive; no eval)."""
     if "and" in node:
         mask = pd.Series(True, index=df.index)
         for child in node["and"]:
-            mask = mask & evaluate(df, child)
+            mask = mask & evaluate(df, child, naive_timezone)
         return mask
     if "or" in node:
         mask = pd.Series(False, index=df.index)
         for child in node["or"]:
-            mask = mask | evaluate(df, child)
+            mask = mask | evaluate(df, child, naive_timezone)
         return mask
     if "not" in node:
-        return ~evaluate(df, node["not"])
-    return _leaf_mask(df, node)
+        return ~evaluate(df, node["not"], naive_timezone)
+    return _leaf_mask(df, node, naive_timezone)
 
 
 def apply(rows: pd.DataFrame | list, plan: ResidualPlan) -> pd.DataFrame | list:
@@ -187,7 +218,7 @@ def apply(rows: pd.DataFrame | list, plan: ResidualPlan) -> pd.DataFrame | list:
     df = pd.DataFrame([dict(r) for r in rows]) if as_list else rows
 
     if plan.filter is not None:
-        mask = evaluate(df, plan.filter)
+        mask = evaluate(df, plan.filter, plan.naive_timezone)
         df = df[mask]
 
     if plan.sort:

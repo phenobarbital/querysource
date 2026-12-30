@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import datetime
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -631,6 +632,35 @@ async def test_odata_user_filtering(monkeypatch):
     assert status == 200 and body["value"] == []
     assert env.queries[-1].conditions["filter"] == {"owner": 2}
     assert "user_id" not in env.queries[-1].conditions and "owner" not in env.queries[-1].conditions
+
+
+@pytest.mark.parametrize(
+    ("condition", "pushable"),
+    [
+        ("created eq 2024-01-15T12:00:00Z", True),
+        ("created in (2024-01-15T12:00:00Z, 2024-07-15T12:00:00Z)", False),
+        ("created eq 2024-01-15T12:00:00Z or created eq 2024-07-15T12:00:00Z", False),
+    ],
+)
+async def test_odata_local_datetime_filter(
+    monkeypatch: pytest.MonkeyPatch, condition: str, pushable: bool
+) -> None:
+    """Scalar pushdown and in-memory membership agree with serialized local timestamps."""
+    columns = [*ODATA["columns"], {"name": "created", "type": "Edm.DateTimeOffset"}]
+    env = Env(monkeypatch, definition(odata={**ODATA, "columns": columns, "timezone": "America/New_York"}))
+    # Simulate a provider returning timestamp without time zone.
+    env.rows = [
+        {**ROWS[0], "created": datetime(2024, 1, 15, 7)},  # noqa: DTZ001
+        {**ROWS[1], "created": datetime(2024, 1, 15, 12)},  # noqa: DTZ001
+    ]
+    if pushable:
+        await env.read({"$filter": condition})
+        assert env.queries[-1].conditions["filter"]["created"] == "2024-01-15T07:00:00-05:00"
+        env.caps = CAPS - {"filter"}
+    status, body = await env.read({"$filter": condition})
+    assert status == 200
+    assert "filter" not in env.queries[-1].conditions
+    assert [(row["sale_id"], row["created"]) for row in body["value"]] == [(1, "2024-01-15T12:00:00Z")]
 
 
 async def test_odata_residual_and_errors(monkeypatch):
