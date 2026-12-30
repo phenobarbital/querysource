@@ -70,6 +70,48 @@ def _strict_pushable(leaf: dict) -> bool:
     return _is_inert(value)
 
 
+# First characters that a parser reads as an operator, a function, a container or a quote.
+_SIGILS: frozenset[str] = frozenset("!@|&<>$~^?*#([{'\"")
+# Whole values that a parser replaces or emits unquoted, compared upper-cased.
+_SENTINELS: frozenset[str] = frozenset({"NULL", "NONE", "TRUE", "FALSE"})
+# First items that turn a list into a comparison.
+_LIST_OPERATORS: frozenset[str] = frozenset({"<", ">", ">=", "<=", "<>", "!=", "IS", "IS NOT"})
+
+
+def _is_reinterpreted(value: object) -> bool:
+    """True when a parser would read the text ``value`` as syntax instead of data."""
+    if not isinstance(value, str) or not value:
+        return False
+    word = " ".join(value.upper().split())
+    return (
+        value[0] in _SIGILS
+        or "{" in value  # a template placeholder anywhere in the text
+        or "}" in value
+        or word in _SENTINELS
+        or word in PG_CONSTANTS
+        or word.startswith(("BETWEEN ", "NOT BETWEEN "))
+        or is_udf_keyword(value)
+    )
+
+
+def _literal_pushable(leaf: dict) -> bool:
+    """True when the literals of ``leaf`` keep their meaning through the parsers."""
+    expr = leaf["expression"]
+    value = leaf.get("value")
+    if expr in ("is_null", "not_null"):
+        return True
+    if expr in _TEXT_OPS:
+        return not (isinstance(value, str) and ("{" in value or "}" in value))
+    if isinstance(value, list):
+        if value and isinstance(value[0], str) and " ".join(value[0].upper().split()) in _LIST_OPERATORS:
+            return False
+        # A list of two dates is read as BETWEEN by some builders.
+        return not any(
+            _is_reinterpreted(item) or (isinstance(item, str) and _DATE_RE.match(item)) for item in value
+        )
+    return not _is_reinterpreted(value)
+
+
 def _leaf_pushdown(leaf: dict, capabilities: frozenset[str]) -> tuple[str, object] | None:
     """Return ``(key, value)`` for a pushable leaf, or None when it must stay residual."""
     col = leaf.get("column")
@@ -158,7 +200,8 @@ def _split_filter(
     residual: list = []
     for child in children:
         if "expression" in child:
-            safe = child.get("column") not in residual_columns and (not strict_literals or _strict_pushable(child))
+            literal_ok = _strict_pushable(child) if strict_literals else _literal_pushable(child)
+            safe = child.get("column") not in residual_columns and literal_ok
             result = _leaf_pushdown(child, capabilities) if safe else None
             if result is not None:
                 key, value = result
@@ -377,6 +420,8 @@ def split(
         rename=tuple(plan_rename),
     )
 
+    # An unfiltered query passes on purpose: nothing would be discarded in memory, and the slug's own
+    # WHERE, which is not visible here, may already bound the read.
     if not residual_scan and plan.filter is not None and not conditions.get("filter"):
         raise QSUrlError(
             "cost",
