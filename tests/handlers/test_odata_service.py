@@ -17,6 +17,7 @@ from urllib.parse import urlencode, urlsplit
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import make_mocked_request
+from asyncdb.exceptions import UninitializedError
 from navigator_auth.conf import (
     AUTH_MECHANISM_APIKEY,
     AUTH_MECHANISM_BEARER,
@@ -33,6 +34,7 @@ from querysource.models import QueryModel, QueryObject
 from querysource.odata import schema as schema_module
 from querysource.parsers.sql import SQLParser
 from querysource.queries.qs import QS
+from querysource.repositories.definitions import DefinitionRepository
 from querysource.tenant_errors import TenantError
 from querysource.tenants import LoadedDefinition, QueryIdentity, QueryStore
 
@@ -85,6 +87,11 @@ class StubStore:
             for _, item in sorted(self.definitions.items())
             if schema_module.odata_attributes(item.runtime.attributes) is not None
         )
+
+    async def program_rows(self, store: QueryStore, slugs: list[str], predicate_sql: str, args: tuple) -> list:
+        """Run the program predicate through the stub connection."""
+        sql = f'SELECT 1 WHERE "query_slug" = ANY($1::text[]) AND ({predicate_sql})'
+        return await self.fetch_all(sql, slugs, *args)
 
     async def connection_factory(self) -> Any:
         return self._connection()
@@ -147,6 +154,12 @@ class FakeQuery:
         return QS._apply_residual(self, data), None
 
 
+class ProviderProbe(SimpleNamespace):
+    """Use the production cache key with the credentials resolved by the stub probe."""
+
+    result_cache_key = QS.result_cache_key
+
+
 class Env:
     """One handler over a stub store, with controllable PBAC and execution."""
 
@@ -165,6 +178,7 @@ class Env:
         self.queries: list[FakeQuery] = []
         self.probes: list[SimpleNamespace] = []
         self.schema_probes = 0
+        self.credential_scope: str | None = None
 
         PreparedProvider.prepares = 0
         monkeypatch.setattr(conf, "ODATA_BASE_URL", BASE_URL)
@@ -178,12 +192,16 @@ class Env:
         self.service.get_source = self._get_source
 
     def _probe(self, **kwargs: Any) -> SimpleNamespace:
-        probe = SimpleNamespace(
+        source = SimpleNamespace(
+            _definition=SimpleNamespace(provider="warehouse"), capabilities=self.caps, residual_scan=True
+        )
+        probe = ProviderProbe(
+            _definition_identity=kwargs["definition"].identity,
+            _definition_revision=kwargs["definition"].revision,
+            _credential_scope=self.credential_scope,
             build_provider=AsyncMock(side_effect=self.probe_failure),
-            _qs=SimpleNamespace(
-                _definition=SimpleNamespace(provider="warehouse"), capabilities=self.caps, residual_scan=True
-            ),
-            _provider=SimpleNamespace(driver="pg"),
+            _qs=source,
+            get_source=lambda: source,
             close=AsyncMock(),
         )
         self.probes.append(probe)
@@ -318,17 +336,72 @@ async def test_one_definition_read_and_one_probe_per_page(monkeypatch):
 
 async def test_odata_execution_object_is_authorized(monkeypatch):
     env = Env(monkeypatch)
-    allowed = env.service._enforce_source_pbac
+    allowed = env.service._enforce_source_use
 
     async def deny_execution(request, query):
         if isinstance(query, FakeQuery):
             raise web.HTTPNotFound()
         return await allowed(request, query)
 
-    env.service._enforce_source_pbac = deny_execution
+    env.service._enforce_source_use = deny_execution
     status, body = await env.read()
     assert status == 404 and body["error"]["code"] == "not_found"
     env.queries[0].build_provider.assert_awaited_once()
+
+
+@pytest.mark.parametrize(("provider", "driver"), [("pg", "pg"), ("warehouse", "bigquery")])
+async def test_denied_driver_hides_the_entity_set(monkeypatch, provider, driver):
+    """A denial on the real driver of the slug answers 404 and never executes."""
+    env = Env(monkeypatch, definition(odata={key: value for key, value in ODATA.items() if key != "columns"}))
+    build_probe = env._probe
+
+    def probe(**kwargs: Any) -> SimpleNamespace:
+        built = build_probe(**kwargs)
+        built.get_source()._definition.provider = provider
+        return built
+
+    denied: list[tuple[str, str]] = []
+
+    async def enforce_pbac(request: web.Request, *, resource_type: Any, resource_name: str, action: str) -> None:
+        if denied and (action, resource_name) == denied[0]:
+            raise web.HTTPNotFound()
+
+    monkeypatch.setattr(odata_module, "QS", probe)
+    # Slug visibility is a separate check: allow it, so only the source checks decide.
+    monkeypatch.setattr(schema_module, "filter_visible", AsyncMock(return_value=["sales"]))
+    del env.service._enforce_sources  # use the real source and driver checks
+    env.service._enforce_pbac = enforce_pbac
+    env.service._source_driver = AsyncMock(return_value=driver)
+    env.app["security"] = object()
+
+    assert (await env.read())[0] == 200  # the schema is now cached for this user
+    assert await env.names() == ["Sales"]
+    executed = len(env.queries)
+    denied.append(("driver:use", driver))
+
+    status, body = await env.read()
+    assert status == 404 and body["error"]["code"] == "not_found"
+    assert len(env.queries) == executed
+    assert await env.names() == []
+
+
+async def test_prepared_schema_is_cached_per_user(monkeypatch):
+    """The second page of one user reuses the schema; another user prepares it again."""
+    env = Env(monkeypatch, definition(odata={key: value for key, value in ODATA.items() if key != "columns"}))
+    for _ in range(2):
+        assert (await env.read(user_id=1))[0] == 200
+    assert env.schema_probes == 1
+    assert (await env.read(user_id=2))[0] == 200
+    assert env.schema_probes == 2
+
+
+async def test_prepared_schema_isolated_by_credential_scope(monkeypatch: pytest.MonkeyPatch) -> None:
+    """One user can switch database profiles and return to a cached profile."""
+    env = Env(monkeypatch, definition(odata={key: value for key, value in ODATA.items() if key != "columns"}))
+    for scope, expected in (("a", 1), ("b", 2), (None, 3), ("a", 3)):
+        env.credential_scope = scope
+        assert (await env.read(user_id=1))[0] == 200
+        assert env.schema_probes == expected
 
 
 async def test_odata_entity_set_pushdown(monkeypatch):
@@ -667,6 +740,33 @@ async def test_tenant_store_unavailable_is_503_without_execution_error(monkeypat
         "error": {"code": "unavailable", "message": "Service Unavailable"}
     }
     assert "secret" not in response.text and "qs_execution_error" not in request
+
+
+@pytest.mark.parametrize("failing_read", ["definitions", "program_filter"])
+@pytest.mark.parametrize("endpoint", ["service_document", "metadata", "entity_set"])
+async def test_store_outage_during_a_request_is_503(monkeypatch, endpoint, failing_read):
+    """A store that goes down after startup answers 503 through the real repository."""
+    env = Env(monkeypatch)
+
+    async def connection_factory():
+        raise UninitializedError("database password=secret")
+
+    repository = DefinitionRepository(registry=env.store, connection_factory=connection_factory)
+    if failing_read == "program_filter":
+        repository.odata_enabled = env.store.odata_enabled  # definitions load, the next read fails
+    env.app["qs_connection"].get_definition_repository = AsyncMock(return_value=repository)
+    paths = {
+        "service_document": "/odata",
+        "metadata": "/odata/$metadata",
+        "entity_set": "/odata/Sales",
+    }
+    request = env.request(paths[endpoint])
+    response = await getattr(env.service, endpoint)(request)
+
+    assert response.status == 503
+    assert json.loads(response.text) == {"error": {"code": "unavailable", "message": "Service Unavailable"}}
+    assert "secret" not in response.text
+    assert "qs_execution_error" not in request
 
 
 @pytest.mark.parametrize("empty", ["raised", "returned", "rows"])

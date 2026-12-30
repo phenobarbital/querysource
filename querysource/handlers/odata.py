@@ -180,20 +180,6 @@ class ODataService(QSUrlService):
             columns.update(getattr(runtime, attribute, None) or {})
         return capabilities, frozenset(columns)
 
-    async def _enforce_source_pbac(self, request: web.Request, query: QS) -> tuple[Any, Any]:
-        """Enforce ``datasource:use`` and ``driver:use`` on a built query.
-
-        Returns:
-            The datasource and driver names, when the query reports them.
-
-        Raises:
-            web.HTTPNotFound: The caller may not use the datasource or the driver.
-        """
-        await self._enforce_source_use(request, query)
-        # The cache scope keeps what the query object itself reports.
-        datasource = getattr(getattr(getattr(query, "_qs", None), "_definition", None), "provider", None)
-        return datasource, getattr(getattr(query, "_provider", None), "driver", None)
-
     async def _provider_access(
         self, request: web.Request, definition: LoadedDefinition, identity: ODataIdentity
     ) -> SchemaAccess:
@@ -207,8 +193,8 @@ class ODataService(QSUrlService):
             identity: The verified caller.
 
         Returns:
-            Whether access is allowed, the provider's capabilities, and the cache scope when
-            datasource and driver are known.
+            Whether access is allowed, the provider's capabilities, and the caller's
+            credential-scoped cache key when the datasource name is known.
         """
         query = QS(
             slug=definition.identity.slug,
@@ -221,19 +207,18 @@ class ODataService(QSUrlService):
         try:
             await asyncio.wait_for(query.build_provider(), QS_DESCRIBE_COLUMNS_TIMEOUT)
             try:
-                datasource, driver = await self._enforce_source_pbac(request, query)
+                datasource, _ = await self._enforce_source_use(request, query)
             except web.HTTPNotFound:
                 return SchemaAccess(False)
-            provider = query._qs  # pylint: disable=protected-access
+            provider = query.get_source()
             capabilities, residual_scan = provider.capabilities, provider.residual_scan
+            # Use the credential scope resolved by this probe, including driver overrides.
+            scope = query.result_cache_key(json.dumps([identity.user_id, datasource])) if datasource else None
         finally:
             try:
                 await query.close()
             except Exception:  # pylint: disable=W0703
                 self.logger.warning("Failed to close OData authorization probe for %r", definition.identity.slug)
-        scope = None
-        if datasource and driver:
-            scope = json.dumps([str(identity.user_id), str(datasource), str(driver)])
         return SchemaAccess(True, scope, capabilities, residual_scan)
 
     async def _visible_schemas(self, request: web.Request) -> list[EntitySchema]:
@@ -323,7 +308,7 @@ class ODataService(QSUrlService):
                 # Authorize the object that runs, not only the earlier probe (spec §2 step 5).
                 await query.build_provider()
                 try:
-                    await self._enforce_source_pbac(request, query)
+                    await self._enforce_source_use(request, query)
                 except web.HTTPNotFound as err:
                     raise ODataError("not_found", _NOT_FOUND) from err
                 rows = await self._rows(query)

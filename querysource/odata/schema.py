@@ -31,7 +31,7 @@ from ..providers.sql import sqlProvider
 from ..providers.sqlserver import sqlserverProvider
 from ..queries.describe import RESERVED_PLACEHOLDERS, extract_placeholders
 from ..queries.qs import QS
-from ..tenants import LoadedDefinition, QueryStore, quote_identifier
+from ..tenants import LoadedDefinition, QueryStore
 from .edm import EDM_STRING, EDM_TYPES, edm_type
 from .errors import ODataError
 
@@ -228,7 +228,6 @@ class SchemaResolver:
         principal = await resolve_principal(request, session)
         repo = await request.app["qs_connection"].get_definition_repository()
         store = repo.registry.resolve(None)
-        table = f"{quote_identifier(store.schema)}.{quote_identifier(store.table)}"
 
         by_name: dict[str, list[LoadedDefinition]] = {}
         for definition in await repo.odata_enabled(store):
@@ -263,16 +262,11 @@ class SchemaResolver:
         if predicate.deny_all:
             return {}
         if predicate.sql:
-            program_sql = (
-                f'SELECT "query_slug", "program_slug" FROM {table} '
-                f'WHERE "query_slug" = ANY($1::text[]) AND ({predicate.sql})'
-            )
-            async with await repo.connection_factory() as conn:
-                rows = await conn.fetch_all(program_sql, list(candidates), *predicate.args)
+            rows = await repo.program_rows(store, list(candidates), predicate.sql, predicate.args)
             # A program change between repository loading and the SQL check invalidates the snapshot.
             candidates = {
                 row["query_slug"]: candidates[row["query_slug"]]
-                for row in rows or []
+                for row in rows
                 if row["program_slug"] == candidates[row["query_slug"]][1].runtime.program_slug
             }
 

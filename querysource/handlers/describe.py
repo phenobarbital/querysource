@@ -139,6 +139,9 @@ class QueryDescribe(AbstractHandler):
             try:
                 model = await store.loader(conn, slug)
             except (NoDataFound, ValidationError, SlugNotFound, TenantError) as err:
+                if isinstance(err, TenantError) and err.code == 503:
+                    # The store cannot be read: not the same as a missing query.
+                    raise web.HTTPServiceUnavailable() from None
                 self.logger.warning("Failed to load slug %r: %s", slug, err)
                 raise web.HTTPNotFound() from None
 
