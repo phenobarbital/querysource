@@ -40,14 +40,14 @@
       "feature_id": "FEAT-196",
       "feature": "auth-pbac-fixes",
       "spec": "sdd/specs/auth-pbac-fixes.spec.md",
-      "status": "pending",
+      "status": "in-progress",
       "priority": "high",
       "effort": "S",
       "depends_on": [],
       "parallel": true,
       "parallelism_notes": "no dependency; the only task of the feature",
       "assigned_to": null,
-      "started_at": null,
+      "started_at": "2026-12-30T00:44:15+00:00",
       "completed_at": null,
       "file": "sdd/tasks/active/TASK-1026-refuse-negated-resources-at-boot.md"
     }
