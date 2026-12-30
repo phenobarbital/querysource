@@ -54,21 +54,49 @@ def _set_pbac_runtime(guardian: Any, evaluator: Any) -> None:
     _RUNTIME = PBACRuntime(guardian=guardian, evaluator=evaluator)
 
 
+def _refuse_negated_resources(policy: Any) -> None:
+    """Refuse a policy that lists a ``!`` resource exclusion.
+
+    Args:
+        policy: A policy read by navigator-auth's ``PolicyLoader``.
+
+    Raises:
+        ValueError: A resource entry starts with ``!``, or the policy's
+            resource patterns cannot be read.
+    """
+    # SECURITY (FEAT-196): navigator-auth's PolicyLoader ignores "!" entries, so
+    # an ALLOW would grant what its author meant to exclude.
+    patterns = getattr(policy, "_resource_patterns", None)  # noqa: SLF001
+    if not isinstance(patterns, list):
+        raise ValueError(
+            f"Policy '{policy.name}': cannot read its resource patterns to check for '!' exclusions"
+        )
+    for entry in patterns:
+        rtype = getattr(entry.resource_type, "value", entry.resource_type)
+        if str(rtype).strip().startswith("!") or str(entry.pattern).strip().startswith("!"):
+            raise ValueError(
+                f"Policy '{policy.name}' lists the resource exclusion "
+                f"'{rtype}:{entry.pattern}': '!' is not supported in YAML policies; "
+                "write a separate deny policy with a higher priority"
+            )
+
+
 def _check_policies(policies: list, adapter: Any) -> None:
-    """Refuse a policy set with a repeated name or an unsupported restriction.
+    """Refuse a policy set with a repeated name, a ``!`` resource exclusion or an unsupported restriction.
 
     Args:
         policies: The policies read from the YAML directory.
         adapter: navigator-auth's ``PolicyAdapter``.
 
     Raises:
-        ValueError: A name is repeated, or the adapter rejects a policy.
+        ValueError: A name is repeated, a resource entry starts with ``!``, or the adapter rejects a policy.
     """
     names: set[str] = set()
     for policy in policies:
         if policy.name in names:
             raise ValueError(f"Policy name '{policy.name}' is declared twice")
         names.add(policy.name)
+        _refuse_negated_resources(policy)
         result = adapter.from_policy(policy)
         if result.skipped:
             raise ValueError(f"Policy '{policy.name}' cannot be loaded: {result.reason}")
