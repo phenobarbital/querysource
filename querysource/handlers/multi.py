@@ -603,7 +603,10 @@ class QueryHandler(AbstractHandler):
                 'error': error,
             })
 
-        works = all(c["exists"] is not False and c["allowed"] is not False and not c.get("error") for c in children)
+        works = all(
+            c['exists'] is not False and c['allowed'] is not False and c['error'] is None
+            for c in children
+        )
 
         sources: list = []
         for entry in MultiQS._normalize_sources(payload.get('sources', [])):

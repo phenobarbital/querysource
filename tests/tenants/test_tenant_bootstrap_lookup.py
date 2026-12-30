@@ -1,6 +1,7 @@
 """Wire startup, direct usage and compatible slug lookup regression contracts."""
 import asyncio
 import importlib
+from unittest.mock import AsyncMock
 
 import pytest
 from aiohttp import web
@@ -42,11 +43,32 @@ def _tenant_store(schema: str = "tenant1") -> QueryStore:
     )
 
 
+class _ScriptedRepo:
+    """Raise or return each scripted outcome in turn, repeating the last one."""
+
+    def __init__(self, *outcomes) -> None:
+        self.registry = type("R", (), {"resolve": staticmethod(lambda tenant: _tenant_store())})()
+        self.outcomes = outcomes
+        self.reads = 0
+
+    async def get(self, ident):
+        outcome = self.outcomes[min(self.reads, len(self.outcomes) - 1)]
+        self.reads += 1
+        if isinstance(outcome, Exception):
+            raise outcome
+        return LoadedDefinition(identity=ident, runtime=outcome, revision="rev1")
+
+
 @pytest.mark.asyncio
-async def test_startup_order_before_scheduler() -> None:
+async def test_startup_order_before_scheduler(monkeypatch, tmp_path) -> None:
     """startup order before scheduler."""
     QuerySourceCls = _fresh_query_source_class()
     qs = QuerySourceCls(lazy=True)
+    # setup() compiles templates under the parser's BASE_DIR. The autouse
+    # redirect in tests/conftest.py misses this test, because the parser is
+    # only imported above, after that fixture has run.
+    (tmp_path / "templates").mkdir()
+    monkeypatch.setattr("querysource.template.parser.BASE_DIR", tmp_path)
 
     # AC-2: QuerySource.qs_start (registry/repository init) must be
     # registered after the metadata connection's own startup hook and
@@ -137,15 +159,12 @@ async def test_lazy_lookup_without_request() -> None:
             return store
 
     class FakeRepo:
-        def __init__(self, outage_slugs=()):
+        def __init__(self):
             self.registry = FakeRegistry()
             self.calls = 0
-            self.outage_slugs = set(outage_slugs)
 
         async def get(self, ident):
             self.calls += 1
-            if ident.slug in self.outage_slugs:
-                raise TenantError("database password=secret", error_code="tenant_store_unavailable")
             if ident.slug == "missing":
                 raise TenantError(f"Query not found: {ident.slug!r}", error_code="query_not_found")
             runtime_sentinel = object()
@@ -181,18 +200,6 @@ async def test_lazy_lookup_without_request() -> None:
     # ignored it entirely).
     result = await conn.get_slug("test_query", program="some_program", tenant="tenant1")
     assert result is not None
-
-    outage_conn = Connection()
-    outage_repo = FakeRepo(outage_slugs={"outage"})
-
-    async def outage_get_definition_repository():
-        return outage_repo
-
-    outage_conn.get_definition_repository = outage_get_definition_repository
-    with pytest.raises(TenantError) as outage:
-        await outage_conn.get_query_slug("outage")
-    assert outage.value.error_code == "tenant_store_unavailable"
-    assert outage_repo.calls == 1
 
 
 @pytest.mark.asyncio
@@ -287,3 +294,92 @@ async def test_connection_retry_and_cross_loop_cleanup() -> None:
 
     # pgargs must never be mutated by definition_connection() itself.
     assert qconn.pgargs["server_settings"]["application_name"] in ("QS.Master", "QS.Lazy")
+
+
+@pytest.mark.asyncio
+async def test_store_outage_is_retried_then_raised(monkeypatch) -> None:
+    """A store outage uses all retries and preserves the original error."""
+    outage = TenantError("store down", error_code="tenant_store_unavailable")
+    repo = _ScriptedRepo(outage)
+    conn = Connection()
+    conn.get_definition_repository = AsyncMock(return_value=repo)
+    sleep = AsyncMock()
+    monkeypatch.setattr("querysource.interfaces.connections.asyncio.sleep", sleep)
+
+    with pytest.raises(TenantError) as excinfo:
+        await conn.get_query_slug("test_query", max_retries=3)
+
+    assert excinfo.value is outage
+    assert outage.error_code == "tenant_store_unavailable"
+    assert outage.code == 503
+    assert repo.reads == 3
+    assert sleep.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_store_outage_recovers_on_retry(monkeypatch) -> None:
+    """A later successful store read returns its loaded runtime definition."""
+    outage = TenantError("store down", error_code="tenant_store_unavailable")
+    runtime = object()
+    repo = _ScriptedRepo(outage, runtime)
+    conn = Connection()
+    conn.get_definition_repository = AsyncMock(return_value=repo)
+    sleep = AsyncMock()
+    monkeypatch.setattr("querysource.interfaces.connections.asyncio.sleep", sleep)
+
+    result = await conn.get_query_slug("test_query", max_retries=3)
+
+    assert result is runtime
+    assert repo.reads == 2
+    assert sleep.await_count == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error_code", ["query_not_found", "tenant_not_available"])
+async def test_not_found_is_not_retried(monkeypatch, error_code) -> None:
+    """Expected owner lookup failures remain one-read SlugNotFound errors."""
+    from querysource.exceptions import SlugNotFound
+
+    repo = _ScriptedRepo(TenantError("not found", error_code=error_code))
+    conn = Connection()
+    conn.get_definition_repository = AsyncMock(return_value=repo)
+    sleep = AsyncMock()
+    monkeypatch.setattr("querysource.interfaces.connections.asyncio.sleep", sleep)
+
+    with pytest.raises(SlugNotFound) as excinfo:
+        await conn.get_query_slug("test_query", max_retries=3)
+
+    assert repo.reads == 1
+    sleep.assert_not_awaited()
+    expected = "Slug not Found test_query" if error_code == "query_not_found" else "not found"
+    assert str(excinfo.value) == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("with_principal", [False, True])
+async def test_store_outage_reaches_multiqs_caller(monkeypatch, with_principal) -> None:
+    """MultiQS preserves a store outage with or without a principal."""
+    import querysource.auth.enforcement as enforcement
+    from querysource.auth.principal import QSPrincipal
+    from querysource.exceptions import QueryAccessDenied
+    from querysource.queries.multi import MultiQS
+
+    outage = TenantError("store down", error_code="tenant_store_unavailable")
+    repo = _ScriptedRepo(outage)
+    mqs = MultiQS(
+        slug="parent",
+        principal=QSPrincipal(user_id="35", groups=("sales",)) if with_principal else None,
+    )
+    mqs.get_definition_repository = AsyncMock(return_value=repo)
+    sleep = AsyncMock()
+    monkeypatch.setattr("querysource.interfaces.connections.asyncio.sleep", sleep)
+    if with_principal:
+        monkeypatch.setattr(enforcement, "enforce_principal", AsyncMock())
+
+    with pytest.raises(TenantError) as excinfo:
+        await mqs.query()
+
+    assert excinfo.value is outage
+    assert not isinstance(excinfo.value, QueryAccessDenied)
+    assert repo.reads == 3
+    assert sleep.await_count == 2

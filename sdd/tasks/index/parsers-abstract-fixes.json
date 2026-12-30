@@ -5,7 +5,7 @@
   "type": "feature",
   "base_branch": "dev",
   "created_at": "2026-12-29T22:21:06Z",
-  "completed_at": null,
+  "completed_at": "2026-12-30T00:09:41+00:00",
   "parallel_semantics": "exclusive",
   "validation_contract": "required",
   "test_contract": {
@@ -54,16 +54,17 @@
       "feature_id": "FEAT-191",
       "feature": "parsers-abstract-fixes",
       "spec": "sdd/specs/parsers-abstract-fixes.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [],
       "parallel": false,
       "parallelism_notes": "Exclusive: rebuilds and stages the _qs_parsers Rust extension that other tasks' tests load.",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1020-rust-builder-operand-quoting.md"
+      "started_at": "2026-12-29T22:38:40+00:00",
+      "completed_at": "2026-12-29T23:43:53+00:00",
+      "file": "sdd/tasks/completed/TASK-1020-rust-builder-operand-quoting.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-1021",
@@ -72,16 +73,17 @@
       "feature_id": "FEAT-191",
       "feature": "parsers-abstract-fixes",
       "spec": "sdd/specs/parsers-abstract-fixes.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "S",
       "depends_on": [],
       "parallel": false,
       "parallelism_notes": "Exclusive: rebuilds the Cython extensions in place (sql.pyx is the base of every SQL parser).",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1021-cython-fallback-hardening.md"
+      "started_at": "2026-12-29T22:38:40+00:00",
+      "completed_at": "2026-12-29T23:50:39+00:00",
+      "file": "sdd/tasks/completed/TASK-1021-cython-fallback-hardening.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-1022",
@@ -90,16 +92,17 @@
       "feature_id": "FEAT-191",
       "feature": "parsers-abstract-fixes",
       "spec": "sdd/specs/parsers-abstract-fixes.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [],
       "parallel": false,
       "parallelism_notes": "Exclusive: changes abstract.pxd and rebuilds every Cython parser extension in place.",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1022-saved-filter-merge.md"
+      "started_at": "2026-12-29T22:38:40+00:00",
+      "completed_at": "2026-12-30T00:06:52+00:00",
+      "file": "sdd/tasks/completed/TASK-1022-saved-filter-merge.md",
+      "verification": "verified"
     },
     {
       "id": "TASK-1023",
@@ -108,16 +111,17 @@
       "feature_id": "FEAT-191",
       "feature": "parsers-abstract-fixes",
       "spec": "sdd/specs/parsers-abstract-fixes.spec.md",
-      "status": "pending",
+      "status": "done",
       "priority": "high",
       "effort": "S",
       "depends_on": [],
       "parallel": true,
       "parallelism_notes": "Pure Python in querysource/qsurl/translate.py; shares no file or extension build with the other tasks.",
       "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1023-qsurl-literal-pushdown-guard.md"
+      "started_at": "2026-12-29T22:38:40+00:00",
+      "completed_at": "2026-12-30T00:09:41+00:00",
+      "file": "sdd/tasks/completed/TASK-1023-qsurl-literal-pushdown-guard.md",
+      "verification": "verified"
     }
   ]
 }

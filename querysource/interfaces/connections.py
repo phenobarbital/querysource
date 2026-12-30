@@ -605,6 +605,11 @@ class Connection:
         loop this coroutine is actually running on (AC-5), which is the
         loop a caller passing an explicit ``evt`` would be running the
         awaited coroutine on in every realistic usage of this parameter.
+
+        Raises:
+            SlugNotFound: If the tenant or query slug is not available.
+            TenantError: If the tenant definition store remains unavailable.
+            QueryException: If a driver error remains after all retries.
         """
         from ..tenant_errors import TenantError
         from ..tenants import QueryIdentity
@@ -630,17 +635,15 @@ class Connection:
                 if hasattr(self, "_definition_revision"):
                     self._definition_revision = loaded.revision
                 return loaded.runtime
-            except TenantError as ex:
-                if ex.code == 503:
-                    raise  # the store cannot be read: not the same as a missing query
-                # Owner resolution/lookup failure (unknown tenant, missing
-                # slug): an expected 404-style condition for this
-                # compatibility layer, never a fallback query.
-                raise SlugNotFound(
-                    f'Slug not Found {slug!s}' if ex.error_code == "query_not_found"
-                    else str(ex)
-                ) from None
-            except DriverError as ex:
+            except (TenantError, DriverError) as ex:
+                if isinstance(ex, TenantError) and ex.code != 503:
+                    # Owner resolution/lookup failure (unknown tenant, missing
+                    # slug): an expected 404-style condition for this
+                    # compatibility layer, never a fallback query.
+                    raise SlugNotFound(
+                        f'Slug not Found {slug!s}' if ex.error_code == "query_not_found"
+                        else str(ex)
+                    ) from None
                 if attempt < max_retries - 1:
                     # Exponential backoff with jitter
                     delay = (2 ** attempt) + random.uniform(0, 1)
@@ -649,6 +652,9 @@ class Connection:
                     )
                     await asyncio.sleep(delay)
                     attempt += 1
+                elif isinstance(ex, TenantError):
+                    # A store outage is not a missing slug: callers answer 503.
+                    raise
                 else:
                     raise QueryException(
                         f"DB Error getting Slug: {ex} after {max_retries} attempts"

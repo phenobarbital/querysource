@@ -1,0 +1,56 @@
+{
+  "feature": "auth-pbac-fixes",
+  "feature_id": "FEAT-196",
+  "spec": "sdd/specs/auth-pbac-fixes.spec.md",
+  "type": "feature",
+  "base_branch": "dev",
+  "created_at": "2026-12-30T00:42:35Z",
+  "completed_at": "2026-12-30T00:51:54+00:00",
+  "parallel_semantics": "exclusive",
+  "validation_contract": "required",
+  "test_contract": {
+    "schema": 2,
+    "runners": [
+      {
+        "kind": "pytest",
+        "targets": [
+          "tests/auth/test_pbac_negated_resources.py",
+          "tests/auth/test_pbac_strict_boot.py",
+          "tests/auth/test_pbac_bootstrap.py",
+          "tests/auth/test_pbac_runtime.py",
+          "tests/policies/test_default_policies_load.py"
+        ],
+        "settings": {
+          "markers": ""
+        },
+        "tiers": [
+          "task",
+          "merge",
+          "feature"
+        ]
+      }
+    ],
+    "digest": "sha256:7929913cad6501067fb8cee06e5be38fc523d0c3057dea2eeec658fa0e7c4bef"
+  },
+  "tasks": [
+    {
+      "id": "TASK-1026",
+      "slug": "refuse-negated-resources-at-boot",
+      "title": "Refuse `!` resource exclusions at PBAC boot",
+      "feature_id": "FEAT-196",
+      "feature": "auth-pbac-fixes",
+      "spec": "sdd/specs/auth-pbac-fixes.spec.md",
+      "status": "done",
+      "priority": "high",
+      "effort": "S",
+      "depends_on": [],
+      "parallel": true,
+      "parallelism_notes": "no dependency; the only task of the feature",
+      "assigned_to": null,
+      "started_at": "2026-12-30T00:44:15+00:00",
+      "completed_at": "2026-12-30T00:51:54+00:00",
+      "file": "sdd/tasks/completed/TASK-1026-refuse-negated-resources-at-boot.md",
+      "verification": "verified"
+    }
+  ]
+}

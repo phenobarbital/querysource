@@ -60,7 +60,7 @@ class _FakeRepo:
 
     async def get(self, identity):
         if identity.slug in self.outage_slugs:
-            raise TenantError("store unavailable", error_code="tenant_store_unavailable")
+            raise TenantError("store down", error_code="tenant_store_unavailable")
         if identity.slug in self.missing_slugs:
             raise TenantError("not found", error_code="query_not_found")
         return _loaded()
@@ -172,7 +172,7 @@ async def test_multi_dry_run_missing_child_marks_not_works():
 
 
 @pytest.mark.asyncio
-async def test_multi_dry_run_store_outage_child_is_unknown_and_not_works():
+async def test_multi_dry_run_store_outage_is_unknown():
     h = _make_handler()
     definition = _loaded()
     registry = _FakeRegistry()
@@ -186,10 +186,12 @@ async def test_multi_dry_run_store_outage_child_is_unknown_and_not_works():
     resp = await h.test_slug(req)
     body = json.loads(resp.body)
 
+    assert resp.status == 200
     assert body["works"] is False
     children_by_alias = {c["alias"]: c for c in body["children"]}
     assert children_by_alias["a"]["exists"] is None
     assert children_by_alias["a"]["error"] == "tenant_store_unavailable"
+    assert children_by_alias["b"]["exists"] is True
 
 
 @pytest.mark.asyncio

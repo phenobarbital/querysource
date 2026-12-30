@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "feat_id": "FEAT-195",
+  "note": "Two repositories: this one and the sibling checkout ../ai-parrot (read-only). The plan gate was merged into the synthesis review.",
+  "queries": [
+    {"id": "Q001", "type": "read", "lane": "codebase", "priority": 1, "intent": "Which sidemantic APIs does the compiler adapter call, and what does it delegate (SQL generation, joins, security, Ossie import)?", "targets": ["querysource/semantic/compilers/sidemantic.py", "querysource/semantic/compilers/__init__.py"]},
+    {"id": "Q002", "type": "read", "lane": "codebase", "priority": 1, "intent": "What contract must a replacement compiler satisfy?", "targets": ["querysource/semantic/protocol.py", "querysource/semantic/models.py", "querysource/semantic/exceptions.py"]},
+    {"id": "Q003", "type": "read", "lane": "codebase", "priority": 1, "intent": "Where do the loader, filters and governance depend on sidemantic objects or formats?", "targets": ["querysource/semantic/loader.py", "querysource/semantic/filters.py", "querysource/semantic/governance.py"]},
+    {"id": "Q004", "type": "grep", "lane": "codebase", "priority": 1, "intent": "Complete list of sidemantic / jsonschema / duckdb touchpoints outside sdd/", "pattern": "sidemantic|jsonschema|duckdb", "paths": ["querysource", "tests", "docs", "pyproject.toml", "CHANGES.rst", "README.md"]},
+    {"id": "Q005", "type": "read", "lane": "codebase", "priority": 2, "intent": "Which behaviours do the tests pin (metric kinds, joins, grains, row filters, dialects) and which need sidemantic installed?", "targets": ["tests/semantic/conftest.py", "tests/semantic/test_sidemantic_compiler.py", "tests/integration/test_semantic_postgres.py"]},
+    {"id": "Q006", "type": "read", "lane": "codebase", "priority": 2, "intent": "What do the docs and the FEAT-175 spec promise publicly (model formats, sidemantic-native YAML, licence note)?", "targets": ["docs/SEMANTIC_LAYER.md", "sdd/specs/semantic-layer.spec.md"]},
+    {"id": "Q007", "type": "tree", "lane": "codebase", "priority": 1, "intent": "What semantic-layer code exists on ai-parrot dev today?", "path": "../ai-parrot/packages/ai-parrot-semantic"},
+    {"id": "Q008", "type": "read", "lane": "codebase", "priority": 1, "intent": "How does ai-parrot's native sqlglot compiler work, and can QuerySource reuse or port it (licence, dependencies, model format, RLS)?", "targets": ["../ai-parrot/packages/ai-parrot-semantic (compiler, loader, models, pyproject.toml, README.md)"]},
+    {"id": "Q009", "type": "read", "lane": "codebase", "priority": 1, "intent": "What did ai-parrot decide in rev2 and what is the delivery state of FEAT-704 / FEAT-738?", "targets": ["../ai-parrot/sdd/proposals/semantic-layer-rev2.proposal.md", "../ai-parrot/sdd/specs (semantic rev2 spec)", "../ai-parrot/sdd/tasks/index (semantic rev2 index)"]},
+    {"id": "Q010", "type": "grep", "lane": "codebase", "priority": 2, "intent": "Does ai-parrot consume querysource[semantic] or querysource.semantic, and in which direction does the dependency run?", "pattern": "querysource\\[|querysource\\.semantic|sidemantic", "paths": ["../ai-parrot/packages", "../ai-parrot/pyproject.toml"]},
+    {"id": "Q011", "type": "git_log", "lane": "git", "priority": 2, "intent": "History and release tags of the semantic layer here", "paths": ["querysource/semantic", "pyproject.toml"]},
+    {"id": "Q012", "type": "git_log", "lane": "git", "priority": 1, "intent": "Current status of ai-parrot: what landed on dev for the semantic layer, which branches are open", "paths": ["../ai-parrot/packages/ai-parrot-semantic", "../ai-parrot/sdd/proposals/semantic-layer-rev2.proposal.md"]},
+    {"id": "Q013", "type": "wiki_query", "lane": "wiki", "priority": 1, "intent": "Saved decisions and memories about the semantic layer licence (both planes)", "question": "semantic layer sidemantic AGPL decision"},
+    {"id": "Q014", "type": "wiki_query", "lane": "wiki", "priority": 2, "intent": "Who calls get_compiler / SidemanticCompiler (blast radius) and the semantic provider", "question": "get_compiler SidemanticCompiler semantic provider"},
+    {"id": "Q015", "type": "wiki_query", "lane": "wiki", "priority": 2, "intent": "ai-parrot FEAT-738 and SemaFlow status in the parrot plane", "question": "FEAT-738 semantic native compiler SemaFlow"}
+  ]
+}

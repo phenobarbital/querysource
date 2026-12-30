@@ -463,6 +463,10 @@ fn process_entry(entry: &FilterEntry) -> Option<String> {
         FilterValue::Int(i) => {
             process_str_value(&formatted_key, &i.to_string(), &name, &end, _format)
         }
+        FilterValue::Bool(b) if end == "!" => {
+            // SECURITY (FEAT-191): typed negated booleans use the base key.
+            Some(format!("{} != {}", name, b))
+        }
         FilterValue::Bool(b) => Some(format!("{} = {}", formatted_key, b)),
         FilterValue::Float(f) => {
             process_str_value(&formatted_key, &f.to_string(), &name, &end, _format)
