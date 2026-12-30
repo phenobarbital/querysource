@@ -5,7 +5,7 @@
   "type": "feature",
   "base_branch": "dev",
   "created_at": "2026-12-28T01:18:19Z",
-  "completed_at": null,
+  "completed_at": "2026-12-30T02:03:55+00:00",
   "parallel_semantics": "exclusive",
   "validation_contract": "required",
   "test_contract": {
@@ -546,7 +546,7 @@
       "feature": "querysource-powerbi",
       "feature_id": "FEAT-188",
       "spec": "sdd/specs/querysource-powerbi.spec.md",
-      "status": "in-progress",
+      "status": "done",
       "priority": "high",
       "effort": "M",
       "depends_on": [
@@ -558,8 +558,9 @@
       "parallelism_notes": "Uses the schema timezone for OData literals and residual evaluation. Default QSURL behavior stays UTC.",
       "assigned_to": null,
       "started_at": "2026-12-30T02:00:52+00:00",
-      "completed_at": null,
-      "file": "sdd/tasks/active/TASK-1028-odata-datetime-literal-slug-zone.md"
+      "completed_at": "2026-12-30T02:03:55+00:00",
+      "file": "sdd/tasks/completed/TASK-1028-odata-datetime-literal-slug-zone.md",
+      "verification": "verified"
     }
   ]
 }

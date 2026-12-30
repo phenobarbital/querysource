@@ -2,7 +2,7 @@
 
 **Feature**: FEAT-188 — QuerySource OData v4 endpoint for Power BI
 **Spec**: `sdd/specs/querysource-powerbi.spec.md`
-**Status**: pending
+**Status**: done
 **Priority**: high
 **Estimated effort**: M
 **Depends-on**: TASK-984, TASK-985, TASK-1025
@@ -241,10 +241,17 @@ Record semantic review and finalize with verified evidence using `parrot sdd tas
 
 ## Completion Note
 
-*(Agent fills this in when done)*
 
-**Completed by**:
-**Date**:
-**Notes**:
+- Task: TASK-1028
+- Feature: querysource-powerbi
+- Implementation SHA: 1e1a8d67035f60c4bf8b9ef0046374e8467e5939
+- Closed at (UTC): 2026-12-30T02:03:55+00:00
+- Fix commits: none
 
-**Deviations from spec**: none
+| Metric | Value |
+|---|---|
+| validation_refs | 1 |
+| fix_commits | 0 |
+| notes | The handler and SQL dispatch were exercised with stubbed providers. No live database was used. Thirteen focused cases failed before implementation and passed afterward. |
+| reuse | Reused _ToIR.literal, EntitySchema.timezone, ResidualPlan, the recursive evaluator and existing UTC literal conversion. |
+| tests | 50 passed, 0 skipped, 264 passed, 0 skipped. Ruff passed on changed Python files. |
