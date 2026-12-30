@@ -17,10 +17,10 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
+import asyncpg
 from asyncdb.drivers.pg import UndefinedColumnError, UndefinedTableError, pg
 from asyncdb.exceptions import ConnectionMissing, ConnectionTimeout, TooManyConnections, UninitializedError
 from datamodel.exceptions import ValidationError
-import asyncpg
 
 from querysource.cache_identity import definition_revision
 from querysource.models import QueryModel
