@@ -1,0 +1,37 @@
+version: "1.0"
+policies:
+  - name: pokemon_owned_queries
+    effect: allow
+    priority: 301
+    enforcing: true
+    resources: ["slug:*"]
+    actions: ["slug:execute", "slug:list", "slug:describe"]
+    subjects:
+      groups: [pokemon_users]
+    conditions:
+      query_tenant: [pokemon, public]
+      query_program_id: 123
+      query_program_slug: pokemon
+
+  - name: pokemon_shared_queries
+    effect: allow
+    priority: 301
+    enforcing: true
+    resources: ["slug:*"]
+    actions: ["slug:execute", "slug:list", "slug:describe"]
+    subjects:
+      groups: [pokemon_users]
+    conditions:
+      query_tenant: public
+      query_program_id: 1
+      query_program_slug: [default, public]
+
+  - name: pokemon_deny_other_queries
+    effect: deny
+    priority: 300
+    enforcing: true
+    resources: ["slug:*", "raw_query:*", "driver:*"]
+    actions: ["slug:execute", "slug:list", "slug:describe", "slug:describe_raw",
+              "slug:view", "slug:manage", "raw_query:execute", "driver:query"]
+    subjects:
+      groups: [pokemon_users]

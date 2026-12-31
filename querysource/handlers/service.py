@@ -12,6 +12,7 @@ from aiohttp import web
 from asyncdb.exceptions import ConnectionTimeout, ProviderError  # QuerySource Query, Executor, etc
 
 from ..auth import ResourceType
+from ..auth.query_scope import scoped_request, validate_selectors
 from ..conf import CSV_DEFAULT_DELIMITER, CSV_DEFAULT_QUOTING
 from ..exceptions import (
     DriverError,
@@ -208,7 +209,7 @@ class QueryService(AbstractHandler):
             return self.NotFound(
                 message="QS: Error with parameters.", exception=err
             )
-        # PBAC: enforce slug:execute before any DB/source work begins.
+        # Authorize before provider work. Scoped policies first read the saved definition.
         #
         # Owner-aware evaluation: TenantQueryHandler.query() stashes the
         # resolved (path-based) tenant selector on request['qs_tenant']
@@ -260,6 +261,8 @@ class QueryService(AbstractHandler):
                 resource_name=slug,
                 action="slug:execute",
             )
+        if slug:
+            validate_selectors(request, options)
         # get the format: returns a valid MIME-Type string to use in DataOutput
         try:
             _format = params['queryformat']
@@ -436,6 +439,17 @@ class QueryService(AbstractHandler):
                 exception=ex
             ) from ex
 
+    async def _authorize_inspection(self, request: web.Request, slug: str, options: dict) -> None:
+        """Apply definition-scoped execution rules to legacy preview and column routes."""
+        if not scoped_request(request):
+            return
+        registry = request.app.get("qs_tenant_registry")
+        if not registry or not slug:
+            raise web.HTTPNotFound()
+        store = registry.resolve(request.get("qs_tenant"))
+        await self._enforce_owned_slug(request, QueryIdentity(store, slug), "slug:execute")
+        validate_selectors(request, options)
+
     async def get_columns(self, request):
         """
         Return the columns associated to a Named Query.
@@ -456,6 +470,7 @@ class QueryService(AbstractHandler):
             params = {}
         if not options:
             options = {}
+        await self._authorize_inspection(request, slug, options)
         conditions = {**options, **params}
         try:
             # Owner-aware execution — see the same comment in query() above.
@@ -610,6 +625,7 @@ class QueryService(AbstractHandler):
         if not options:
             options = {}
         # get conditions
+        await self._authorize_inspection(request, slug, options)
         conditions = {**options, **params}
         try:
             # Owner-aware execution — see the same comment in query() above.
@@ -747,6 +763,7 @@ class QueryService(AbstractHandler):
         except ValueError:
             queryformat = 'json'
         # get conditions
+        await self._authorize_inspection(request, slug, options)
         conditions = {**options, **params}
         try:
             # Owner-aware execution — see the same comment in query() above.

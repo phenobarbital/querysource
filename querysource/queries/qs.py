@@ -224,9 +224,12 @@ class QS(BaseQuery):
             )
 
         if self._type == 'slug':  # query-based provider:
-            if self._principal is not None:
-                from ..auth._resource_types import ResourceType
-                from ..auth.enforcement import enforce_principal
+            from ..auth._resource_types import ResourceType
+            from ..auth.enforcement import enforce_principal, scoped_principal
+            from ..auth.query_scope import QueryScope
+
+            scoped = self._principal is not None and scoped_principal()
+            if self._principal is not None and not scoped:
                 await enforce_principal(
                     self._principal, ResourceType.SLUG, self._query, "slug:execute",
                     tenant=self._tenant_selector, logger=self._logger,
@@ -250,6 +253,16 @@ class QS(BaseQuery):
                     if self._principal is not None and ex.error_code in _COLLAPSED_OWNER_ERRORS:
                         raise QueryAccessDenied() from ex
                     raise
+            if scoped:
+                scope = QueryScope.from_definition(loaded_def)
+                if self._tenant_selector is not None and scope.tenant != self._tenant_selector:
+                    raise QueryAccessDenied()
+                if not scope.matches(self._conditions or {}):
+                    raise QueryAccessDenied()
+                await enforce_principal(
+                    self._principal, ResourceType.SLUG, self._query, "slug:execute",
+                    tenant=self._tenant_selector, scope=scope, logger=self._logger,
+                )
             # Store definition identity and revision on the execution object
             self._definition_identity = loaded_def.identity
             self._definition_revision = loaded_def.revision

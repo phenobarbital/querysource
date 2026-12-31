@@ -326,6 +326,62 @@ restringido al grupo mientras `slug:execute` sigue abierto a todos, define
 `QS_DESCRIBE_EXECUTE_FALLBACK=false`: sin ello, `slug:execute` sigue valiendo
 como alternativa en list/detalle/columns.
 
+### 3.7 Consultas de un programa y consultas compartidas
+
+El [ejemplo de Pokémon](../docs/pokemon_query_scope.yaml) permite al grupo
+`pokemon_users` listar, describir y ejecutar consultas del programa 123 en
+`pokemon` o `public`. Para compartir una consulta exige el esquema `public`,
+el ID 1 y el programa `default` o `public`. El modelo de otros esquemas
+también puede asignar 1 por defecto. Las dos concesiones separadas evitan
+aceptar combinaciones imprevistas de esos valores.
+
+| Condición YAML bajo `conditions` | Valor comprobado por el servidor |
+|---|---|
+| `query_tenant` | Esquema propietario resuelto, incluso con la ruta por defecto |
+| `query_program_id` | Entero de la definición |
+| `query_program_slug` | Valor de la definición o nombre del esquema si la tabla carece de esa columna |
+
+Cada condición admite un valor o una lista no vacía de alternativas del mismo
+tipo. Los nombres distinguen mayúsculas y minúsculas. Todas las condiciones
+de una regla deben cumplirse. La ausencia de un atributo impide que coincida
+esa regla. Conserva la denegación explícita de prioridad 300 para cerrar el
+paso a permisos generales de menor prioridad. Revisa las demás reglas
+`enforcing` antes de activar el ejemplo.
+
+1. Instala `navigator-auth` 1.1.4 o posterior, que expone
+   `PolicyEvaluator.condition_keys` y valida las tres condiciones YAML.
+   La extensión nativa debe exponer `rs_pep.CONTEXT_CONDITIONS_V1`.
+2. Despliega QuerySource con `QS_PBAC_ENABLED=true` y `QS_PBAC_STRICT_BOOT=true`.
+   Adapta el ejemplo al grupo y a los esquemas reales y cópialo a
+   `QS_POLICY_PATH`. Reinicia los workers. Mantén los permisos necesarios
+   de datasource, driver y dispositivo por separado.
+3. Prueba el mismo slug en dos esquemas, una consulta compartida y una hija
+   de otro programa. Una denegación de ejecución HTTP devuelve 404. Una hija
+   denegada impide iniciar el conjunto.
+
+Con alguna de estas condiciones activa, los campos superiores `tenant`,
+`program_id` y `program_slug` del JSON o de la URL deben coincidir con la
+definición seleccionada. La ruta sigue eligiendo el almacén. Por ejemplo,
+`POST /api/v1/pokemon/queries/report` admite
+`{"tenant":"pokemon","program_slug":"pokemon","program_id":123}` cuando
+la definición corresponde a esos valores. Declarar otro tenant devuelve 404.
+Revisa los clientes que ya envían esos nombres como parámetros de negocio.
+
+El listado por tenant aplica `slug:list` antes de paginar. Solo devuelve la
+definición completa con `slug:view`. El límite `QS_DESCRIBE_MAX_SCAN` acota
+el conjunto examinado y `X-Truncated: true` indica que el recuento cubre
+solo ese conjunto. Describe y OData mantienen además sus comprobaciones de
+pertenencia a programas. La API administrativa conserva sus propios permisos
+globales. El ejemplo bloquea la gestión y el SQL libre para este grupo.
+Para limitar las filas devueltas por una consulta compartida configura
+[user_filtering](../docs/USER_FILTERING.md).
+
+**Power BI.** Una concesión de mayor prioridad puede decidir antes que la
+restricción de red. Si una clave requiere ambos controles, incluye los
+atributos de consulta y `environment.source_networks: [powerbi]` en la
+misma concesión específica de la clave. Conserva la denegación para las
+demás claves y los permisos del propietario para cada hija.
+
 ### navigator-auth 1.0.0
 
 `QS_PBAC_ENABLED` y `QS_PBAC_STRICT_BOOT` valen `true` por defecto. Distribuye los

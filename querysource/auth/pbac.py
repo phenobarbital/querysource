@@ -96,10 +96,18 @@ def _check_all_loaded(policies: list, policy_path: Path) -> None:
     """
     # SECURITY (FEAT-196): PolicyLoader logs and skips a policy it cannot read,
     # so a DENY could disappear while the service still boots.
+    from .query_scope import QUERY_CONDITIONS
+
+    loaded = {str(policy.name): policy for policy in policies}
     declared: Counter[str] = Counter()
     for path in (*policy_path.glob("*.yaml"), *policy_path.glob("*.yml")):
         for entry in yaml.safe_load(path.read_text()).get("policies", []):
-            declared[str(entry.get("name"))] += 1
+            name = str(entry.get("name"))
+            declared[name] += 1
+            conditions = entry.get("conditions") or {}
+            for key in QUERY_CONDITIONS.intersection(conditions):
+                if key not in getattr(loaded.get(name), "conditions", {}):
+                    raise ValueError(f"Policy {name!r} requires navigator-auth support for {key}")
     missing = declared - Counter(str(policy.name) for policy in policies)
     if missing:
         raise ValueError(f"Policies declared in {policy_path} were not loaded: {', '.join(sorted(missing))}")

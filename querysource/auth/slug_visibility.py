@@ -19,6 +19,7 @@ from ..models import QueryModel
 from ..queries.describe import DescribeGrants
 from ._resource_types import ResourceType
 from .enforcement import build_eval_context, evaluate, resolve_evaluator
+from .query_scope import QueryScope, scoped_request, uses_query_scope
 
 logger = logging.getLogger(__name__)
 
@@ -259,7 +260,7 @@ def _eval_context(request: web.Request, principal: Principal) -> Any:
 async def filter_visible(
     request: web.Request, principal: Principal, slugs: Iterable[str],
     primary_action: str, fallback_action: str | None = None,
-    *, detached: bool = False,
+    *, detached: bool = False, scopes: dict[str, QueryScope] | None = None,
 ) -> list[str]:
     """Order-preserving subset allowed by primary OR fallback; fail-closed; allow-all when PBAC disabled.
 
@@ -287,37 +288,32 @@ async def filter_visible(
         # Build evaluation context
         ctx = _eval_context(request, principal)
         
-        # Primary action check
-        primary_result = evaluator.filter_resources(
-            ctx=ctx,
-            resource_type=ResourceType.SLUG,
-            resource_names=slugs_list,
-            action=primary_action,
-            env=Environment(),
-        )
-        
-        # Await if it's a coroutine
-        if inspect.iscoroutine(primary_result):
-            primary_result = await primary_result
-        
-        allowed_set = set(primary_result.allowed)
-        
-        # Fallback action check only on denied items
-        if fallback_action and primary_result.denied:
-            fallback_result = evaluator.filter_resources(
-                ctx=ctx,
-                resource_type=ResourceType.SLUG,
-                resource_names=primary_result.denied,
-                action=fallback_action,
-                env=Environment(),
-            )
-            
-            # Await if it's a coroutine
-            if inspect.iscoroutine(fallback_result):
-                fallback_result = await fallback_result
-            
-            allowed_set.update(fallback_result.allowed)
-        
+        # A batch shares one context. Never evaluate different owners or programs together.
+        batches: dict[QueryScope | None, list[str]] = {}
+        if uses_query_scope(evaluator):
+            for slug in slugs_list:
+                scope = (scopes or {}).get(slug)
+                if scope is not None:
+                    batches.setdefault(scope, []).append(slug)
+        else:
+            batches[None] = slugs_list
+
+        allowed_set: set[str] = set()
+        for scope, names in batches.items():
+            if scope is not None:
+                scope.bind(ctx)
+            for action in (primary_action, fallback_action):
+                if not action or not names:
+                    break
+                result = evaluator.filter_resources(
+                    ctx=ctx, resource_type=ResourceType.SLUG, resource_names=names,
+                    action=action, env=Environment(),
+                )
+                if inspect.iscoroutine(result):
+                    result = await result
+                allowed_set.update(result.allowed)
+                names = result.denied
+
         # Preserve original order
         return [slug for slug in slugs_list if slug in allowed_set]
         
@@ -329,7 +325,7 @@ async def filter_visible(
 async def can_access(
     request: web.Request, principal: Principal, slug: str,
     primary_action: str, fallback_action: str | None = None,
-    *, detached: bool = False,
+    *, detached: bool = False, scope: QueryScope | None = None,
 ) -> bool:
     """Non-raising single-slug check; same semantics as filter_visible.
 
@@ -350,6 +346,11 @@ async def can_access(
         # Build evaluation context
         ctx = _eval_context(request, principal)
 
+        if uses_query_scope(evaluator):
+            if scope is None:
+                return False
+            scope.bind(ctx)
+
         # Primary action check
         primary = await evaluate(evaluator, ctx, ResourceType.SLUG, slug, primary_action)
         if primary.allowed:
@@ -369,7 +370,7 @@ async def can_access(
 
 
 async def describe_grants(
-    request: web.Request, principal: Principal, slug: str, *, detached: bool = False,
+    request: web.Request, principal: Principal, slug: str, *, detached: bool = False, scope: QueryScope | None = None,
 ) -> DescribeGrants:
     """raw = slug:describe_raw (no fallback, raw_query:execute never implies it); admin = is_admin.
 
@@ -377,7 +378,7 @@ async def describe_grants(
         detached: Pass True for tenant-store callers — see :func:`_evaluator_state`.
     """
     return DescribeGrants(
-        raw=await can_access(request, principal, slug, "slug:describe_raw", detached=detached),
+        raw=await can_access(request, principal, slug, "slug:describe_raw", detached=detached, scope=scope),
         admin=is_admin(principal),
     )
 
@@ -385,7 +386,7 @@ async def describe_grants(
 async def tenant_store(request: web.Request, tenant: str) -> DescribeStore | None:
     """DescribeStore for a registered FEAT-147 tenant; None when not available.
 
-    Tenant names are exact (case-sensitive, not trimmed). Program context is the schema name.
+    A store without a program_slug column derives the program from its schema.
     """
     from querysource.tenant_errors import TenantError
     from querysource.tenants import QueryIdentity
@@ -412,11 +413,11 @@ async def tenant_store(request: web.Request, tenant: str) -> DescribeStore | Non
         loaded = await repository.get(identity)
         return loaded.runtime
 
-    # Build DescribeStore: tenant-contract stores have no program_slug column
+    # Scoped policies need the persisted slug when a registered store has that column.
     return DescribeStore(
         schema=store.schema,
         table=store.table,
-        has_program_slug=False,
-        tenant=store.schema,  # Program context is the schema name (tenant)
+        has_program_slug=store.has_program_slug if scoped_request(request) else False,
+        tenant=store.schema,
         loader=tenant_loader,
     )

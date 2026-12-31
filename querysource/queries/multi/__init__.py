@@ -611,7 +611,7 @@ class MultiQS(BaseQuery):
         claims = session_userinfo(self._user_session)
         return claims if str(claims.get("user_id")) == str(principal.user_id) else {}
 
-    async def _preflight_principal(self) -> None:
+    async def _preflight_principal(self, *, defer_stored: bool = False) -> None:
         """With a principal: enforce slug:execute for every stored child slug in self._queries,
         slug:execute for every self._files entry, and raw_query:execute once when any child
         carries an inline 'query'. Any deny raises QueryAccessDenied before any child runs.
@@ -626,6 +626,8 @@ class MultiQS(BaseQuery):
         for query_cfg in (self._queries or {}).values():
             child_slug = query_cfg.get("slug")
             if child_slug:
+                if defer_stored:
+                    continue
                 await enforce_principal(
                     self._principal, ResourceType.SLUG, child_slug, "slug:execute",
                     tenant=self._tenant_selector, logger=self._logger,
@@ -680,6 +682,12 @@ class MultiQS(BaseQuery):
         self._sources = copy.deepcopy(self._sources)
         self._options = copy.deepcopy(self._options)
 
+        from ...auth._resource_types import ResourceType
+        from ...auth.enforcement import enforce_principal, scoped_principal
+        from ...auth.query_scope import QueryScope
+
+        scoped = self._principal is not None and scoped_principal()
+        root_scope = None
         tasks = {}
         if self.slug:
             # This top-level lookup resolves the MultiQS's OWN stored slug
@@ -690,9 +698,7 @@ class MultiQS(BaseQuery):
             # was built for, so a stored pipeline saved under a tenant
             # schema was never found (or worse, a same-named legacy
             # pipeline executed instead).
-            if self._principal is not None and self._keyed_body_validator is None:
-                from ...auth._resource_types import ResourceType
-                from ...auth.enforcement import enforce_principal
+            if self._principal is not None and self._keyed_body_validator is None and not scoped:
                 await enforce_principal(
                     self._principal, ResourceType.SLUG, self.slug, "slug:execute",
                     tenant=self._tenant_selector, logger=self._logger,
@@ -722,6 +728,19 @@ class MultiQS(BaseQuery):
                         runtime=query,
                         revision=self._definition_revision,
                     )
+            if scoped:
+                if top_definition is None:
+                    raise QueryAccessDenied()
+                root_scope = QueryScope.from_definition(top_definition)
+                if self._tenant_selector is not None and root_scope.tenant != self._tenant_selector:
+                    raise QueryAccessDenied()
+                if not root_scope.matches(self._conditions or {}):
+                    raise QueryAccessDenied()
+            if scoped and self._keyed_body_validator is None:
+                await enforce_principal(
+                    self._principal, ResourceType.SLUG, self.slug, "slug:execute",
+                    tenant=self._tenant_selector, scope=root_scope, logger=self._logger,
+                )
             slug_data = None
             query_raw = getattr(query, 'query_raw', None) or ''
             if isinstance(query_raw, str) and query_raw.strip():
@@ -779,15 +798,14 @@ class MultiQS(BaseQuery):
                 )
             # The parent check skipped above for keyed runs.
             if self.slug and self._principal is not None:
-                from ...auth._resource_types import ResourceType
-                from ...auth.enforcement import enforce_principal
                 await enforce_principal(
                     self._principal, ResourceType.SLUG, self.slug, "slug:execute",
                     tenant=self._tenant_selector, logger=self._logger,
+                    scope=root_scope,
                 )
-            await self._preflight_principal()
+            await self._preflight_principal(defer_stored=scoped)
         else:
-            await self._preflight_principal()
+            await self._preflight_principal(defer_stored=scoped)
             if self._authorize is not None:
                 # Same objects that run below: nothing is re-read between check and use.
                 await self._authorize(
@@ -881,6 +899,19 @@ class MultiQS(BaseQuery):
                         exception=ex
                     ) from ex
 
+        if scoped:
+            for name, definition in child_definitions.items():
+                identity = QueryIdentity(resolved_stores[name], self._queries[name]["slug"])
+                if definition.identity != identity:
+                    raise QueryAccessDenied()
+                scope = QueryScope.from_definition(definition)
+                values = (self._conditions or {}).get(name)
+                if isinstance(values, dict) and not scope.matches(values):
+                    raise QueryAccessDenied()
+                await enforce_principal(
+                    self._principal, ResourceType.SLUG, identity.slug, "slug:execute",
+                    tenant=identity.store.schema, scope=scope, logger=self._logger,
+                )
         if self._authorize_children is not None:
             # The definitions the children will execute: nothing is re-read after this check.
             await self._authorize_children(child_definitions, self._queries or {})
