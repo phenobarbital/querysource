@@ -8,6 +8,7 @@ from typing import Any
 
 from aiohttp import web
 from navigator_auth.abac.policies.abstract import PolicyEffect
+from navigator_auth.abac.policies.resource_policy import ResourcePolicy
 from navigator_auth.conf import (
     AUTH_API_KEY_IDENTITY_KEY,
     AUTH_MECHANISM_APIKEY,
@@ -55,6 +56,23 @@ _NIL_DEVICE = "00000000-0000-0000-0000-000000000000"
 _KEY_DEFAULT_DENY = "apikey_multiquery_default_deny"
 #: Reserved in Phase 1: refused even with a grant.
 _RESERVED_CAPABILITIES = frozenset({"slug:multi_raw", "slug:multi_remote"})
+
+
+def _matches_key_scope(grant: ResourcePolicy, parent: str, action: str) -> bool:
+    """Allow a standalone slug wildcard only for device-scoped MultiQuery execution."""
+    resources = {(p.resource_type, p.pattern) for p in grant._resource_patterns}
+    if resources == {(ResourceType.SLUG, "*")}:
+        return (
+            action == "slug:multi_execute"
+            and grant._actions == {action}
+            and grant._subjects.auth_methods == {AUTH_MECHANISM_APIKEY}
+            and all(device is not None for _, device in grant._subjects.api_keys or ())
+        )
+    return (
+        action in grant._actions
+        and (ResourceType.SLUG, parent) in resources
+        and not any("*" in pattern or "?" in pattern for kind, pattern in resources if kind == ResourceType.SLUG)
+    )
 
 
 class QueryHandler(AbstractHandler):
@@ -309,14 +327,14 @@ class QueryHandler(AbstractHandler):
         if index is None:
             raise refuse("no policy snapshot")
 
-        def named(name: str) -> object:
+        def named(name: str) -> ResourcePolicy:
             """Return the only loaded policy called ``name``, or refuse."""
             matches = index.get_all_by_name(name) if name else []
             if len(matches) != 1:
                 raise refuse("missing or ambiguous policy evidence")
             return matches[0]
 
-        def enforcing(policy: object, effect: PolicyEffect) -> bool:
+        def enforcing(policy: ResourcePolicy, effect: PolicyEffect) -> bool:
             return policy.effect == effect and policy.enforcing is True
 
         try:
@@ -340,7 +358,6 @@ class QueryHandler(AbstractHandler):
             ):
                 raise refuse("key evidence not accepted by the evaluator")
 
-            slug_pattern = (ResourceType.SLUG, parent)
             for action in sorted(needed):
                 probe = await evaluate(evaluator, synthetic, ResourceType.SLUG, parent, action)
                 if probe.allowed is not False:
@@ -364,15 +381,9 @@ class QueryHandler(AbstractHandler):
                     and AUTH_MECHANISM_APIKEY in (subjects.auth_methods or ())
                     and (owner, device.lower()) in selectors
                     and (owner, None) not in selectors
-                    and slug_pattern in {(p.resource_type, p.pattern) for p in grant._resource_patterns}
-                    and not any(
-                        "*" in str(p.pattern) or "?" in str(p.pattern)
-                        for p in grant._resource_patterns
-                        if p.resource_type == ResourceType.SLUG
-                    )
-                    and action in grant._actions
+                    and _matches_key_scope(grant, parent, action)
                 ):
-                    raise refuse("allow without an exact grant")
+                    raise refuse("allow without a scoped grant")
         except (AttributeError, TypeError, ValueError) as err:
             raise refuse("policy evidence unavailable") from err
         request["qs_capabilities"] = needed
