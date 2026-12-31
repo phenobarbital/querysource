@@ -19,7 +19,8 @@ policies:
     priority: 500
     enforcing: true
 
-  # Grant example. One policy per key and pipeline; priority above 500 and enforcing: true.
+  # Example for one pipeline. For all stored pipelines, see the device-scoped
+  # slug:multi_execute wildcard in policies/HARDENING.md. No key is granted by default.
   # - name: powerbi_roadshows_key
   #   effect: allow
   #   resources: ["slug:Roadshows_projected_exec"]
