@@ -266,8 +266,8 @@ class ODataService(QSUrlService):
                 request, request["user_session"], request.match_info["entity_set"]
             )
             slug = definition.identity.slug
-            await self._enforce_slug_execute(request, slug, None)
             request["qs_definition"] = definition
+            await self._enforce_slug_execute(request, slug, None)
             request["qs_odata_slug"] = slug
             access = await self._provider_access(request, definition, identity)
             if not access.allowed:

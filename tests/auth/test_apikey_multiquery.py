@@ -498,6 +498,7 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         powerbi: bool = False,
         powerbi_network_only: bool = False,
         device: str = _DEVICE,
+        program_ids: dict[str, int] | None = None,
     ) -> SimpleNamespace:
         for name in ("defaults.yaml", "apikeys.yaml"):
             shutil.copy(_POLICIES / name, tmp_path / name)
@@ -547,6 +548,7 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
                 "ordering": [],
                 "grouping": [],
                 "program_slug": "default",
+                "program_id": (program_ids or {}).get(slug, 1),
                 "is_raw": False,
                 "is_cached": False,
                 "cache_timeout": 3600,
@@ -1153,3 +1155,35 @@ async def test_policy_reload_keeps_keys_working_and_drops_removed_grants(keyed: 
     run.started.clear()
     assert await _call(run) == 404
     assert run.started == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("child_id, expected", [(123, 200), (456, 404)])
+async def test_key_program_scope_checks_children(keyed: Callable, child_id: int, expected: int) -> None:
+    """Check all resolved children before any dispatch, including the owner ceiling."""
+    from navigator_auth.abac.policies.evaluator import PolicyEvaluator
+
+    if not hasattr(PolicyEvaluator, "condition_keys"):
+        pytest.skip("requires navigator-auth with YAML query conditions")
+    allowed = _grant(
+        "slug:execute", slug="*", subjects={"groups": ["readers"]},
+        conditions={"query_program_id": [123, 1]}, priority=301,
+    )
+    denied = _grant(
+        "slug:execute", slug="*", subjects={"groups": ["readers"]}, name="other_programs",
+        effect="deny", priority=300,
+    )
+    run = await keyed(
+        _grant(
+            "slug:multi_execute",
+            conditions={"query_tenant": "public", "environment": {"source_networks": ["powerbi"]}},
+        ),
+        allowed, denied, program_ids={"report": 123, "child_b": child_id},
+        powerbi_network_only=True,
+    )
+    run.headers["X-Forwarded-For"] = "203.0.113.8"
+    assert await _call(run, path=_V3) == 404
+    assert not run.started
+    run.headers["X-Forwarded-For"] = "192.0.2.15"
+    assert await _call(run, path=_V3) == expected
+    assert len(run.started) == (2 if expected == 200 else 0)

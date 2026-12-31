@@ -20,6 +20,7 @@ from pandas import DataFrame
 from ..auth import ResourceType
 from ..auth.enforcement import build_eval_context, evaluate, resolve_evaluator
 from ..auth.identity_tokens import DelegatedIdentityError, SourceIdentityContext
+from ..auth.query_scope import QueryScope, scoped_request, validate_selectors
 from ..conf import CSV_DEFAULT_DELIMITER, CSV_DEFAULT_QUOTING
 from ..connections import QueryConnection
 from ..exceptions import (
@@ -117,7 +118,11 @@ class QueryHandler(AbstractHandler):
             raise web.HTTPNotFound()
 
         try:
-            if slugs:
+            # Scoped slugs are checked individually against the actual parent
+            # and resolved children. A batch of names has no owner evidence.
+            if slugs and scoped_request(request):
+                guardian.is_authenticated(request)
+            elif slugs:
                 r = await guardian.filter_resources(
                     resources=slugs,
                     request=request,
@@ -218,6 +223,8 @@ class QueryHandler(AbstractHandler):
         # _preflight_multiquery PBAC check above, which still applies.
         registry = request.app.get("qs_tenant_registry")
         if registry is None:
+            if scoped_request(request):
+                raise web.HTTPNotFound()
             return
 
         # Once the tenant feature IS active for this app, a resolution
@@ -348,6 +355,10 @@ class QueryHandler(AbstractHandler):
 
             real = build_eval_context(userinfo=claims, user=claims, session=session, request=request)
             synthetic = build_eval_context(userinfo=claims, user=claims, session=session, request=request)
+            if scoped_request(request):
+                scope = QueryScope.from_definition(definition)
+                scope.bind(real)
+                scope.bind(synthetic)
             synthetic.api_key_identity = (owner, _NIL_DEVICE)
             # The engine reads these two; a context that lost either one proves nothing.
             if (
@@ -393,6 +404,8 @@ class QueryHandler(AbstractHandler):
         request: web.Request,
         definitions: Mapping[str, Any],
         queries: Mapping[str, Any],
+        *,
+        selectors: Mapping[str, Any] | None = None,
     ) -> None:
         """Apply the single-query route's datasource and driver checks to every child.
 
@@ -403,6 +416,7 @@ class QueryHandler(AbstractHandler):
             request: The current request, so that key-specific policies apply.
             definitions: The loaded definitions of the stored children, by alias.
             queries: The configuration of all children; raw ones have no definition.
+            selectors: Per-alias filters or top-level selectors for inline pipelines.
 
         Raises:
             web.HTTPNotFound: When a datasource or a driver is denied, or a
@@ -413,7 +427,26 @@ class QueryHandler(AbstractHandler):
         datasources: set[str] = set()
         drivers: set[str] = set()
         unresolved: set[str] = set()
-        for definition in definitions.values():
+        for alias, definition in definitions.items():
+            if scoped_request(request):
+                cfg = queries[alias]
+                scope = QueryScope.from_definition(definition)
+                if selectors is not None:
+                    if request.get("qs_definition") is None:
+                        if not scope.matches(selectors) or not scope.matches(request.query):
+                            raise web.HTTPNotFound()
+                    values = selectors.get(alias)
+                    if isinstance(values, Mapping) and not scope.matches(values):
+                        raise web.HTTPNotFound()
+                if not scope.matches({key: cfg[key] for key in ("program_id", "program_slug") if key in cfg}):
+                    raise web.HTTPNotFound()
+                _, store = MultiQS.resolve_child_owner(
+                    cfg, request.get("qs_tenant"), request.app["qs_tenant_registry"]
+                )
+                await self._enforce_owned_slug(
+                    request, QueryIdentity(store, cfg["slug"]), "slug:execute", definition=definition,
+                    alias=alias if request.get("qs_definition") is None else None,
+                )
             provider = getattr(definition.runtime, "provider", None) or "db"
             if provider != "semantic":
                 datasources.add(provider)
@@ -478,7 +511,7 @@ class QueryHandler(AbstractHandler):
             ),
         )
         await self._preflight_multiquery_owned(
-            request, slugs=slugs, files=list(files), has_raw_query=has_raw
+            request, slugs=[] if scoped_request(request) else slugs, files=list(files), has_raw_query=has_raw
         )
 
     async def columns(self, request: web.Request) -> web.StreamResponse:
@@ -588,8 +621,9 @@ class QueryHandler(AbstractHandler):
             identity = QueryIdentity(store=store, slug=child_slug)
             exists = True
             error = None
+            child = None
             try:
-                await repo.get(identity)
+                child = await repo.get(identity)
             except TenantError as terr:
                 # 503: the store could not be read, so existence is unknown.
                 exists = None if terr.code == 503 else False
@@ -597,8 +631,10 @@ class QueryHandler(AbstractHandler):
             allowed = None
             if security is not None:
                 try:
+                    if child is None and scoped_request(request):
+                        raise web.HTTPNotFound()
                     await self._enforce_owned_slug(
-                        request, identity=identity, action='slug:execute'
+                        request, identity=identity, action='slug:execute', definition=child
                     )
                     allowed = True
                 except web.HTTPNotFound:
@@ -688,6 +724,11 @@ class QueryHandler(AbstractHandler):
             )
         elif options is None:
             options = {}
+        if slug and scoped_request(request):
+            await self._preflight_multiquery_owned(request, [slug], [], False)
+            validate_selectors(request, options)
+            for key in ("tenant", "program_slug", "program_id"):
+                options.pop(key, None)
         # if no return, then we don't need to return anything:
         self.no_return: bool = options.pop('no_return', False)
         ## Getting data from Queries or Files
@@ -784,12 +825,18 @@ class QueryHandler(AbstractHandler):
             isinstance(options, dict) and options.get('query') and
             not _queries and not _files and not slug
         ) or _has_raw_child(_queries)
+        file_checks = list((_files or {}).keys())
+        if not slug and scoped_request(request):
+            # Preserve the inline alias gate for sources without a stored definition.
+            file_checks.extend(
+                name for name, cfg in (_queries or {}).items() if isinstance(cfg, dict) and not cfg.get("slug")
+            )
         await self._preflight_multiquery(
             request,
-            # A stored slug is checked here, before its definition is loaded; its
-            # children are checked by _authorize_pipeline once MultiQS has them.
+            # Name-only policies run here. Scoped checks use the loaded
+            # parent above and the resolved child definitions before fan-out.
             slugs=[slug] if slug else list((_queries or {}).keys()),
-            files=list((_files or {}).keys()),
+            files=file_checks,
             has_raw_query=_has_raw,
             write_access=bool(
                 not slug and isinstance(options, dict)
@@ -814,7 +861,7 @@ class QueryHandler(AbstractHandler):
         ]
         await self._preflight_multiquery_owned(
             request,
-            slugs=_owned_slugs,
+            slugs=[] if scoped_request(request) else _owned_slugs,
             files=list((_files or {}).keys()),
             has_raw_query=_has_raw,
         )
@@ -838,7 +885,7 @@ class QueryHandler(AbstractHandler):
             conditions=keyed_conditions if keyed else data,
             principal=principal,
             keyed_body_validator=_validate_keyed_body if keyed else None,
-            authorize_children=functools.partial(self._authorize_children, request),
+            authorize_children=functools.partial(self._authorize_children, request, selectors=options),
             user_session=_user_session,
             # The same app and session the single-query route resolves credentials from.
             credential_context=(request.app, _user_session) if _user_session is not None else None,

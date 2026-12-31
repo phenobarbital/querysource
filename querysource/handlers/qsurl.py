@@ -7,6 +7,7 @@ from aiohttp import web
 from asyncdb.exceptions import ConnectionTimeout, ProviderError
 
 from ..auth import ResourceType
+from ..auth.query_scope import validate_selectors
 from ..conf import CSV_DEFAULT_DELIMITER, CSV_DEFAULT_QUOTING
 from ..exceptions import DriverError, ParserError, QueryException, SlugNotFound, UserFilterDenied
 from ..outputs import DataOutput
@@ -48,6 +49,7 @@ class QSUrlService(AbstractHandler):
             slug = ir["slug"]
             tenant = request.get("qs_tenant")
             await self._enforce_slug_execute(request, slug, tenant)
+            validate_selectors(request, options)
             queryformat, output_args = self._output_args(request, params, options)
             caps, scan = await self.resolve_capabilities(request, slug, tenant)
             pushdown, plan = split(ir, caps, residual_scan=scan)
