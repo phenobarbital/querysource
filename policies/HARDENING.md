@@ -389,8 +389,8 @@ en `AUTHORIZATION_BACKENDS`, ya que permiten acceso por IP sin sesión.
 
 #### Permisos y límites de las claves
 
-1. **Acciones concedibles.** En la fase 1, una concesión puede incluir estas
-   cuatro acciones, siempre sobre el slug padre exacto:
+1. **Acciones concedibles.** Las cuatro acciones se evalúan sobre el slug
+   padre. Solo `slug:multi_execute` admite el comodín `slug:*` del apartado 5.
 
    | Acción | Se necesita cuando el pipeline guardado… |
    |---|---|
@@ -422,11 +422,10 @@ en `AUTHORIZATION_BACKENDS`, ya que permiten acceso por IP sin sesión.
    denegación sintética. Si una política de claves nombra ese dispositivo,
    QuerySource deshabilita el MultiQuery con clave y responde 403.
 
-5. **Cómo escribir una concesión.** Una concesión identifica la clave mediante
-   `user_id` y `device_id`, enumera el slug exacto y cada acción exacta, usa
-   `enforcing: true` y tiene una prioridad superior a 500. Mantén una política
-   por clave y pipeline. Este es el patrón de `policies/apikeys.yaml` (sustituye
-   únicamente los valores de ejemplo por los de la clave):
+5. **Cómo escribir una concesión.** Identifica cada clave mediante `user_id`
+   y `device_id`, usa `enforcing: true` y una prioridad superior a la denegación
+   predeterminada (500). Para limitar el acceso a uno o varios pipelines,
+   enumera los slugs y las acciones exactas. Ejemplo de `policies/apikeys.yaml`:
 
    ```yaml
    # - name: powerbi_roadshows_key
@@ -441,6 +440,37 @@ en `AUTHORIZATION_BACKENDS`, ya que permiten acceso por IP sin sesión.
    #   priority: 600
    #   enforcing: true
    ```
+
+   **Todos los MultiQueries guardados para claves concretas.** Añade la regla
+   siguiente a `policies` junto a `apikey_multiquery_default_deny`. Sustituye el
+   par de ejemplo por el de la clave. Puedes enumerar varios pares completos.
+   Esta variante restringe la ejecución al grupo y a la red de Power BI.
+
+   ```yaml
+   - name: powerbi_all_multiqueries
+     effect: allow
+     priority: 600
+     enforcing: true
+     resources: ["slug:*"]
+     actions: ["slug:multi_execute"]
+     subjects:
+       auth_methods: [apikey]
+       groups: [powerbi_users]
+       api_keys:
+         - user_id: 1234
+           device_id: "00000000-0000-4000-8000-000000000001"
+     conditions:
+       environment:
+         source_networks: [powerbi]
+   ```
+
+   La regla cubre los pipelines actuales y futuros autorizados al propietario,
+   tanto en v3 como en la ruta de servicio v1. El comodín debe ser el único
+   recurso, `slug:multi_execute` la única acción y `apikey` el único método.
+   No se admiten patrones parciales como `slug:Roadshows_*`. Para excluir un
+   pipeline, deniega `slug:multi_execute` en su slug exacto con una regla
+   `enforcing` de mayor prioridad. Mantén las concesiones de fuentes,
+   exportación y escritura en reglas separadas con slugs exactos.
 
    Además, igual que en una consulta guardada individual, cada llamada HTTP
    necesita `datasource:use` y `driver:use` sobre cada consulta hija, incluidas
@@ -483,8 +513,8 @@ en `AUTHORIZATION_BACKENDS`, ya que permiten acceso por IP sin sesión.
 
 7. **Respuestas de error.** Una solicitud con clave que no supera la validación
    del cuerpo responde 400. La evidencia de política ausente, insegura o
-   inconclusa, un componente no compatible o un permiso que no constituye una
-   concesión exacta responde 403. Una denegación ordinaria de la política,
+   inconclusa, un componente no compatible o una concesión que incumple
+   las condiciones del apartado 5 responde 403. Una denegación ordinaria de la política,
    incluida la denegación predeterminada de una clave sin concesión, responde
    404. Estos estados corresponden, respectivamente, a la validación del cuerpo,
    a los rechazos inconclusos de `_authorize_key` y a sus denegaciones ordinarias;

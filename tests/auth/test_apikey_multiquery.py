@@ -335,8 +335,20 @@ async def test_owner_wide_grant_is_refused(tmp_path: Path, monkeypatch: pytest.M
 @pytest.mark.parametrize(
     "overrides, error",
     [
-        ({"resources": ["slug:*"]}, web.HTTPForbidden),
+        ({"resources": ["slug:rep*"]}, web.HTTPForbidden),
         ({"resources": ["slug:repor?"]}, web.HTTPForbidden),
+        ({"resources": ["slug:*"], "actions": ["slug:multi_execute", "slug:multi_write"]}, web.HTTPForbidden),
+        ({"resources": ["slug:*"], "actions": ["*"]}, web.HTTPForbidden),
+        (
+            {
+                "resources": ["slug:*"],
+                "subjects": {
+                    "auth_methods": ["apikey"],
+                    "api_keys": [{"user_id": 7, "device_id": _DEVICE}, {"user_id": 8}],
+                },
+            },
+            web.HTTPForbidden,
+        ),
         ({"actions": []}, web.HTTPForbidden),
         ({"actions": ["slug:*"]}, web.HTTPNotFound),
         ({"enforcing": False}, web.HTTPNotFound),
@@ -348,13 +360,13 @@ async def test_owner_wide_grant_is_refused(tmp_path: Path, monkeypatch: pytest.M
         ),
     ],
 )
-async def test_effective_allow_requires_exact_grant(
+async def test_effective_allow_requires_scoped_grant(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     overrides: dict,
     error: type[web.HTTPException],
 ) -> None:
-    """Anything looser or weaker than an exact grant does not open the pipeline."""
+    """Partial patterns, mixed wildcard actions and weak grants do not open the pipeline."""
     handler, request = _handler_request(
         tmp_path,
         monkeypatch,
@@ -365,13 +377,49 @@ async def test_effective_allow_requires_exact_grant(
 
 @pytest.mark.asyncio
 async def test_grant_with_extra_wildcard_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """An exact child grant is refused when the same policy also lists a wildcard slug."""
+    """An exact parent grant is refused when the same policy also lists a wildcard slug."""
     handler, request = _handler_request(
         tmp_path,
         monkeypatch,
         _grant("slug:multi_execute", resources=["slug:report", "slug:*"]),
     )
     await _refused(handler, request, web.HTTPForbidden)
+
+
+@pytest.mark.asyncio
+async def test_wildcard_execute_matches_multiple_parents(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A single device grant covers current and future stored parents."""
+    handler, request = _handler_request(tmp_path, monkeypatch, _grant("slug:multi_execute", slug="*"))
+    for parent in ("Roadshows_projected_exec", "another_report"):
+        request["qs_definition"].identity.slug = parent
+        await handler._authorize_key(request, _QUERIES, {}, [], {})
+        assert request.pop("qs_capabilities") == {"slug:multi_execute"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("slug", ["*", "report"])
+@pytest.mark.parametrize(
+    "action, files, options",
+    [
+        ("slug:multi_source", {"input": {}}, {}),
+        ("slug:multi_write", {}, _WRITE),
+        ("slug:multi_export", {}, {"Output": [{"ToS3": {}}]}),
+    ],
+)
+async def test_wildcard_execute_keeps_secondary_grants_exact(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, action: str, files: dict, options: dict, slug: str
+) -> None:
+    """Every extra capability still needs a separate grant on the actual parent."""
+    handler, request = _handler_request(
+        tmp_path, monkeypatch, _grant("slug:multi_execute", slug="*"), _grant(action, slug=slug)
+    )
+    if slug == "*":
+        with pytest.raises(web.HTTPForbidden):
+            await handler._authorize_key(request, _QUERIES, files, [], options)
+        assert "qs_capabilities" not in request
+    else:
+        await handler._authorize_key(request, _QUERIES, files, [], options)
+        assert request["qs_capabilities"] == {"slug:multi_execute", action}
 
 
 @pytest.mark.asyncio
@@ -448,6 +496,7 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         pbac: bool = True,
         real_path: bool = False,
         powerbi: bool = False,
+        powerbi_network_only: bool = False,
         device: str = _DEVICE,
     ) -> SimpleNamespace:
         for name in ("defaults.yaml", "apikeys.yaml"):
@@ -460,11 +509,12 @@ async def keyed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         monkeypatch.setattr("querysource.template.parser.BASE_DIR", tmp_path)
         (tmp_path / "templates").mkdir(exist_ok=True)
         app = web.Application()
-        if powerbi:
+        if powerbi or powerbi_network_only:
             networks = pytest.importorskip("navigator_auth.abac.networks")
             from navigator_auth.authorizations import SubnetAuthzHandler
 
-            shutil.copy(_POLICIES.parent / "docs" / "powerbi_multiquery.yaml", tmp_path)
+            if powerbi:
+                shutil.copy(_POLICIES.parent / "docs" / "powerbi_multiquery.yaml", tmp_path)
             app[networks.SOURCE_NETWORKS] = {
                 "powerbi": SubnetAuthzHandler(allowed=["192.0.2.0/24"], proxies=["127.0.0.1"])
             }
@@ -644,9 +694,10 @@ async def test_key_without_grant_is_denied_for_a_superuser_owner(keyed: Callable
 @pytest.mark.asyncio
 @pytest.mark.parametrize("method", ["GET", "POST"])
 @pytest.mark.parametrize("path", [_PATH, _V3, _V3 + ":csv"])
-async def test_granted_key_runs_stored_multi(keyed: Callable, method: str, path: str) -> None:
+@pytest.mark.parametrize("slug", ["report", "*"])
+async def test_granted_key_runs_stored_multi(keyed: Callable, method: str, path: str, slug: str) -> None:
     """A device-pinned grant runs every child as the owner principal."""
-    run = await keyed(_grant("slug:multi_execute"))
+    run = await keyed(_grant("slug:multi_execute", slug=slug))
     assert await _call(run, method, path) == 200
     if path.startswith(_V3):
         run.audit.assert_awaited_once()
@@ -660,6 +711,23 @@ async def test_granted_key_runs_stored_multi(keyed: Callable, method: str, path:
     assert kwargs["query"] is None
     assert kwargs["authorize"] is not None
     run.output.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "selector, status",
+    [
+        ({"user_id": 7, "device_id": "0b6f2c1e-0000-4000-8000-000000000002"}, 404),
+        ({"user_id": 8, "device_id": _DEVICE}, 404),
+        ({"user_id": 7}, 403),
+    ],
+)
+async def test_wildcard_requires_matching_key_pair(keyed: Callable, selector: dict, status: int) -> None:
+    """A different device, different owner or owner-only selector cannot start children."""
+    grant = _grant("slug:multi_execute", slug="*", subjects={"auth_methods": ["apikey"], "api_keys": [selector]})
+    run = await keyed(grant)
+    assert await _call(run, path=_V3) == status
+    assert run.started == []
 
 
 @pytest.mark.asyncio
@@ -684,6 +752,38 @@ async def test_v3_powerbi_key_requires_group_network_and_device(
     run.started.clear()
     run.headers["X-Forwarded-For"] = "203.0.113.8"
     assert await _call(run, "POST", path) == 404
+    assert run.started == []
+
+
+@pytest.mark.asyncio
+async def test_v3_powerbi_wildcard_respects_network(keyed: Callable) -> None:
+    """The wildcard covers a second device only on the configured Power BI network."""
+    device = "0b6f2c1e-0000-4000-8000-000000000002"
+    grant = _grant(
+        "slug:multi_execute",
+        slug="*",
+        subjects={
+            "auth_methods": ["apikey"],
+            "groups": ["powerbi_users"],
+            "api_keys": [{"user_id": 7, "device_id": _DEVICE}, {"user_id": 7, "device_id": device}],
+        },
+        conditions={"environment": {"source_networks": ["powerbi"]}},
+    )
+    run = await keyed(grant, powerbi_network_only=True, device=device, groups=("readers", "powerbi_users"))
+    run.headers["X-Forwarded-For"] = "192.0.2.15"
+    assert await _call(run, path=_V3) == 200
+    run.started.clear()
+    run.headers["X-Forwarded-For"] = "203.0.113.8"
+    assert await _call(run, path=_V3) == 404
+    assert run.started == []
+
+
+@pytest.mark.asyncio
+async def test_wildcard_execute_respects_parent_deny(keyed: Callable) -> None:
+    """A higher-priority exception can still block one stored pipeline."""
+    deny = _grant("slug:multi_execute", name="deny_report", effect="deny", priority=700)
+    run = await keyed(_grant("slug:multi_execute", slug="*"), deny)
+    assert await _call(run, path=_V3) == 404
     assert run.started == []
 
 
@@ -867,9 +967,10 @@ async def test_key_specific_deny_on_child_applies(keyed: Callable, path: str) ->
 
 
 @pytest.mark.asyncio
-async def test_owner_ceiling_applies(keyed: Callable) -> None:
+@pytest.mark.parametrize("slug", ["report", "*"])
+async def test_owner_ceiling_applies(keyed: Callable, slug: str) -> None:
     """A key grant never exceeds what its owner may execute."""
-    run = await keyed(_grant("slug:multi_execute"), owner=("report", "child_a"))
+    run = await keyed(_grant("slug:multi_execute", slug=slug), owner=("report", "child_a"))
     assert await _call(run) == 404
     assert run.started == []
 
