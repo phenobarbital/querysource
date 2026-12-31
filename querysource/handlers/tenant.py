@@ -18,11 +18,15 @@ from navigator_auth.conf import (
 from navigator_auth.decorators import allow_apikeys
 from navigator_session.conf import SESSION_USER_PROPERTY
 
+from querysource.auth.query_scope import QueryScope, scoped_request, validate_selectors
 from querysource.auth.request_gate import seed_user_session
+from querysource.auth.slug_visibility import PrincipalKind, filter_visible, resolve_principal
+from querysource.conf import QS_DESCRIBE_MAX_SCAN
 from querysource.handlers.abstract import AbstractHandler
 from querysource.repositories import DefinitionRepository
 from querysource.tenant_errors import TenantError
 from querysource.tenants import (
+    DefinitionPage,
     LoadedDefinition,
     QueryIdentity,
     QueryStore,
@@ -205,7 +209,7 @@ class TenantQueryHandler(AbstractHandler):
         return getattr(definition.runtime, "provider", None) == "multi"
 
     async def _prepare(self, request: web.Request) -> tuple[LoadedDefinition, bool]:
-        """Resolve tenant, authorize, load and classify the stored slug.
+        """Resolve the owner, authorize the stored slug and classify the checked definition.
 
         Stashes ``request['qs_tenant']`` and ``request['qs_definition']``.
         """
@@ -216,7 +220,9 @@ class TenantQueryHandler(AbstractHandler):
         await self._enforce_owned_slug(
             request, identity=QueryIdentity(store=store, slug=slug), action="slug:execute"
         )
-        definition = await self._load_definition(request, store, slug)
+        definition = request.get("qs_definition") if scoped_request(request) else None
+        if definition is None:
+            definition = await self._load_definition(request, store, slug)
         request["qs_definition"] = definition
         return definition, self._is_multi(definition)
 
@@ -242,12 +248,19 @@ class TenantQueryHandler(AbstractHandler):
         if fields is not None:
             fields = [f.strip() for f in fields.split(",") if f.strip()]
 
+        scoped = scoped_request(request)
+        if scoped:
+            principal = await resolve_principal(request, await self._get_user_session(request))
+            if principal.kind is PrincipalKind.NONE:
+                raise web.HTTPNotFound()
+            for selector in ("tenant", "program_slug", "program_id"):
+                qp.pop(selector, None)
         try:
             page_result = await repo.list(
                 store,
                 {
-                    "page": page,
-                    "page_size": page_size,
+                    "page": 1 if scoped else page,
+                    "page_size": QS_DESCRIBE_MAX_SCAN + 1 if scoped else page_size,
                     "sort_field": sort_field,
                     "sort_direction": sort_direction,
                     "fields": fields,
@@ -260,6 +273,31 @@ class TenantQueryHandler(AbstractHandler):
                 status=err.code,
             )
 
+        truncated = scoped and page_result.total > QS_DESCRIBE_MAX_SCAN
+        if scoped:
+            scopes = {}
+            rows = page_result.rows[:QS_DESCRIBE_MAX_SCAN]
+            for row in rows:
+                scope = QueryScope.from_model(store, row)
+                if scope.matches(request.query):
+                    scopes[row["query_slug"]] = scope
+            allowed = set(await filter_visible(
+                request, principal, scopes, "slug:list", detached=True, scopes=scopes
+            ))
+            # Full definitions include SQL and provider configuration. Listing
+            # alone only authorizes the public catalog projection.
+            viewable = set(await filter_visible(
+                request, principal, allowed, "slug:view", detached=True, scopes=scopes
+            ))
+            summary = {"query_slug", "program_id", "program_slug", "description", "provider", "updated_at"}
+            visible = tuple(
+                {k: v for k, v in row.items()
+                 if (row["query_slug"] in viewable or k in summary) and (fields is None or k in fields)}
+                for row in rows if row["query_slug"] in allowed
+            )
+            offset = (page - 1) * page_size
+            page_result = DefinitionPage(visible[offset:offset + page_size], len(visible))
+
         total_pages = -(-page_result.total // page_size) if page_result.total else 0
         headers = {
             "X-Total-Count": str(page_result.total),
@@ -267,6 +305,8 @@ class TenantQueryHandler(AbstractHandler):
             "X-Page-Size": str(page_size),
             "X-Total-Pages": str(total_pages),
         }
+        if truncated:
+            headers["X-Truncated"] = "true"
         if page_result.total == 0:
             return self.no_content(headers=headers)
         response = {
@@ -381,6 +421,8 @@ class TenantQueryHandler(AbstractHandler):
         if is_multi:
             from .multi import QueryHandler
 
+            if scoped_request(request):
+                validate_selectors(request, await self.json_data(request))
             return await QueryHandler().columns(request)
         from .service import QueryService
 
@@ -398,6 +440,8 @@ class TenantQueryHandler(AbstractHandler):
         if is_multi:
             from .multi import QueryHandler
 
+            if scoped_request(request):
+                validate_selectors(request, await self.json_data(request))
             return await QueryHandler().test_slug(request)
         from .service import QueryService
 

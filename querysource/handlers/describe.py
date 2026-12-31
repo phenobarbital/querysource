@@ -12,6 +12,7 @@ from datamodel.exceptions import ValidationError
 from pydantic import BaseModel
 from pydantic import ValidationError as PydanticValidationError
 
+from ..auth.query_scope import QueryScope, request_definition, scoped_request
 from ..auth.slug_visibility import (
     DescribeStore,
     Principal,
@@ -33,6 +34,7 @@ from ..queries.describe import (
 )
 from ..queries.qs import QS
 from ..tenant_errors import TenantError
+from ..tenants import QueryIdentity
 from ..types.validators import pg_constants, pg_udfs, udf_keywords
 from ..utils.vocabulary import build_vocabulary
 from ._pagination import (
@@ -125,36 +127,42 @@ class QueryDescribe(AbstractHandler):
         if predicate.sql:
             exists_sql += f" AND ({predicate.sql})"
 
-        # Acquire connection and check existence
-        async with await request.app['qs_connection'].acquire() as conn:
-            row = await conn.fetch_one(exists_sql, slug, *predicate.args)
-            if row is None:
-                raise web.HTTPNotFound()
+        scoped = scoped_request(request)
+        try:
+            if scoped:
+                # The repository owns its connection. Check program membership
+                # on this same snapshot and retain it for column preparation.
+                registry = request.app.get("qs_tenant_registry")
+                if registry is None:
+                    raise web.HTTPNotFound()
+                owner = registry.resolve(store.tenant)
+                if (owner.schema, owner.table) != (store.schema, store.table):
+                    raise web.HTTPNotFound()
+                model = (await request_definition(request, QueryIdentity(owner, slug))).runtime
+                scope = QueryScope.from_model(store, model)
+                if predicate.sql and (scope.program_slug or "").lower() not in predicate.args[0]:
+                    raise web.HTTPNotFound()
+                if not scope.matches(request.query):
+                    raise web.HTTPNotFound()
+            else:
+                scope = None
+                async with await request.app['qs_connection'].acquire() as conn:
+                    row = await conn.fetch_one(exists_sql, slug, *predicate.args)
+                    if row is None:
+                        raise web.HTTPNotFound()
+                    model = await store.loader(conn, slug)
+        except (NoDataFound, ValidationError, SlugNotFound, TenantError) as err:
+            if isinstance(err, TenantError) and err.code == 503:
+                raise web.HTTPServiceUnavailable() from None
+            self.logger.warning("Failed to load slug %r: %s", slug, err)
+            raise web.HTTPNotFound() from None
 
-            # Load the model. TenantError (raised by DefinitionRepository.get()
-            # when the row vanishes between this exists-check and the load —
-            # a real TOCTOU window, since they run as separate DB round-trips)
-            # must degrade to the same body-less 404 as every other loader
-            # failure, never an unhandled 500.
-            try:
-                model = await store.loader(conn, slug)
-            except (NoDataFound, ValidationError, SlugNotFound, TenantError) as err:
-                if isinstance(err, TenantError) and err.code == 503:
-                    # The store cannot be read: not the same as a missing query.
-                    raise web.HTTPServiceUnavailable() from None
-                self.logger.warning("Failed to load slug %r: %s", slug, err)
-                raise web.HTTPNotFound() from None
-
-            # Check access. Tenant stores use a detached evaluator (cleared
-            # decision cache) so a cached decision for one tenant's slug can
-            # never leak into another tenant's identically-named slug.
-            if not await can_access(
-                request, principal, slug, "slug:describe", _execute_fallback(),
-                detached=not store.has_program_slug,
-            ):
-                raise web.HTTPNotFound()
-
-            return model
+        if not await can_access(
+            request, principal, slug, "slug:describe", _execute_fallback(),
+            detached=not store.has_program_slug, scope=scope,
+        ):
+            raise web.HTTPNotFound()
+        return model
 
     async def describe_list(self, request: web.Request) -> web.Response:
         """GET .../queries/describe — 200 | 204 | 400 | 401 (spec §2 List)."""
@@ -181,6 +189,12 @@ class QueryDescribe(AbstractHandler):
         # Extract extra filters
         extra = {k: v for k, v in qp.items() if k not in _PAGINATION_KEYS}
 
+        scoped = scoped_request(request)
+        if scoped:
+            extra.pop("tenant", None)
+            extra.pop("program_slug", None)
+            extra.pop("program_id", None)
+
         # Tenant stores: reject program_slug in sort/filter
         if not store.has_program_slug:
             if params.sort_field == "program_slug" or "program_slug" in extra:
@@ -197,6 +211,11 @@ class QueryDescribe(AbstractHandler):
         # Tenant stores: project without program_slug, fill afterwards
         if not store.has_program_slug:
             fields = [f for f in fields if f != "program_slug"]
+
+        hidden = set()
+        if scoped:
+            hidden = {"program_id", "program_slug"} - set(fields)
+            fields.extend(sorted(hidden if store.has_program_slug else hidden - {"program_slug"}))
 
         # Build SQL components — the program pre-filter predicate.sql (if any)
         # must be ANDed into the WHERE clause; build_where_clause() never uses
@@ -246,9 +265,17 @@ class QueryDescribe(AbstractHandler):
         slugs = [r["query_slug"] for r in rows]
         # Tenant stores use a detached evaluator — see the comment in
         # _load_visible for why this matters.
+        scopes = {}
+        if scoped:
+            for row in rows:
+                scope = QueryScope.from_model(store, row)
+                if scope.matches(request.query):
+                    scopes[row["query_slug"]] = scope
+                for field in hidden:
+                    row.pop(field, None)
         allowed = await filter_visible(
             request, principal, slugs, "slug:list", _execute_fallback(),
-            detached=not store.has_program_slug,
+            detached=not store.has_program_slug, scopes=scopes,
         )
         allowed_set = set(allowed)
         visible = [r for r in rows if r["query_slug"] in allowed_set]
@@ -291,7 +318,9 @@ class QueryDescribe(AbstractHandler):
         store = await self._store(request)
         slug = request.match_info.get("slug", "")
         model = await self._load_visible(request, principal, store, slug)
-        grants = await describe_grants(request, principal, slug, detached=not store.has_program_slug)
+        grants = await describe_grants(
+            request, principal, slug, detached=not store.has_program_slug, scope=QueryScope.from_model(store, model)
+        )
         payload = describe_slug(
             model, grants,
             columns_link=request.path.rsplit("/", 1)[0] + "/columns",
@@ -309,13 +338,18 @@ class QueryDescribe(AbstractHandler):
             options = await self.json_data(request) or {}
         except (TypeError, ValueError):
             options = {}
+        if scoped_request(request) and not QueryScope.from_model(store, model).matches(options):
+            raise web.HTTPNotFound()
         conditions = {**options, **self.query_parameters(request)}
         warnings: list[str] = []
         columns: list[dict] = []
         source = "unavailable"
         provider = None
         # Pass tenant to QS for tenant stores
-        qs = QS(slug=slug, conditions=conditions, request=request, tenant=store.tenant)
+        qs = QS(
+            slug=slug, conditions=conditions, request=request, tenant=store.tenant,
+            definition=request.get("qs_definition"),
+        )
         try:
             # Bounded like the describe_columns() call below: an unreachable
             # datasource must degrade to columns_source="unavailable" within

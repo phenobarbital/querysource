@@ -12,6 +12,7 @@ from aiohttp import web
 
 from querysource.auth.pbac import get_pbac_runtime
 from querysource.auth.principal import QSPrincipal
+from querysource.auth.query_scope import QueryScope, uses_query_scope
 from querysource.conf import QS_PBAC_ALLOW_SESSIONLESS_AUTHZ, QS_PBAC_ENABLED
 from querysource.exceptions import QueryAccessDenied
 
@@ -148,8 +149,14 @@ async def evaluate(evaluator: Any, ctx: Any, resource_type: Any, resource_name: 
     )
 
 
+def scoped_principal() -> bool:
+    """Check whether programmatic authorization needs the loaded definition."""
+    return uses_query_scope(resolve_evaluator(None, detached=False)[1])
+
+
 async def enforce_principal(principal: QSPrincipal, resource_type: Any, resource_name: str,
                             action: str, *, tenant: str | None = None,
+                            scope: QueryScope | None = None,
                             logger: logging.Logger | None = None) -> AccessDecision:
     """Principal-path gate (always detached).
 
@@ -192,6 +199,8 @@ async def enforce_principal(principal: QSPrincipal, resource_type: Any, resource
     user = None if principal.is_authz else userinfo
 
     ctx = build_eval_context(userinfo=userinfo, user=user, session=None, request=None)
+    if scope is not None:
+        scope.bind(ctx)
     decision = await evaluate(evaluator, ctx, resource_type, resource_name, action)
 
     if decision.allowed:

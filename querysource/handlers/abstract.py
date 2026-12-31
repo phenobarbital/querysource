@@ -12,6 +12,7 @@ from ..auth import ResourceType
 
 # Config:
 from ..auth.enforcement import build_eval_context, evaluate, resolve_evaluator
+from ..auth.query_scope import QueryScope, request_definition, uses_query_scope
 from ..auth.request_gate import enforce_request_pbac, get_request_session
 from ..conf import QS_PBAC_ALLOW_SESSIONLESS_AUTHZ
 from ..connections import QueryConnection
@@ -22,7 +23,7 @@ from ..interfaces.connections import EXTERNAL_PROVIDERS
 from ..queries.qs import QS
 
 # Tenants:
-from ..tenants import QueryIdentity
+from ..tenants import LoadedDefinition, QueryIdentity
 
 # Output Formats:
 from ..types import mime_formats, mime_types
@@ -494,6 +495,9 @@ class AbstractHandler(BaseHandler):
         request: web.Request,
         identity: QueryIdentity,
         action: str,
+        *,
+        definition: LoadedDefinition | None = None,
+        alias: str | None = None,
     ) -> None:
         """Evaluate existing slug rules with a detached, initially empty decision cache.
 
@@ -504,6 +508,8 @@ class AbstractHandler(BaseHandler):
         Args:
             request: The current aiohttp web request.
             identity: The QueryIdentity to enforce ownership for.
+            definition: Resolved child snapshot when checking a MultiQuery.
+            alias: Additional output name checked for inline pipelines.
             action: The action string, e.g. ``"slug:execute"``.
 
         Raises:
@@ -566,8 +572,17 @@ class AbstractHandler(BaseHandler):
             userinfo=userinfo, user=user, session=session, request=request,
         )
 
+        if uses_query_scope(detached):
+            if definition is None:
+                definition = await request_definition(request, identity)
+            if definition.identity != identity:
+                raise web.HTTPNotFound()
+            QueryScope.from_definition(definition).bind(ctx)
+
         # Evaluate using the detached evaluator with the identity's slug
         decision = await evaluate(detached, ctx, "slug", identity.slug, action)
+        if decision.allowed and alias is not None and alias != identity.slug:
+            decision = await evaluate(detached, ctx, "slug", alias, action)
         if not decision.allowed:
             self.logger.info(
                 "PBAC denied: slug=%s action=%s policy=%s reason=%s",

@@ -15,6 +15,7 @@ from aiohttp import web
 from asyncdb.exceptions import DriverError, ProviderError
 from pydantic import BaseModel
 
+from ..auth.query_scope import QueryScope, scoped_request
 from ..auth.slug_visibility import (
     DescribeStore,
     build_program_predicate,
@@ -270,7 +271,11 @@ class SchemaResolver:
                 if row["program_slug"] == candidates[row["query_slug"]][1].runtime.program_slug
             }
 
-        allowed = await filter_visible(request, principal, candidates, "slug:execute")
+        if scoped_request(request):
+            scopes = {slug: QueryScope.from_definition(item[1]) for slug, item in candidates.items()}
+            allowed = await filter_visible(request, principal, candidates, "slug:execute", scopes=scopes)
+        else:
+            allowed = await filter_visible(request, principal, candidates, "slug:execute")
         return dict(candidates[slug] for slug in allowed)
 
     async def visible(self, request: web.Request, session: Any | None, *, authorize: Authorizer) -> list[EntitySchema]:
